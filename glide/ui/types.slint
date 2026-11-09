@@ -1,0 +1,82 @@
+// Data shared between Rust and the UI.
+
+export struct FileRow {
+    name: string,
+    kind: string,
+    ext: string,
+    description: string,
+    size: string,
+    date: string,
+    is-dir: bool,
+    selected: bool,
+    hidden: bool,
+    thumb: image,
+    has-thumb: bool,
+    // Search results: the folder it is in, and the matching line.
+    location: string,
+    snippet: string,
+    // Characters before the extension, so rename selects just the name.
+    stem-len: int,
+}
+
+export struct Crumb {
+    label: string,
+}
+
+export struct PaneState {
+    path: string,
+    crumbs: [Crumb],
+    rows: [FileRow],
+    status: string,
+    error: string,
+    view-mode: int,      // 0 = details, 1 = tiles
+    sort-key: int,       // 0 name, 1 date, 2 type, 3 size
+    sort-asc: bool,
+    cursor: int,
+    renaming: int,       // -1 when not renaming
+    can-back: bool,
+    can-forward: bool,
+    search-mode: bool,   // showing search results
+    search-title: string,
+    searching: bool,     // search still running
+    empty-text: string,
+}
+
+export struct TabData {
+    title: string,
+}
+
+export struct PlaceData {
+    name: string,
+    icon: string,
+    path: string,
+    detail: string,
+    usage: float,        // 0..1, drives only
+    is-drive: bool,
+}
+
+export struct Fact {
+    label: string,
+    value: string,
+}
+
+export struct PreviewData {
+    visible: bool,
+    title: string,
+    kind: string,
+    ext: string,
+    description: string,
+    facts: [Fact],
+    image: image,
+    has-image: bool,
+    text: string,
+    has-text: bool,
+    is-dir: bool,
+}
+
+export struct OperationData {
+    active: bool,
+    title: string,
+    detail: string,
+    progress: float,
+}

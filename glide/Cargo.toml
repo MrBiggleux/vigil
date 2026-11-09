@@ -1,0 +1,15 @@
+[package]
+name = "glide"
+description = "A fast, light file explorer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glide-core = { path = "../crates/glide-core" }
+slint = "1.18"
+open = "5"
+arboard = { version = "3", default-features = false }
+
+[build-dependencies]
+slint-build = "1.18"

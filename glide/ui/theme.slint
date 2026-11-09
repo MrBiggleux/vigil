@@ -1,0 +1,47 @@
+// Design tokens. Dark and light themes share every name.
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <color> window: dark ? #101218 : #f5f6f9;
+    out property <color> chrome: dark ? #0b0d12 : #e9ebf1;
+    out property <color> surface: dark ? #161921 : #ffffff;
+    out property <color> surface-2: dark ? #1d212b : #f1f3f7;
+    out property <color> hover: dark ? #ffffff10 : #0f172a0d;
+    out property <color> selected: dark ? #7c9cff2e : #4f6ef724;
+    out property <color> selected-strong: dark ? #7c9cff45 : #4f6ef73a;
+    out property <color> border: dark ? #ffffff14 : #0f172a17;
+    out property <color> border-strong: dark ? #ffffff26 : #0f172a2b;
+    out property <color> text: dark ? #e9ebf1 : #151924;
+    out property <color> text-2: dark ? #a4aabb : #4c5466;
+    out property <color> text-3: dark ? #6d7385 : #8a91a3;
+    out property <color> accent: dark ? #7c9cff : #4f6ef7;
+    out property <color> accent-2: dark ? #5eead4 : #0d9488;
+    out property <color> danger: dark ? #fb7185 : #e11d48;
+    out property <color> folder-front: dark ? #f6c453 : #f4b73a;
+    out property <color> folder-back: dark ? #d99a24 : #df9a1b;
+    out property <color> page: dark ? #e9ecf3 : #ffffff;
+    out property <color> page-edge: dark ? #c3c9d6 : #cfd5e0;
+
+    out property <length> radius: 8px;
+    out property <length> row-height: 34px;
+    out property <length> font-size: 13px;
+
+    // One colour per file family (see glide-core/src/kind.rs).
+    public pure function kind-color(kind: string) -> color {
+        if kind == "image" { return #22c55e; }
+        if kind == "vector" { return #14b8a6; }
+        if kind == "video" { return #a855f7; }
+        if kind == "audio" { return #ec4899; }
+        if kind == "pdf" { return #ef4444; }
+        if kind == "document" { return #3b82f6; }
+        if kind == "spreadsheet" { return #16a34a; }
+        if kind == "presentation" { return #f97316; }
+        if kind == "archive" { return #a16207; }
+        if kind == "code" { return #6366f1; }
+        if kind == "text" { return #64748b; }
+        if kind == "app" { return #0ea5e9; }
+        if kind == "font" { return #d946ef; }
+        return #94a3b8;
+    }
+}

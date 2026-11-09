@@ -17,8 +17,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: cargo test -p vigil-core
+      - run: cargo test -p vigil-core -p glide-core
       - run: cargo build -p vigil
+      - run: cargo build -p glide --release
 
   core:
     name: Core on ${{ matrix.os }}
@@ -29,4 +30,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p vigil-core
+      - run: cargo test -p vigil-core -p glide-core

@@ -1,0 +1,144 @@
+import { Theme } from "theme.slint";
+import { Glyph } from "icons.slint";
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: active ? Theme.selected : ta.has-hover && enabled ? Theme.hover : transparent;
+    animate background { duration: 120ms; }
+    Glyph {
+        name: icon;
+        tint: !enabled ? Theme.text-3.with-alpha(0.5) : active ? Theme.accent : ta.has-hover ? Theme.text : Theme.text-2;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if ta.has-hover && tooltip != "": Rectangle {
+        y: parent.height + 6px;
+        x: (parent.width - tip.preferred-width - 16px) / 2;
+        width: tip.preferred-width + 16px;
+        height: 24px;
+        border-radius: 6px;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        tip := Text { text: tooltip; color: Theme.text; font-size: 11.5px; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback clicked;
+    height: 26px;
+    width: t.preferred-width + 20px;
+    border-radius: 13px;
+    background: on ? Theme.selected-strong : ta.has-hover ? Theme.hover : Theme.surface-2;
+    border-width: 1px;
+    border-color: on ? Theme.accent.with-alpha(0.5) : Theme.border;
+    animate background { duration: 120ms; }
+    t := Text { text: label; color: on ? Theme.text : Theme.text-2; font-size: 12px; vertical-alignment: center; horizontal-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked;
+    height: 32px;
+    width: max(84px, t.preferred-width + 28px);
+    border-radius: 8px;
+    background: danger ? (ta.has-hover ? Theme.danger.brighter(10%) : Theme.danger) : (ta.has-hover ? Theme.accent.brighter(8%) : Theme.accent);
+    t := Text { text: label; color: white; font-weight: 600; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component GhostButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    height: 32px;
+    width: max(84px, t.preferred-width + 28px);
+    border-radius: 8px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    t := Text { text: label; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A text field with our own look (std-widgets would follow the OS style).
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> icon;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    callback escape;
+    height: 32px;
+    border-radius: 8px;
+    clip: true;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent.with-alpha(0.7) : Theme.border;
+    animate border-color { duration: 120ms; }
+
+    public function focus-input() { input.focus(); input.select-all(); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if icon != "": Glyph { name: icon; width: 15px; height: 15px; y: (parent.height - 15px) / 2; tint: Theme.text-3; }
+        Rectangle {
+            Text {
+                visible: input.text == "";
+                text: placeholder;
+                color: Theme.text-3;
+                font-size: 13px;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+                overflow: elide;
+            }
+            FocusScope {
+                key-pressed(event) => {
+                    if event.text == Key.Escape { root.escape(); return accept; }
+                    return reject;
+                }
+                input := TextInput {
+                    color: Theme.text;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Theme.accent.with-alpha(0.4);
+                    accepted => { root.accepted(self.text); }
+                    edited => { root.edited(self.text); }
+                }
+            }
+        }
+    }
+}
+
+export component ProgressBar inherits Rectangle {
+    in property <float> value; // 0..1
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.border;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(value, 0, 1);
+        border-radius: 3px;
+        background: @linear-gradient(90deg, Theme.accent 0%, Theme.accent-2 100%);
+        animate width { duration: 200ms; }
+    }
+}

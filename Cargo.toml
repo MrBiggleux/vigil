@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/vigil-core", "src-tauri"]
+members = ["crates/vigil-core", "src-tauri", "crates/glide-core", "glide"]
 
 [workspace.package]
 version = "0.1.0"

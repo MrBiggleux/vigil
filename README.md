@@ -9,6 +9,10 @@ apply optimizations automatically.
 
 ![Vigil overview](docs/overview.png)
 
+
+> **Also in this repository: [Glide](glide/README.md)**, a fast and light file explorer (native Rust + Slint): tabs,
+> two panes, instant filter, full-text search, SVG and photo thumbnails, preview panel, file operations.
+
 ## Features (v0.1)
 
 | View | What it shows |

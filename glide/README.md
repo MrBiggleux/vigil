@@ -1,0 +1,75 @@
+# Glide
+
+**A fast, light file explorer.** Native Rust with a [Slint](https://slint.dev) interface: the window appears in a
+few dozen milliseconds, without a browser engine behind it.
+
+![Glide](../docs/glide.png)
+
+## Features
+
+- **Tabs** (Ctrl+T, Ctrl+W, Ctrl+Tab, middle-click to close), with back/forward history per pane.
+- **Two panes** side by side (Ctrl+E), Tab to switch, F6 copies to the other pane, Shift+F6 moves.
+- **Breadcrumb address bar**: click a segment to jump, click the empty space (or Ctrl+L) to type a path;
+  `%USERPROFILE%`, `%APPDATA%` and `~` are expanded.
+- **Instant filter**: typing in the search box filters the current folder as you type.
+- **Search** (Enter in the search box): recursive, on all cores, results stream in. Turn on **Contents** for full
+  text search inside text files (UTF-8 and UTF-16, up to 20 MB each), with the matching line shown under each result.
+- **Details or tiles** (Ctrl+1 / Ctrl+2). Tiles show **thumbnails** for photos (PNG, JPEG, GIF, WebP, BMP, TIFF, ICO)
+  and **SVG** files, rendered in the background.
+- **Preview panel** (Ctrl+P): large image/SVG preview, the first lines of text and code files, and plain-language
+  details (type, size, dates, number of items in a folder).
+- **File operations**: copy/cut/paste (Ctrl+C/X/V), rename in place (F2 — only the name is selected, not the
+  extension), new folder (Ctrl+Shift+N), new text document, move to the Recycle Bin (Delete), delete permanently
+  with confirmation (Shift+Delete), copy path (Ctrl+Shift+C). Copies show progress, can be cancelled, keep the
+  original dates, and never overwrite: a conflicting name becomes "name (2)".
+- **Right-click menu** with all of the above, plus "Open in new tab" and "Open with default app".
+- **Keyboard first**: arrows, Home/End, Page Up/Down, Enter, Backspace (up), Alt+←/→/↑, type a letter to jump to
+  the next item starting with it, Esc to clear the selection or close search results.
+- Hidden files toggle (Ctrl+H), light and dark themes, a sidebar with your usual folders and drives (with free space).
+
+Open a specific folder from the command line: `glide C:\Projects`.
+
+## Why it starts fast
+
+- The UI is compiled to native code at build time (`build.rs` runs `slint-build`): nothing is parsed at startup.
+- No web view, no JavaScript runtime, no .NET runtime.
+- The first folder is listed on a background thread; drives' free space is measured in the background too.
+- Thumbnails are rendered by a small worker pool, newest requests first, and dropped if you have moved on.
+
+## Architecture
+
+```
+crates/glide-core/   Everything except drawing — tested on its own
+  listing.rs         Folder listing, natural sort ("file2" < "file10"), unique names
+  ops.rs             Copy/move with progress & cancel, rename (Windows name rules), recycle bin
+  search.rs          Parallel name + full-text search, UTF-16 aware
+  preview.rs         Thumbnails (image crate, resvg for SVG) and text previews
+  kind.rs, format.rs File families and friendly sizes/dates
+  places.rs          Quick-access folders and drives
+
+glide/
+  ui/*.slint         The interface: theme, vector icons, panes, tabs, preview
+  src/state.rs       Controller: tabs, panes, keyboard, actions; pushes state to the UI
+  src/pane.rs        One file list: items, filter, selection, rows model
+  src/workers.rs     Background jobs reporting back to the UI thread
+```
+
+## Build and run
+
+```bash
+cargo run -p glide --release
+```
+
+```bash
+cargo test -p glide-core
+```
+
+On Linux, Slint needs the usual X11/Wayland libraries (`libxkbcommon-x11`, `libfontconfig`).
+
+## Not there yet
+
+- Drag and drop (between panes and with other apps) and the system clipboard for files (Glide's copy/paste is
+  internal; Ctrl+Shift+C copies paths as text).
+- Shell extensions in the right-click menu (7-Zip, Git…), real per-app icons, archives as folders.
+- Watching folders for changes made by other apps (F5 refreshes).
+- Remembering tabs between sessions.

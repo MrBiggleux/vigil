@@ -1,0 +1,484 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { FileIcon, Glyph } from "icons.slint";
+import { FileRow, PaneState } from "types.slint";
+
+// What a row tells the outside world when it is clicked.
+export enum Press { normal, ctrl, shift, right }
+
+component RenameBox inherits Rectangle {
+    in property <string> initial;
+    in property <int> stem-len;
+    callback commit(string);
+    callback cancel;
+    height: 24px;
+    border-radius: 5px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.accent;
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.cancel(); return accept; }
+            return reject;
+        }
+        input := TextInput {
+            x: 6px;
+            width: parent.width - 12px;
+            text: initial;
+            color: Theme.text;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent.with-alpha(0.4);
+            accepted => { root.commit(self.text); }
+            changed has-focus => {
+                // Clicking elsewhere confirms, like Explorer.
+                if !self.has-focus { root.commit(self.text); }
+            }
+            init => {
+                self.focus();
+                // Select the name without its extension.
+                self.set-selection-offsets(0, root.stem-len);
+            }
+        }
+    }
+}
+
+component DetailRow inherits Rectangle {
+    in property <FileRow> data;
+    in property <bool> is-cursor;
+    in property <bool> pane-active;
+    in property <bool> renaming;
+    in property <bool> search-mode;
+    in property <bool> show-type: true;
+    in property <bool> show-date: true;
+    callback pressed(Press);
+    callback activated;
+    callback rename-commit(string);
+    callback rename-cancel;
+
+    height: search-mode ? 46px : Theme.row-height;
+    border-radius: 6px;
+    background: data.selected ? (pane-active ? Theme.selected-strong : Theme.selected) : ta.has-hover ? Theme.hover : transparent;
+    border-width: is-cursor && pane-active ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.55);
+    animate background { duration: 90ms; }
+
+    ta := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                if event.button == PointerEventButton.right {
+                    root.pressed(Press.right);
+                } else if event.button == PointerEventButton.left {
+                    root.pressed(event.modifiers.control ? Press.ctrl : event.modifiers.shift ? Press.shift : Press.normal);
+                }
+            }
+        }
+        double-clicked => { root.activated(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+        FileIcon {
+            width: 22px;
+            height: 22px;
+            y: (parent.height - 22px) / 2;
+            kind: data.kind;
+            ext: data.ext;
+            thumb: data.thumb;
+            has-thumb: data.has-thumb;
+            dimmed: data.hidden;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 120px;
+            if renaming: RenameBox {
+                initial: data.name;
+                stem-len: data.stem-len;
+                commit(text) => { root.rename-commit(text); }
+                cancel => { root.rename-cancel(); }
+            }
+            if !renaming: Text {
+                text: data.name;
+                color: data.hidden ? Theme.text-2 : Theme.text;
+                font-size: Theme.font-size;
+                overflow: elide;
+            }
+            if search-mode: Text {
+                text: data.snippet != "" ? data.snippet : data.location;
+                color: data.snippet != "" ? Theme.accent : Theme.text-3;
+                font-size: 11.5px;
+                overflow: elide;
+            }
+        }
+        if show-date: Text { width: 150px; text: data.date; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+        if show-type: Text { width: 170px; text: data.description; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+        Text { width: 80px; text: data.size; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; horizontal-alignment: right; }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <FileRow> data;
+    in property <bool> is-cursor;
+    in property <bool> pane-active;
+    in property <bool> renaming;
+    callback pressed(Press);
+    callback activated;
+    callback rename-commit(string);
+    callback rename-cancel;
+
+    border-radius: 10px;
+    background: data.selected ? (pane-active ? Theme.selected-strong : Theme.selected) : ta.has-hover ? Theme.hover : transparent;
+    border-width: is-cursor && pane-active ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.55);
+    animate background { duration: 90ms; }
+
+    ta := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                if event.button == PointerEventButton.right {
+                    root.pressed(Press.right);
+                } else if event.button == PointerEventButton.left {
+                    root.pressed(event.modifiers.control ? Press.ctrl : event.modifiers.shift ? Press.shift : Press.normal);
+                }
+            }
+        }
+        double-clicked => { root.activated(); }
+    }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        Rectangle {
+            height: 72px;
+            FileIcon {
+                width: data.has-thumb ? parent.width : 64px;
+                height: data.has-thumb ? 72px : 64px;
+                kind: data.kind;
+                ext: data.ext;
+                thumb: data.thumb;
+                has-thumb: data.has-thumb;
+                dimmed: data.hidden;
+            }
+        }
+        if renaming: RenameBox {
+            initial: data.name;
+            stem-len: data.stem-len;
+            commit(text) => { root.rename-commit(text); }
+            cancel => { root.rename-cancel(); }
+        }
+        if !renaming: Text {
+            text: data.name;
+            color: Theme.text;
+            font-size: 12px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            height: 32px;
+        }
+    }
+}
+
+component SortHeader inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    in property <bool> ascending;
+    in property <bool> right-align;
+    callback clicked;
+    HorizontalLayout {
+        alignment: right-align ? end : start;
+        spacing: 4px;
+        Text {
+            text: label;
+            color: current ? Theme.text : Theme.text-3;
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if current: Text { text: ascending ? "↑" : "↓"; color: Theme.accent; font-size: 11.5px; vertical-alignment: center; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component FilePane inherits Rectangle {
+    in property <PaneState> state;
+    in property <int> index;
+    in property <bool> active;
+    in property <bool> show-path;
+    in property <bool> has-clipboard;
+    // Bumped by the window to give this pane keyboard focus.
+    in property <int> focus-token;
+
+    callback pressed(int, int, Press);      // pane, row, how
+    callback activated(int, int);           // pane, row
+    callback background-pressed(int, bool); // pane, right button
+    callback sort(int, int);                // pane, key
+    callback rename-commit(int, int, string);
+    callback rename-cancel(int);
+    callback key(int, string, bool, bool, bool, int) -> bool; // pane, text, ctrl, shift, alt, grid columns
+    callback action(int, string);           // pane, action id (context menu)
+    callback close-search(int);
+
+    public function focus-list() { scope.focus(); }
+    changed focus-token => { scope.focus(); }
+
+    // Grid geometry.
+    property <length> tile-w: 116px;
+    property <length> tile-h: 124px;
+    property <int> cols: max(1, floor((self.width - 24px) / tile-w));
+    property <int> cursor: state.cursor;
+    property <length> row-h: state.search-mode ? 46px : Theme.row-height;
+    // Columns give way as the pane narrows (two panes on a laptop screen).
+    // Set from a change handler rather than a binding: a binding on our own
+    // width would feed back into the layout.
+    property <bool> show-type: true;
+    property <bool> show-date: true;
+    changed width => {
+        show-type = self.width > 760px;
+        show-date = self.width > 540px;
+    }
+    min-width: 300px;
+
+    // Keep the keyboard cursor in view.
+    changed cursor => {
+        if state.view-mode == 0 {
+            if cursor >= 0 {
+                if cursor * row-h < -list.content-y { list.content-y = -cursor * row-h; }
+                if (cursor + 1) * row-h > -list.content-y + list.visible-height { list.content-y = -((cursor + 1) * row-h - list.visible-height); }
+            }
+        } else {
+            if cursor >= 0 {
+                if floor(cursor / cols) * tile-h < -grid.content-y { grid.content-y = -floor(cursor / cols) * tile-h; }
+                if (floor(cursor / cols) + 1) * tile-h > -grid.content-y + grid.visible-height { grid.content-y = -((floor(cursor / cols) + 1) * tile-h - grid.visible-height); }
+            }
+        }
+    }
+
+    background: Theme.surface;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: active && show-path ? Theme.accent.with-alpha(0.45) : Theme.border;
+    clip: true;
+    animate border-color { duration: 150ms; }
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            if root.key(root.index, event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, state.view-mode == 1 ? cols : 1) {
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            if show-path: Rectangle {
+                height: 34px;
+                background: active ? Theme.selected : Theme.surface-2;
+                animate background { duration: 150ms; }
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: state.crumbs.length > 0 ? state.crumbs[state.crumbs.length - 1].label : state.path;
+                    color: active ? Theme.text : Theme.text-2;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea { clicked => { root.background-pressed(root.index, false); } }
+            }
+
+            if state.search-mode: Rectangle {
+                height: 44px;
+                background: Theme.accent.with-alpha(0.08);
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    Glyph { name: "search"; y: (parent.height - 18px) / 2; tint: Theme.accent; }
+                    Text {
+                        text: state.search-title;
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if state.searching: Text { text: "Searching…"; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        y: 8px;
+                        border-radius: 6px;
+                        background: close-ta.has-hover ? Theme.hover : transparent;
+                        Glyph { name: "close"; width: 14px; height: 14px; }
+                        close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-search(root.index); } }
+                    }
+                }
+            }
+
+            if state.view-mode == 0: Rectangle {
+                height: 32px;
+                HorizontalLayout {
+                    padding-left: 44px;
+                    padding-right: 24px;
+                    spacing: 12px;
+                    SortHeader {
+                        horizontal-stretch: 1;
+                        label: "NAME";
+                        current: state.sort-key == 0;
+                        ascending: state.sort-asc;
+                        clicked => { root.sort(root.index, 0); }
+                    }
+                    if show-date: SortHeader {
+                        width: 150px;
+                        label: "MODIFIED";
+                        current: state.sort-key == 1;
+                        ascending: state.sort-asc;
+                        clicked => { root.sort(root.index, 1); }
+                    }
+                    if show-type: SortHeader {
+                        width: 170px;
+                        label: "TYPE";
+                        current: state.sort-key == 2;
+                        ascending: state.sort-asc;
+                        clicked => { root.sort(root.index, 2); }
+                    }
+                    SortHeader {
+                        width: 80px;
+                        label: "SIZE";
+                        right-align: true;
+                        current: state.sort-key == 3;
+                        ascending: state.sort-asc;
+                        clicked => { root.sort(root.index, 3); }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                // Right-click on empty space.
+                bg-ta := TouchArea {
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            scope.focus();
+                            root.background-pressed(root.index, event.button == PointerEventButton.right);
+                        }
+                    }
+                }
+
+                ContextMenuArea {
+                    Menu {
+                        MenuItem { title: "Open"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open"); } }
+                        MenuItem { title: "Open in new tab"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open-tab"); } }
+                        MenuItem { title: "Open with default app"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open-external"); } }
+                        MenuSeparator { }
+                        MenuItem { title: "Cut"; enabled: state.cursor >= 0; activated => { root.action(root.index, "cut"); } }
+                        MenuItem { title: "Copy"; enabled: state.cursor >= 0; activated => { root.action(root.index, "copy"); } }
+                        MenuItem { title: "Paste"; enabled: has-clipboard; activated => { root.action(root.index, "paste"); } }
+                        MenuItem { title: "Copy to other pane"; enabled: state.cursor >= 0; activated => { root.action(root.index, "copy-other"); } }
+                        MenuItem { title: "Move to other pane"; enabled: state.cursor >= 0; activated => { root.action(root.index, "move-other"); } }
+                        MenuSeparator { }
+                        MenuItem { title: "Rename"; enabled: state.cursor >= 0; activated => { root.action(root.index, "rename"); } }
+                        MenuItem { title: "Move to Recycle Bin"; enabled: state.cursor >= 0; activated => { root.action(root.index, "delete"); } }
+                        MenuItem { title: "Copy path"; activated => { root.action(root.index, "copy-path"); } }
+                        MenuSeparator { }
+                        MenuItem { title: "New folder"; activated => { root.action(root.index, "new-folder"); } }
+                        MenuItem { title: "New text document"; activated => { root.action(root.index, "new-text"); } }
+                        MenuItem { title: "Show in system file manager"; activated => { root.action(root.index, "reveal"); } }
+                    }
+
+                    list := ListView {
+                        visible: state.view-mode == 0;
+                        width: parent.width;
+                        height: parent.height;
+                        for row[i] in state.rows: Rectangle {
+                            height: row-h;
+                            DetailRow {
+                                x: 6px;
+                                width: parent.width - 12px;
+                                height: parent.height - 2px;
+                                data: row;
+                                search-mode: state.search-mode;
+                                show-type: root.show-type;
+                                show-date: root.show-date;
+                                is-cursor: i == state.cursor;
+                                pane-active: root.active;
+                                renaming: i == state.renaming;
+                                pressed(how) => { scope.focus(); root.pressed(root.index, i, how); }
+                                activated => { root.activated(root.index, i); }
+                                rename-commit(text) => { root.rename-commit(root.index, i, text); }
+                                rename-cancel => { root.rename-cancel(root.index); }
+                            }
+                        }
+                    }
+
+                    grid := ListView {
+                        visible: state.view-mode == 1;
+                        width: parent.width;
+                        height: parent.height;
+                        for r in (state.view-mode == 1 ? ceil(state.rows.length / cols) : 0): Rectangle {
+                            height: tile-h;
+                            for c in cols: Rectangle {
+                                x: 12px + c * tile-w;
+                                width: tile-w;
+                                if r * cols + c < state.rows.length: Tile {
+                                    x: 4px;
+                                    y: 4px;
+                                    width: parent.width - 8px;
+                                    height: tile-h - 8px;
+                                    data: state.rows[r * cols + c];
+                                    is-cursor: r * cols + c == state.cursor;
+                                    pane-active: root.active;
+                                    renaming: r * cols + c == state.renaming;
+                                    pressed(how) => { scope.focus(); root.pressed(root.index, r * cols + c, how); }
+                                    activated => { root.activated(root.index, r * cols + c); }
+                                    rename-commit(text) => { root.rename-commit(root.index, r * cols + c, text); }
+                                    rename-cancel => { root.rename-cancel(root.index); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if state.rows.length == 0 && !state.searching: VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text {
+                        text: state.error != "" ? "Can't open this folder" : state.empty-text;
+                        color: Theme.text-2;
+                        font-size: 15px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    if state.error != "": Text {
+                        text: state.error;
+                        color: Theme.text-3;
+                        font-size: 12.5px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                background: Theme.surface-2;
+                Text {
+                    x: 14px;
+                    width: parent.width - 28px;
+                    text: state.status;
+                    color: Theme.text-3;
+                    font-size: 11.5px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
