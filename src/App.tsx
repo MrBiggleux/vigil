@@ -12,6 +12,7 @@ import { Learn } from "./views/Learn";
 import { Memory } from "./views/Memory";
 import { Overview } from "./views/Overview";
 import { Storage } from "./views/Storage";
+import { SystemInfo } from "./views/SystemInfo";
 
 const SEVERITY_RANK: Record<HealthStatus, number> = { good: 0, busy: 1, strained: 2 };
 const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
@@ -111,6 +112,7 @@ export default function App() {
               {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
               {view === "storage" && <Storage />}
+              {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
               {view === "learn" && <Learn />}
             </motion.div>

@@ -181,3 +181,27 @@ pub async fn cleanup_run(
     .await
     .map_err(|e| e.to_string())
 }
+
+/// Hardware & software inventory. Cached: collecting takes a few seconds.
+#[derive(Default)]
+pub struct InventoryState(Mutex<Option<Arc<vigil_core::inventory::Inventory>>>);
+
+#[tauri::command]
+pub async fn system_inventory(
+    refresh: bool,
+    state: State<'_, InventoryState>,
+) -> Result<Arc<vigil_core::inventory::Inventory>, String> {
+    if !refresh {
+        if let Some(cached) = state.0.lock().ok().and_then(|c| c.clone()) {
+            return Ok(cached);
+        }
+    }
+    let inventory = tauri::async_runtime::spawn_blocking(vigil_core::inventory::collect)
+        .await
+        .map(Arc::new)
+        .map_err(|e| e.to_string())?;
+    if let Ok(mut cached) = state.0.lock() {
+        *cached = Some(inventory.clone());
+    }
+    Ok(inventory)
+}

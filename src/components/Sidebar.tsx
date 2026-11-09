@@ -1,14 +1,15 @@
 import { motion } from "motion/react";
 import type { ComponentType, SVGProps } from "react";
-import { AppsIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
+import { AppsIcon, ChipIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
 
-export type View = "overview" | "apps" | "memory" | "storage" | "insights" | "learn";
+export type View = "overview" | "apps" | "memory" | "storage" | "system" | "insights" | "learn";
 
 const NAV: { id: View; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "overview", label: "Overview", icon: OverviewIcon },
   { id: "apps", label: "Apps", icon: AppsIcon },
   { id: "memory", label: "Memory", icon: MemoryIcon },
   { id: "storage", label: "Storage", icon: DiskIcon },
+  { id: "system", label: "System info", icon: ChipIcon },
   { id: "insights", label: "Insights", icon: InsightIcon },
   { id: "learn", label: "Learn", icon: LearnIcon },
 ];

@@ -7,6 +7,7 @@ pub mod cleanup;
 pub mod disk;
 pub mod format;
 pub mod insights;
+pub mod inventory;
 pub mod model;
 mod platform;
 pub mod sampler;

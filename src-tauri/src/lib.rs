@@ -54,6 +54,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state.clone())
         .manage(Arc::new(storage::StorageState::default()))
+        .manage(storage::InventoryState::default())
         .setup(move |app| {
             app.manage(ai::AiState::load(app.handle()));
             build_tray(app.handle())?;
@@ -88,7 +89,8 @@ pub fn run() {
             storage::reveal_path,
             storage::cleanup_targets,
             storage::cleanup_estimate,
-            storage::cleanup_run
+            storage::cleanup_run,
+            storage::system_inventory
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");

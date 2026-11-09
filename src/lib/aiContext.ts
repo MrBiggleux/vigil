@@ -10,6 +10,7 @@ import type { HistoryPoint } from "../hooks/useReport";
 import { bytes, duration, pct, ratio, rate } from "./format";
 import type { AppGroup, Report } from "./types";
 import { scanStore } from "./scanStore";
+import { cachedInventory } from "./inventory";
 
 export interface AiFocus {
   view: View;
@@ -28,7 +29,7 @@ How to answer:
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, insights: 10, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -101,6 +102,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...storageLines());
   }
+  if (focus.view === "system" || focus.view === "overview") {
+    push();
+    lines.push(...systemLines(focus.view === "system"));
+  }
 
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
@@ -131,6 +136,7 @@ export const SUGGESTIONS: Record<View, string[]> = {
   overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
   apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
   memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
   storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
   insights: ["Which of these matters most?", "Explain these observations simply"],
   learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
@@ -141,6 +147,7 @@ const VIEW_LABEL: Record<View, string> = {
   apps: "the list of apps and their processes",
   memory: "the memory breakdown",
   storage: "disk space usage (folder sizes, largest files)",
+  system: "hardware and software inventory",
   insights: "Vigil's observations",
   learn: "the glossary",
 };
@@ -149,6 +156,8 @@ const INSTRUCTIONS: Record<View, string> = {
   overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
   apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
   memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  system:
+    "Review this computer's hardware and software. Is it adequate for professional work, what is outdated or worn, and what would bring the biggest improvement?",
   storage:
     "Look at what fills my disk. Which folders or files are worth cleaning, which must not be touched, and how (built-in tools first)?",
   insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
@@ -194,5 +203,29 @@ function storageLines(): string[] {
 
 /** Replaces C:\Users\name or /home/name with a placeholder. */
 function mask(path: string): string {
-  return path.replace(/^([A-Za-z]:\\Users\\)[^\\]+/, "%USERPROFILE%").replace(/^\/(home|Users)\/[^/]+/, "~");
+  return path.replace(/([A-Za-z]:\\Users\\)[^\\"\s]+/g, "%USERPROFILE%").replace(/^\/(home|Users)\/[^/]+/, "~");
+}
+
+/** Hardware/software inventory, without private fields; big tables trimmed. */
+function systemLines(detailed: boolean): string[] {
+  const inv = cachedInventory();
+  if (!inv) return [];
+  const out = ["Hardware & software inventory:"];
+  for (const section of inv.sections) {
+    for (const g of section.groups) {
+      if (!detailed && g.id !== "overview") continue;
+      out.push(`[${g.title}]${g.summary ? ` ${g.summary}` : ""}`);
+      g.fields.filter((f) => !f.private).forEach((f) => out.push(`- ${f.label}: ${f.value}`));
+      if (g.table && detailed) {
+        // Installed programs and services are long and rarely useful here.
+        if (g.id === "programs" || g.id === "services") {
+          out.push(`- (${g.table.rows.length} entries, not listed)`);
+        } else if (g.id !== "network") {
+          out.push(`- ${g.table.columns.join(" | ")}`);
+          g.table.rows.slice(0, 20).forEach((r) => out.push(`- ${mask(r.join(" | "))}`));
+        }
+      }
+    }
+  }
+  return out;
 }

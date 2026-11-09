@@ -12,6 +12,8 @@ rayon = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }
+wmi = "0.18"
+winreg = "0.56"
 
 [dev-dependencies]
 serde_json = "1"

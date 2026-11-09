@@ -18,6 +18,7 @@ apply optimizations automatically.
 | **Memory** | A simplified RAMMap: where RAM goes (apps, Windows & drivers, other, available), how close you are to the commit limit, and the biggest memory users (physical vs. reserved). |
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
 | **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |
+| **System info** | AIDA64-style inventory: computer, processor, memory modules and free slots, graphics drivers, disks (type, NVMe, health), battery wear, monitors, network adapters, Windows version, startup programs, installed programs, .NET runtimes/SDKs, running services, security — each with a plain-English verdict. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
 | **Learn** | A glossary of the jargon (working set, commit, page file, standby…) and where to find each figure in Task Manager or Sysinternals tools. |
 
@@ -43,6 +44,17 @@ take no room on the disk. Folders that need administrator rights are reported, n
 Vigil measures first, asks for confirmation, then deletes. Files in use are never forced; they are counted and
 reported. The target folders themselves are never removed, and a guard refuses any root such as a drive, the user
 profile or `C:\Windows`.
+
+## System info
+
+Windows details come from WMI and the registry (`crates/vigil-core/src/inventory/windows.rs`); macOS and Linux show
+what `sysinfo` knows (processor, memory, drives, network, temperatures, OS). Every group can carry a verdict, for
+example *"The battery holds 74% of its original capacity"*, *"16 programs start with Windows — a lot"*, *"All memory
+slots are used: upgrading means replacing modules"*, or *"A graphics driver is about 2 years old"*.
+
+Search filters every field and table row; tables sort by clicking a column. Identifying details (serial number,
+domain, computer name) are blurred until you click *Show private*, and are never sent to the AI assistant. *Copy
+report* puts a plain-text version on the clipboard, handy for an IT ticket.
 
 ## AI assistant
 
