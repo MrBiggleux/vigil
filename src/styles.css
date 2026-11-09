@@ -42,6 +42,7 @@
   --series-2: #d95926;
   --series-3: #199e70;
   --series-4: #c98500;
+  --series-total: #a3a9b8;
 
   color-scheme: dark;
 }
@@ -56,6 +57,7 @@
     --series-2: #eb6834;
     --series-3: #1baf7a;
     --series-4: #eda100;
+    --series-total: #6b7280;
     --bg-elev: #ffffff;
     --surface: #ffffff;
     --surface-hover: #f7f8fb;

@@ -9,6 +9,7 @@ export interface HistoryPoint {
   t: number;
   cpu: number;
   memory: number; // % of RAM used
+  memoryUsed: number; // bytes of RAM used, whole PC
   commit: number | null; // % of commit limit
   disk: number; // bytes/s read + written, all apps
   /** Per app (by key): [cpu %, memory bytes, virtual bytes, disk bytes/s]. */
@@ -59,6 +60,7 @@ function toPoint(r: Report): HistoryPoint {
     cpu: r.cpu.usage,
     memory: memory.total ? (memory.used / memory.total) * 100 : 0,
     commit: memory.commit ? (memory.commit.total / memory.commit.limit) * 100 : null,
+    memoryUsed: memory.used,
     disk: r.apps.reduce((sum, a) => sum + a.diskRead + a.diskWrite, 0),
     apps: Object.fromEntries(r.apps.map((a) => [a.key, [a.cpu, a.memory, a.virtualMemory, a.diskRead + a.diskWrite]])),
   };

@@ -36,6 +36,20 @@ const CHART_TITLE: Record<SortKey, string> = {
 };
 const SLOTS = 4;
 
+/** The whole PC for a measure (virtual memory: all apps, there is no PC-wide figure in bytes). */
+function wholePc(h: HistoryPoint, sort: SortKey): number {
+  switch (sort) {
+    case "cpu":
+      return h.cpu;
+    case "memory":
+      return h.memoryUsed;
+    case "disk":
+      return h.disk;
+    case "virtualMemory":
+      return Object.values(h.apps).reduce((sum, a) => sum + a[2], 0);
+  }
+}
+
 /**
  * Gives each charted app a colour slot that it keeps while it stays in the
  * chart: colour follows the app, never its rank.
@@ -204,9 +218,15 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
         id: key,
         label: apps.find((a) => a.key === key)?.displayName ?? key,
         color: `var(--series-${slots.get(key)})`,
-        values: history.map((h) => h.apps[key]?.[idx] ?? null),
-      })),
-    [keys, slots, history, idx, apps],
+        values: history.map((h) => h.apps[key]?.[idx] ?? null) as (number | null)[],
+      })).concat({
+        // The overall figure, in neutral grey so the apps keep the colours.
+        id: "__total",
+        label: sort === "virtualMemory" ? "All apps" : "Whole PC",
+        color: "var(--series-total)",
+        values: history.map((h) => wholePc(h, sort)),
+      }),
+    [keys, slots, history, idx, apps, sort],
   );
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0;
   return (
@@ -215,7 +235,7 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
         <div>
           <h2>{CHART_TITLE[sort]} over time</h2>
           <p className="muted small">
-            The {keys.length} biggest by {SORTS.find((s) => s.key === sort)?.label.toLowerCase()}
+            The whole PC and the {keys.length} biggest apps by {SORTS.find((s) => s.key === sort)?.label.toLowerCase()}
             {minutes > 0 ? `, over the last ${minutes} min` : ""} — since Vigil opened, up to 10 minutes. Hover to compare.
           </p>
         </div>
@@ -246,23 +266,27 @@ function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] 
       <div>
         <h4><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />Processor</h4>
         <LineChart
-          series={[{ id: "cpu", label: "Processor", color: "var(--m-cpu)", values: pick(0) }]}
+          series={[
+            { id: "cpu", label: app.displayName, color: "var(--m-cpu)", values: pick(0) },
+            { id: "total", label: "Whole PC", color: "var(--series-total)", values: history.map((h) => h.cpu) },
+          ]}
           times={times}
           format={FORMAT.cpu}
           height={120}
-          legend={false}
           label={`${app.displayName}: processor use over time`}
         />
       </div>
       <div>
         <h4><span className="metric-dot" style={{ background: "var(--m-memory)" }} />Memory</h4>
         <LineChart
-          series={[{ id: "memory", label: "Memory", color: "var(--m-memory)", values: pick(1) }]}
+          series={[
+            { id: "memory", label: app.displayName, color: "var(--m-memory)", values: pick(1) },
+            { id: "total", label: "Whole PC", color: "var(--series-total)", values: history.map((h) => h.memoryUsed) },
+          ]}
           times={times}
           format={FORMAT.memory}
           binary
           height={120}
-          legend={false}
           label={`${app.displayName}: memory use over time`}
         />
       </div>
