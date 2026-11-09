@@ -22,6 +22,7 @@ pub struct Entry {
     pub hidden: bool,
     /// Protected operating system file (hidden + system on Windows).
     pub system: bool,
+    pub readonly: bool,
     pub description: String,
 }
 
@@ -50,6 +51,7 @@ impl Entry {
         Entry {
             hidden,
             system,
+            readonly: meta.permissions().readonly(),
             description: describe(kind, &ext),
             size: if is_dir { 0 } else { meta.len() },
             modified: meta.modified().ok(),
@@ -132,6 +134,8 @@ pub enum SortKey {
     Modified,
     Kind,
     Size,
+    Created,
+    Extension,
 }
 
 /// Folders first, then by `key`; ties broken by natural name order.
@@ -143,6 +147,8 @@ pub fn sort(entries: &mut [Entry], key: SortKey, ascending: bool) {
                 SortKey::Modified => a.modified.cmp(&b.modified),
                 SortKey::Kind => a.description.cmp(&b.description),
                 SortKey::Size => a.size.cmp(&b.size),
+                SortKey::Created => a.created.cmp(&b.created),
+                SortKey::Extension => a.ext.cmp(&b.ext),
             }
             .then_with(|| natural_cmp(&a.name, &b.name));
             if ascending {

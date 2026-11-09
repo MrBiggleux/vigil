@@ -2,27 +2,30 @@
 //! callbacks and to background results, and pushes state back to the UI.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use glide_core::format;
 use glide_core::kind::Kind;
-use glide_core::listing::{Entry, SortKey, Visibility};
+use glide_core::listing::{self, Entry, SortKey, Visibility};
 use glide_core::ops::{self, Progress, Transfer, TransferReport};
 use glide_core::places::{self, Drive, Place};
 use glide_core::preview::{self, Rgba};
 use glide_core::search::SearchOptions;
 use slint::platform::Key;
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+    Weak,
 };
 
 use crate::pane::{ancestors, display_name, Item, Pane, Search};
+use crate::settings::Settings;
 use crate::workers::{self, PaneRef, Thumbnailer, PREVIEW, TILE};
-use crate::{AppWindow, Fact, OperationData, PlaceData, Press, PreviewData, TabData};
+use crate::{AppWindow, Fact, OperationData, PlaceData, Press, PreviewData, TabData, TreeRow};
 
 struct Tab {
     id: u64,
@@ -48,7 +51,21 @@ pub struct App {
     places: Vec<Place>,
     drives: Vec<Drive>,
     preview_path: Option<PathBuf>,
+    clouds: Vec<Place>,
+    /// Last plain click (pane, row, when), to recognise double-clicks.
+    last_press: Option<(usize, i32, Instant)>,
+    show_tree: bool,
+    tree_expanded: HashSet<PathBuf>,
+    /// Sub-folders of folders opened in the tree, read once.
+    tree_children: HashMap<PathBuf, Vec<PathBuf>>,
+    /// Folder of each tree row, by row index.
+    tree_paths: Vec<PathBuf>,
+    tree_model: Rc<VecModel<TreeRow>>,
+    settings: Settings,
 }
+
+/// Two clicks on the same item closer than this open it.
+const DOUBLE_CLICK: Duration = Duration::from_millis(450);
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -73,7 +90,20 @@ fn dispatch(f: impl FnOnce(&mut App) + 'static) {
     }
 }
 
+/// `start` may be a folder, or a file to show selected in its folder.
 pub fn install(ui: &AppWindow, start: PathBuf) {
+    let settings = Settings::load();
+    settings.apply_layout(ui);
+    let (start, select) = if start.is_file() {
+        (
+            start.parent().map(Path::to_path_buf).unwrap_or_default(),
+            Some(start),
+        )
+    } else {
+        (start, None)
+    };
+    let tree_model = Rc::new(VecModel::default());
+    ui.set_tree(ModelRc::from(tree_model.clone()));
     let app = App {
         ui: ui.as_weak(),
         tabs: Vec::new(),
@@ -82,7 +112,7 @@ pub fn install(ui: &AppWindow, start: PathBuf) {
         dual: false,
         visibility: places::system_visibility(),
         system_visibility: places::system_visibility(),
-        show_preview: true,
+        show_preview: settings.bool("show_preview").unwrap_or(true),
         clipboard: None,
         thumbs: HashMap::new(),
         thumbnailer: Thumbnailer::new(),
@@ -91,11 +121,23 @@ pub fn install(ui: &AppWindow, start: PathBuf) {
         places: places::quick_access(),
         drives: Vec::new(),
         preview_path: None,
+        clouds: places::cloud_places(),
+        last_press: None,
+        show_tree: settings.bool("show_tree").unwrap_or(false),
+        tree_expanded: HashSet::new(),
+        tree_children: HashMap::new(),
+        tree_paths: Vec::new(),
+        tree_model,
+        settings,
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     wire_callbacks(ui);
     dispatch(move |app| {
         app.open_tab(start);
+        if let Some(file) = select {
+            app.pane(0).select_after_load = vec![file];
+        }
+        app.tree_reveal();
         app.sync_places();
         app.sync();
         app.focus_active();
@@ -115,7 +157,9 @@ fn wire_callbacks(ui: &AppWindow) {
     ui.on_go_up(|| dispatch(|a| a.up(a.active_pane())));
     ui.on_refresh(|| dispatch(|a| a.reload(a.active_pane())));
     ui.on_pane_pressed(|p, i, how| dispatch(move |a| a.pressed(p as usize, i, how)));
-    ui.on_pane_activated(|p, i| dispatch(move |a| a.open_item(p as usize, i, false)));
+    ui.on_tree_toggle(|i| dispatch(move |a| a.tree_toggle(i as usize)));
+    ui.on_toggle_tree(|| dispatch(|a| a.toggle_tree()));
+    ui.on_layout_changed(|| dispatch(|a| a.save_layout()));
     ui.on_pane_background(|p, right| dispatch(move |a| a.background(p as usize, right)));
     ui.on_pane_sort(|p, k| dispatch(move |a| a.sort(p as usize, k)));
     ui.on_pane_key(|p, text, ctrl, shift, alt, cols| {
@@ -157,6 +201,8 @@ pub fn on_drives(drives: Vec<Drive>) {
     dispatch(move |app| {
         app.drives = drives;
         app.sync_places();
+        app.tree_reveal();
+        app.sync();
     });
 }
 
@@ -409,6 +455,7 @@ impl App {
             ui.invoke_clear_search();
             ui.set_editing_address(false);
         }
+        self.tree_reveal();
         self.sync();
     }
 
@@ -537,6 +584,20 @@ impl App {
 
     fn pressed(&mut self, p: usize, i: i32, how: Press) {
         self.set_active_pane(p);
+        if how == Press::Normal {
+            let now = Instant::now();
+            let again = self.last_press.is_some_and(|(lp, li, t)| {
+                lp == p && li == i && now.duration_since(t) < DOUBLE_CLICK
+            });
+            if again && self.pane(p).renaming < 0 {
+                self.last_press = None;
+                self.open_item(p, i, false);
+                return;
+            }
+            self.last_press = Some((p, i, now));
+        } else {
+            self.last_press = None;
+        }
         let pane = self.pane(p);
         if pane.renaming >= 0 && pane.renaming != i {
             pane.renaming = -1;
@@ -550,6 +611,7 @@ impl App {
                     pane.select_only(i);
                 }
                 pane.cursor = i;
+                pane.set_menu_target();
             }
             _ => pane.select_only(i),
         }
@@ -559,7 +621,12 @@ impl App {
 
     fn background(&mut self, p: usize, right: bool) {
         self.set_active_pane(p);
-        if !right {
+        self.last_press = None;
+        if right {
+            let pane = self.pane(p);
+            pane.menu_kind = "background";
+            pane.menu_count = 0;
+        } else {
             let pane = self.pane(p);
             pane.selected.clear();
             pane.cursor = -1;
@@ -592,6 +659,8 @@ impl App {
             1 => SortKey::Modified,
             2 => SortKey::Kind,
             3 => SortKey::Size,
+            4 => SortKey::Created,
+            5 => SortKey::Extension,
             _ => SortKey::Name,
         };
         let pane = self.pane(p);
@@ -600,7 +669,7 @@ impl App {
         } else {
             pane.sort_key = key;
             // Newest / biggest first is what people usually want.
-            pane.sort_asc = !matches!(key, SortKey::Modified | SortKey::Size);
+            pane.sort_asc = !matches!(key, SortKey::Modified | SortKey::Created | SortKey::Size);
         }
         let cursor_path = pane.current().map(|i| i.entry.path.clone());
         pane.resort();
@@ -727,6 +796,8 @@ impl App {
 
     fn toggle_preview(&mut self) {
         self.show_preview = !self.show_preview;
+        self.settings.set("show_preview", self.show_preview);
+        self.settings.save();
         self.sync();
     }
 
@@ -750,6 +821,7 @@ impl App {
             "Hiding hidden files"
         });
         let visibility = self.visibility;
+        self.tree_children.clear();
         for tab in &mut self.tabs {
             for pane in &mut tab.panes {
                 pane.visibility = visibility;
@@ -783,6 +855,77 @@ impl App {
                     let _ = open::that_detached(path);
                 }
             }
+            "open-window" => {
+                for path in self.pane(p).targets().into_iter().filter(|t| t.is_dir()) {
+                    self.open_window(&path);
+                }
+            }
+            "open-window-here" => {
+                let dir = self.pane(p).path.clone();
+                self.open_window(&dir);
+            }
+            "open-other" => {
+                let target = self.pane(p).current().map(|i| i.entry.path.clone());
+                if let Some(dir) = target.filter(|t| t.is_dir()) {
+                    let o = self.other(p);
+                    self.navigate(o, dir, true);
+                }
+            }
+            "reveal-here" => {
+                if let Some(file) = self.pane(p).current().map(|i| i.entry.path.clone()) {
+                    if let Some(dir) = file.parent().map(Path::to_path_buf) {
+                        self.navigate(p, dir, true);
+                        self.pane(p).select_after_load = vec![file];
+                        self.focus_active();
+                    }
+                }
+            }
+            "reveal-tab" => {
+                if let Some(file) = self.pane(p).current().map(|i| i.entry.path.clone()) {
+                    if let Some(dir) = file.parent().map(Path::to_path_buf) {
+                        self.open_tab(dir);
+                        self.pane(0).select_after_load = vec![file];
+                        self.tree_reveal();
+                        self.focus_active();
+                    }
+                }
+            }
+            "reveal-window" => {
+                if let Some(file) = self.pane(p).current().map(|i| i.entry.path.clone()) {
+                    self.open_window(&file);
+                }
+            }
+            "paste-into" => {
+                let target = self.pane(p).current().map(|i| i.entry.path.clone());
+                if let (Some(dir), Some((mode, sources))) =
+                    (target.filter(|t| t.is_dir()), self.clipboard.clone())
+                {
+                    if mode == Transfer::Move {
+                        self.clipboard = None;
+                    }
+                    self.start_transfer(mode, sources, dir);
+                }
+            }
+            "copy-name" => {
+                let names = self
+                    .pane(p)
+                    .targets()
+                    .iter()
+                    .map(|t| display_name(t))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                self.set_clipboard_text(names, "Name copied");
+            }
+            "select-all" => {
+                let pane = self.pane(p);
+                pane.select_all();
+                pane.refresh_selection_flags();
+            }
+            "toggle-view" => {
+                let mode = 1 - self.pane(p).view_mode;
+                self.set_view(mode);
+            }
+            "refresh" => self.reload(p),
             "cut" => self.put_in_clipboard(p, Transfer::Move),
             "copy" => self.put_in_clipboard(p, Transfer::Copy),
             "paste" => self.paste(p),
@@ -790,6 +933,10 @@ impl App {
             "move-other" => self.send_to_other_pane(p, Transfer::Move),
             "rename" => self.start_rename(p),
             "delete" => self.recycle(p),
+            "copy-path" if self.pane(p).menu_kind == "background" => {
+                let dir = self.pane(p).path.display().to_string();
+                self.set_clipboard_text(dir, "Path copied");
+            }
             "copy-path" => self.copy_path(p),
             "new-folder" => self.new_folder(p),
             "new-text" => self.new_text(p),
@@ -999,9 +1146,22 @@ impl App {
             .map(|t| t.display().to_string())
             .collect::<Vec<_>>()
             .join("\n");
+        self.set_clipboard_text(text, "Path copied");
+    }
+
+    fn set_clipboard_text(&self, text: String, done: &str) {
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
-            Ok(()) => self.toast("Path copied"),
+            Ok(()) => self.toast(done),
             Err(e) => self.toast(&format!("Couldn't use the clipboard: {e}")),
+        }
+    }
+
+    /// A new Glide window on `path` (a folder, or a file to show selected).
+    fn open_window(&self, path: &Path) {
+        let started = std::env::current_exe()
+            .and_then(|exe| std::process::Command::new(exe).arg(path).spawn());
+        if let Err(e) = started {
+            self.toast(&format!("Couldn't open a new window: {e}"));
         }
     }
 
@@ -1062,6 +1222,7 @@ impl App {
                 }
                 Some('h') => self.toggle_hidden(),
                 Some('p') => self.toggle_preview(),
+                Some('e') if shift => self.toggle_tree(),
                 Some('e') => self.toggle_dual(),
                 Some('1') => self.set_view(0),
                 Some('2') => self.set_view(1),
@@ -1199,9 +1360,6 @@ impl App {
         let panes: Vec<usize> = if self.dual { vec![0, 1] } else { vec![0] };
         for p in panes {
             let pane = &self.tabs[self.active_tab].panes[p];
-            if pane.view_mode != 1 {
-                continue;
-            }
             for &i in pane.view.iter().take(4000) {
                 let e = &pane.items[i].entry;
                 if !e.kind.has_thumbnail() {
@@ -1331,6 +1489,151 @@ impl App {
         }
     }
 
+    // ----- folder tree -----
+
+    /// Top-level tree entries: home, cloud folders, then drives.
+    fn tree_roots(&self) -> Vec<(String, PathBuf, &'static str)> {
+        let mut roots: Vec<(String, PathBuf, &'static str)> = self
+            .places
+            .iter()
+            .filter(|p| p.icon == "home")
+            .map(|p| (p.name.clone(), p.path.clone(), "home"))
+            .collect();
+        roots.extend(
+            self.clouds
+                .iter()
+                .map(|c| (c.name.clone(), c.path.clone(), "cloud")),
+        );
+        roots.extend(
+            self.drives
+                .iter()
+                .map(|d| (d.label.clone(), d.path.clone(), "drive")),
+        );
+        roots
+    }
+
+    fn tree_children(&mut self, dir: &Path) -> &[PathBuf] {
+        let visibility = self.visibility;
+        self.tree_children
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| {
+                let mut dirs: Vec<Entry> = listing::list_dir_with(dir, visibility)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|e| e.is_dir)
+                    .collect();
+                listing::sort(&mut dirs, SortKey::Name, true);
+                dirs.into_iter().map(|e| e.path).collect()
+            })
+    }
+
+    /// Opens the tree down to the folder shown in the active pane.
+    fn tree_reveal(&mut self) {
+        if !self.show_tree {
+            return;
+        }
+        let current = self.tab().panes[self.active_pane()].path.clone();
+        // The most specific root containing the folder ("Home" beats "C:").
+        let Some(root) = self
+            .tree_roots()
+            .into_iter()
+            .map(|(_, path, _)| path)
+            .filter(|r| current.starts_with(r))
+            .max_by_key(|r| r.components().count())
+        else {
+            return;
+        };
+        for dir in current.ancestors().skip(1) {
+            if !dir.starts_with(&root) {
+                break;
+            }
+            self.tree_expanded.insert(dir.to_path_buf());
+        }
+    }
+
+    fn tree_toggle(&mut self, i: usize) {
+        let Some(path) = self.tree_paths.get(i).cloned() else {
+            return;
+        };
+        if !self.tree_expanded.remove(&path) {
+            // Re-read on every opening so new folders show up.
+            self.tree_children.remove(&path);
+            self.tree_expanded.insert(path);
+        }
+        self.rebuild_tree();
+    }
+
+    fn toggle_tree(&mut self) {
+        self.show_tree = !self.show_tree;
+        self.settings.set("show_tree", self.show_tree);
+        self.settings.save();
+        self.tree_reveal();
+        self.sync();
+    }
+
+    /// Flattens the open part of the tree into rows; only touches the UI
+    /// model when something changed, so the list keeps its scroll position.
+    fn rebuild_tree(&mut self) {
+        let current = self.tab().panes[self.active_pane()].path.clone();
+        let mut rows: Vec<TreeRow> = Vec::new();
+        let mut paths: Vec<PathBuf> = Vec::new();
+        let mut stack: Vec<(String, PathBuf, &'static str, i32)> = self
+            .tree_roots()
+            .into_iter()
+            .rev()
+            .map(|(label, path, icon)| (label, path, icon, 0))
+            .collect();
+        while let Some((label, path, icon, depth)) = stack.pop() {
+            let expanded = self.tree_expanded.contains(&path);
+            let expandable = match self.tree_children.get(&path) {
+                Some(children) => !children.is_empty(),
+                None => true, // unknown until opened
+            };
+            if expanded {
+                let children = self.tree_children(&path).to_vec();
+                for child in children.into_iter().rev() {
+                    stack.push((display_name(&child), child, "folder", depth + 1));
+                }
+            }
+            rows.push(TreeRow {
+                label: label.into(),
+                path: path.to_string_lossy().as_ref().into(),
+                depth,
+                expanded: expanded && self.tree_children.get(&path).is_some_and(|c| !c.is_empty()),
+                expandable,
+                current: path == current,
+                icon: icon.into(),
+            });
+            paths.push(path);
+            if rows.len() > 20_000 {
+                break;
+            }
+        }
+        let current_row = paths
+            .iter()
+            .position(|p| *p == current)
+            .map_or(-1, |i| i as i32);
+        self.tree_paths = paths;
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_tree_current(current_row);
+        }
+        let same = self.tree_model.row_count() == rows.len()
+            && rows
+                .iter()
+                .enumerate()
+                .all(|(i, r)| self.tree_model.row_data(i).as_ref() == Some(r));
+        if !same {
+            self.tree_model.set_vec(rows);
+        }
+    }
+
+    fn save_layout(&mut self) {
+        if let Some(ui) = self.ui.upgrade() {
+            self.settings.capture_layout(&ui);
+            self.settings.save();
+        }
+    }
+
     // ----- pushing state to the UI -----
 
     fn sync(&mut self) {
@@ -1362,6 +1665,10 @@ impl App {
         ui.set_preview(preview);
         let title = format!("{} — Glide", tab.panes[active].title());
         set_title(&ui, &title);
+        ui.set_show_tree(self.show_tree);
+        if self.show_tree {
+            self.rebuild_tree();
+        }
     }
 
     fn sync_places(&self) {
@@ -1398,7 +1705,20 @@ impl App {
                 is_drive: true,
             })
             .collect();
+        let clouds: Vec<PlaceData> = self
+            .clouds
+            .iter()
+            .map(|p| PlaceData {
+                name: p.name.as_str().into(),
+                icon: p.icon.into(),
+                path: p.path.to_string_lossy().as_ref().into(),
+                detail: SharedString::new(),
+                usage: 0.0,
+                is_drive: false,
+            })
+            .collect();
         ui.set_places(ModelRc::new(VecModel::from(places)));
+        ui.set_clouds(ModelRc::new(VecModel::from(clouds)));
         ui.set_drives(ModelRc::new(VecModel::from(drives)));
     }
 }

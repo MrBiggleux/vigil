@@ -17,6 +17,38 @@ export struct FileRow {
     snippet: string,
     // Characters before the extension, so rename selects just the name.
     stem-len: int,
+    created: string,
+    ext-full: string,
+    attrs: string,
+    folder: string,
+}
+
+// Which optional columns are shown, and their widths. Shared by both panes.
+export struct Columns {
+    modified: bool,
+    created: bool,
+    kind: bool,
+    size: bool,
+    ext: bool,
+    attrs: bool,
+    folder: bool,
+    modified-w: length,
+    created-w: length,
+    kind-w: length,
+    size-w: length,
+    ext-w: length,
+    attrs-w: length,
+    folder-w: length,
+}
+
+export struct TreeRow {
+    label: string,
+    path: string,
+    depth: int,
+    expanded: bool,
+    expandable: bool,
+    current: bool,
+    icon: string,
 }
 
 export struct Crumb {
@@ -40,6 +72,9 @@ export struct PaneState {
     search-title: string,
     searching: bool,     // search still running
     empty-text: string,
+    // What was right-clicked: "folder", "file", "multi", "background", "result".
+    menu-kind: string,
+    menu-count: int,
 }
 
 export struct TabData {

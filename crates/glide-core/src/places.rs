@@ -6,7 +6,7 @@ use std::path::PathBuf;
 pub struct Place {
     pub name: String,
     pub path: PathBuf,
-    /// Icon id for the UI: home, desktop, documents, downloads, pictures, music, videos, drive.
+    /// Icon id for the UI: home, desktop, documents, downloads, pictures, music, videos, drive, cloud.
     pub icon: &'static str,
 }
 
@@ -103,4 +103,108 @@ pub fn system_visibility() -> crate::listing::Visibility {
         hidden: false,
         protected: false,
     }
+}
+
+/// Cloud storage folders synced to this machine: OneDrive (personal and work),
+/// Google Drive, Dropbox, iCloud Drive. Each appears once, in that order.
+pub fn cloud_places() -> Vec<Place> {
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
+
+    #[cfg(windows)]
+    {
+        // Every signed-in OneDrive account, with the name OneDrive shows.
+        use winreg::enums::HKEY_CURRENT_USER;
+        if let Ok(accounts) = winreg::RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey("Software\\Microsoft\\OneDrive\\Accounts")
+        {
+            for name in accounts.enum_keys().flatten() {
+                let Ok(acc) = accounts.open_subkey(&name) else {
+                    continue;
+                };
+                let Ok(folder) = acc.get_value::<String, _>("UserFolder") else {
+                    continue;
+                };
+                let label = if name == "Personal" {
+                    "OneDrive".to_owned()
+                } else {
+                    acc.get_value::<String, _>("DisplayName")
+                        .ok()
+                        .filter(|d| !d.is_empty())
+                        .map(|d| format!("OneDrive – {d}"))
+                        .unwrap_or_else(|| "OneDrive (work)".into())
+                };
+                found.push((label, PathBuf::from(folder)));
+            }
+        }
+        for (var, label) in [
+            ("OneDriveConsumer", "OneDrive"),
+            ("OneDriveCommercial", "OneDrive (work)"),
+            ("OneDrive", "OneDrive"),
+        ] {
+            if let Some(v) = std::env::var_os(var) {
+                found.push((label.into(), PathBuf::from(v)));
+            }
+        }
+        // Google Drive for desktop mounts a virtual drive ("G:\My Drive").
+        for letter in 'D'..='Z' {
+            let p = PathBuf::from(format!("{letter}:\\My Drive"));
+            if p.is_dir() {
+                found.push(("Google Drive".into(), p));
+                break;
+            }
+        }
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        for (name, label) in [
+            ("OneDrive", "OneDrive"),
+            ("Google Drive", "Google Drive"),
+            ("My Drive", "Google Drive"),
+            ("Dropbox", "Dropbox"),
+            ("iCloudDrive", "iCloud Drive"),
+        ] {
+            found.push((label.into(), home.join(name)));
+        }
+        // macOS File Provider folders (OneDrive, Google Drive, Dropbox, Box…).
+        if let Ok(rd) = std::fs::read_dir(home.join("Library/CloudStorage")) {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let label = name
+                    .split('-')
+                    .next()
+                    .unwrap_or(&name)
+                    .replace("GoogleDrive", "Google Drive");
+                found.push((label, e.path()));
+            }
+        }
+        found.push((
+            "iCloud Drive".into(),
+            home.join("Library/Mobile Documents/com~apple~CloudDocs"),
+        ));
+    }
+
+    let mut out: Vec<Place> = Vec::new();
+    for (name, path) in found {
+        if !path.is_dir() {
+            continue;
+        }
+        let canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if out
+            .iter()
+            .any(|p| std::fs::canonicalize(&p.path).unwrap_or_else(|_| p.path.clone()) == canon)
+        {
+            continue;
+        }
+        out.push(Place {
+            name,
+            path,
+            icon: "cloud",
+        });
+    }
+    out
+}
+
+/// Where Glide keeps its settings (`%APPDATA%\Glide`, `~/.config/glide`).
+pub fn config_dir() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join(if cfg!(windows) { "Glide" } else { "glide" }))
 }

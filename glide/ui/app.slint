@@ -1,11 +1,11 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { FileIcon, Glyph } from "icons.slint";
 import { IconButton, Pill, Field, ProgressBar, PrimaryButton, GhostButton } from "widgets.slint";
 import { FilePane, Press } from "pane.slint";
-import { FileRow, Crumb, PaneState, TabData, PlaceData, PreviewData, OperationData, Fact } from "types.slint";
+import { FileRow, Crumb, PaneState, TabData, PlaceData, PreviewData, OperationData, Fact, Columns, TreeRow } from "types.slint";
 
-export { Theme, FileRow, Crumb, PaneState, TabData, PlaceData, PreviewData, OperationData, Fact, Press }
+export { Theme, FileRow, Crumb, PaneState, TabData, PlaceData, PreviewData, OperationData, Fact, Press, Columns, TreeRow }
 
 component TabButton inherits Rectangle {
     in property <string> title;
@@ -99,6 +99,71 @@ component PlaceItem inherits Rectangle {
     }
 }
 
+// A drag handle between two panels.
+component Splitter inherits Rectangle {
+    in-out property <length> size;
+    in property <bool> invert;
+    in property <length> min: 120px;
+    in property <length> max: 600px;
+    callback done;
+    width: 10px;
+    Rectangle {
+        width: 2px;
+        height: 40px;
+        border-radius: 1px;
+        background: ta.pressed ? Theme.accent : ta.has-hover ? Theme.border-strong : transparent;
+        animate background { duration: 120ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: col-resize;
+        moved => {
+            root.size = clamp(root.size + (root.invert ? -1 : 1) * (self.mouse-x - self.pressed-x), root.min, root.max);
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up { root.done(); }
+        }
+    }
+}
+
+component TreeItem inherits Rectangle {
+    in property <TreeRow> data;
+    callback toggle;
+    callback open;
+    height: 28px;
+    border-radius: 6px;
+    background: data.current ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    HorizontalLayout {
+        padding-left: 6px + data.depth * 14px;
+        padding-right: 8px;
+        spacing: 4px;
+        Rectangle {
+            width: 18px;
+            if data.expandable: Text {
+                text: data.expanded ? "▾" : "▸";
+                color: Theme.text-3;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+            TouchArea { enabled: data.expandable; clicked => { root.toggle(); } }
+        }
+        if data.icon == "folder": FileIcon { width: 16px; height: 16px; y: (parent.height - 16px) / 2; kind: "folder"; }
+        if data.icon != "folder": Glyph { name: data.icon; width: 15px; height: 15px; y: (parent.height - 15px) / 2; }
+        Text {
+            text: data.label;
+            color: data.current ? Theme.text : Theme.text-2;
+            font-weight: data.current ? 600 : 400;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     in property <string> window-title: "Glide";
     title: window-title;
@@ -130,6 +195,18 @@ export component AppWindow inherits Window {
     in property <string> confirm-text;
     in property <bool> confirm-visible;
     in-out property <bool> editing-address;
+    in property <[PlaceData]> clouds;
+    in property <[TreeRow]> tree;
+    in property <bool> show-tree;
+    // Row of the current folder in `tree`, kept in view.
+    in property <int> tree-current: -1;
+    in-out property <length> sidebar-w: 210px;
+    in-out property <length> tree-w: 240px;
+    in-out property <length> preview-w: 300px;
+    in-out property <Columns> columns: {
+        modified: true, created: false, kind: true, size: true, ext: false, attrs: false, folder: false,
+        modified-w: 150px, created-w: 150px, kind-w: 170px, size-w: 80px, ext-w: 70px, attrs-w: 60px, folder-w: 220px,
+    };
 
     // Navigation
     callback tab-select(int);
@@ -144,7 +221,9 @@ export component AppWindow inherits Window {
     callback refresh();
     // Panes
     callback pane-pressed(int, int, Press);
-    callback pane-activated(int, int);
+    callback tree-toggle(int);
+    callback toggle-tree();
+    callback layout-changed();
     callback pane-background(int, bool);
     callback pane-sort(int, int);
     callback pane-key(int, string, bool, bool, bool, int) -> bool;
@@ -177,6 +256,7 @@ export component AppWindow inherits Window {
     VerticalLayout {
         // ---------- Tabs ----------
         Rectangle {
+            z: 2;
             height: 46px;
             background: Theme.chrome;
             HorizontalLayout {
@@ -199,6 +279,8 @@ export component AppWindow inherits Window {
 
         // ---------- Toolbar ----------
         Rectangle {
+            // Above the body, so tooltips aren't hidden behind the panes.
+            z: 1;
             height: 52px;
             background: Theme.chrome;
             HorizontalLayout {
@@ -279,6 +361,7 @@ export component AppWindow inherits Window {
                 Rectangle { width: 6px; }
                 IconButton { icon: "list"; tooltip: "Details"; active: active-state.view-mode == 0; clicked => { root.set-view(0); } }
                 IconButton { icon: "grid"; tooltip: "Tiles & thumbnails"; active: active-state.view-mode == 1; clicked => { root.set-view(1); } }
+                IconButton { icon: "tree"; tooltip: "Folder tree (Ctrl+Shift+E)"; active: show-tree; clicked => { root.toggle-tree(); } }
                 IconButton { icon: "split"; tooltip: "Two panes (Ctrl+E)"; active: dual; clicked => { root.toggle-dual(); } }
                 IconButton { icon: "preview"; tooltip: "Preview (Ctrl+P)"; active: show-preview; clicked => { root.toggle-preview(); } }
                 IconButton { icon: "eye"; tooltip: "Hidden files (Ctrl+H)"; active: show-hidden; clicked => { root.toggle-hidden(); } }
@@ -291,11 +374,11 @@ export component AppWindow inherits Window {
         HorizontalLayout {
             padding: 10px;
             padding-top: 0px;
-            spacing: 10px;
+            spacing: 0px;
 
             // Sidebar
             ScrollView {
-                width: 210px;
+                width: sidebar-w;
                 content-width: self.visible-width;
                 VerticalLayout {
                     spacing: 2px;
@@ -306,6 +389,13 @@ export component AppWindow inherits Window {
                         current: place.path == current-path;
                         clicked => { root.place-clicked(place.path); }
                     }
+                    if clouds.length > 0: Rectangle { height: 12px; }
+                    if clouds.length > 0: Text { text: "CLOUD"; color: Theme.text-3; font-size: 10.5px; font-weight: 700; height: 26px; vertical-alignment: center; x: 10px; }
+                    for cloud in clouds: PlaceItem {
+                        place: cloud;
+                        current: cloud.path == current-path;
+                        clicked => { root.place-clicked(cloud.path); }
+                    }
                     Rectangle { height: 12px; }
                     Text { text: "DRIVES"; color: Theme.text-3; font-size: 10.5px; font-weight: 700; height: 26px; vertical-alignment: center; x: 10px; }
                     for drive in drives: PlaceItem {
@@ -315,17 +405,46 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            Splitter { size <=> root.sidebar-w; min: 150px; max: 420px; done => { root.layout-changed(); } }
+
+            // Folder tree
+            if show-tree: Rectangle {
+                width: tree-w;
+                background: Theme.surface;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+                property <int> cur: root.tree-current;
+                function reveal() {
+                    if cur >= 0 {
+                        if cur * 28px < -tree-list.content-y + 8px { tree-list.content-y = -max(0px, cur * 28px - 56px); }
+                        if (cur + 1) * 28px > -tree-list.content-y + tree-list.visible-height { tree-list.content-y = -((cur + 1) * 28px - tree-list.visible-height + 56px); }
+                    }
+                }
+                changed cur => { reveal(); }
+                init => { reveal(); }
+                tree-list := ListView {
+                    for row[i] in tree: TreeItem {
+                        data: row;
+                        toggle => { root.tree-toggle(i); }
+                        open => { root.place-clicked(row.path); }
+                    }
+                }
+            }
+            if show-tree: Splitter { size <=> root.tree-w; min: 160px; max: 520px; done => { root.layout-changed(); } }
 
             left-pane := FilePane {
                 horizontal-stretch: 1;
                 state: left;
                 index: 0;
+                dual: dual;
+                cols <=> root.columns;
                 focus-token: focus-token-0;
                 active: active-pane == 0;
                 show-path: dual;
                 has-clipboard: has-clipboard;
                 pressed(p, i, how) => { root.pane-pressed(p, i, how); }
-                activated(p, i) => { root.pane-activated(p, i); }
                 background-pressed(p, r) => { root.pane-background(p, r); }
                 sort(p, k) => { root.pane-sort(p, k); }
                 key(p, t, c, s, a, n) => { return root.pane-key(p, t, c, s, a, n); }
@@ -333,18 +452,21 @@ export component AppWindow inherits Window {
                 rename-commit(p, i, t) => { root.rename-commit(p, i, t); }
                 rename-cancel(p) => { root.rename-cancel(p); }
                 close-search(p) => { root.close-search(p); }
+                columns-changed => { root.layout-changed(); }
             }
 
+            if dual: Rectangle { width: 10px; }
             if dual: FilePane {
                 horizontal-stretch: 1;
                 state: right;
                 index: 1;
+                dual: dual;
+                cols <=> root.columns;
                 focus-token: focus-token-1;
                 active: active-pane == 1;
                 show-path: true;
                 has-clipboard: has-clipboard;
                 pressed(p, i, how) => { root.pane-pressed(p, i, how); }
-                activated(p, i) => { root.pane-activated(p, i); }
                 background-pressed(p, r) => { root.pane-background(p, r); }
                 sort(p, k) => { root.pane-sort(p, k); }
                 key(p, t, c, s, a, n) => { return root.pane-key(p, t, c, s, a, n); }
@@ -352,11 +474,13 @@ export component AppWindow inherits Window {
                 rename-commit(p, i, t) => { root.rename-commit(p, i, t); }
                 rename-cancel(p) => { root.rename-cancel(p); }
                 close-search(p) => { root.close-search(p); }
+                columns-changed => { root.layout-changed(); }
             }
 
             // Preview / details
+            if show-preview: Splitter { size <=> root.preview-w; invert: true; min: 220px; max: 640px; done => { root.layout-changed(); } }
             if show-preview: Rectangle {
-                width: 300px;
+                width: preview-w;
                 background: Theme.surface;
                 border-radius: 12px;
                 border-width: 1px;
@@ -372,7 +496,9 @@ export component AppWindow inherits Window {
                 }
                 if preview.visible: ScrollView {
                     content-width: self.visible-width;
-                    VerticalLayout {
+                    // Explicit height, so long previews scroll.
+                    content-height: pv.preferred-height;
+                    pv := VerticalLayout {
                         padding: 18px;
                         spacing: 14px;
                         alignment: start;

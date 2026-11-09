@@ -1,9 +1,11 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { FileIcon, Glyph } from "icons.slint";
-import { FileRow, PaneState } from "types.slint";
+import { FileRow, PaneState, Columns } from "types.slint";
 
-// What a row tells the outside world when it is clicked.
+// What a row tells the outside world when it is clicked. Double-clicks are
+// detected in Rust from two quick presses: rows can be rebuilt between the
+// two clicks, which would lose a TouchArea's own double-click state.
 export enum Press { normal, ctrl, shift, right }
 
 component RenameBox inherits Rectangle {
@@ -44,16 +46,22 @@ component RenameBox inherits Rectangle {
     }
 }
 
+component Cell inherits Text {
+    color: Theme.text-2;
+    font-size: 12.5px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 component DetailRow inherits Rectangle {
     in property <FileRow> data;
+    in property <Columns> cols;
     in property <bool> is-cursor;
     in property <bool> pane-active;
     in property <bool> renaming;
     in property <bool> search-mode;
-    in property <bool> show-type: true;
-    in property <bool> show-date: true;
     callback pressed(Press);
-    callback activated;
+    callback menu-at(length, length); // right-click position, in the row
     callback rename-commit(string);
     callback rename-cancel;
 
@@ -69,12 +77,12 @@ component DetailRow inherits Rectangle {
             if event.kind == PointerEventKind.down {
                 if event.button == PointerEventButton.right {
                     root.pressed(Press.right);
+                    root.menu-at(self.mouse-x, self.mouse-y);
                 } else if event.button == PointerEventButton.left {
                     root.pressed(event.modifiers.control ? Press.ctrl : event.modifiers.shift ? Press.shift : Press.normal);
                 }
             }
         }
-        double-clicked => { root.activated(); }
     }
 
     HorizontalLayout {
@@ -107,16 +115,21 @@ component DetailRow inherits Rectangle {
                 font-size: Theme.font-size;
                 overflow: elide;
             }
+            // Search results: where the item is, and the matching line.
             if search-mode: Text {
-                text: data.snippet != "" ? data.snippet : data.location;
-                color: data.snippet != "" ? Theme.accent : Theme.text-3;
+                text: data.snippet != "" ? data.location + "  ·  " + data.snippet : data.location;
+                color: Theme.text-3;
                 font-size: 11.5px;
                 overflow: elide;
             }
         }
-        if show-date: Text { width: 150px; text: data.date; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-        if show-type: Text { width: 170px; text: data.description; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-        Text { width: 80px; text: data.size; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; horizontal-alignment: right; }
+        if cols.modified: Cell { width: cols.modified-w; text: data.date; }
+        if cols.created: Cell { width: cols.created-w; text: data.created; }
+        if cols.kind: Cell { width: cols.kind-w; text: data.description; }
+        if cols.ext: Cell { width: cols.ext-w; text: data.ext-full; }
+        if cols.attrs: Cell { width: cols.attrs-w; text: data.attrs; font-family: "Cascadia Code"; }
+        if cols.folder: Cell { width: cols.folder-w; text: data.folder; }
+        if cols.size: Cell { width: cols.size-w; text: data.size; horizontal-alignment: right; }
     }
 }
 
@@ -126,7 +139,7 @@ component Tile inherits Rectangle {
     in property <bool> pane-active;
     in property <bool> renaming;
     callback pressed(Press);
-    callback activated;
+    callback menu-at(length, length); // right-click position, in the row
     callback rename-commit(string);
     callback rename-cancel;
 
@@ -141,12 +154,12 @@ component Tile inherits Rectangle {
             if event.kind == PointerEventKind.down {
                 if event.button == PointerEventButton.right {
                     root.pressed(Press.right);
+                    root.menu-at(self.mouse-x, self.mouse-y);
                 } else if event.button == PointerEventButton.left {
                     root.pressed(event.modifiers.control ? Press.ctrl : event.modifiers.shift ? Press.shift : Press.normal);
                 }
             }
         }
-        double-clicked => { root.activated(); }
     }
 
     VerticalLayout {
@@ -182,12 +195,17 @@ component Tile inherits Rectangle {
     }
 }
 
-component SortHeader inherits Rectangle {
+// A column header. Its left edge is a handle: drag it to resize the column.
+component ColumnHeader inherits Rectangle {
     in property <string> label;
     in property <bool> current;
     in property <bool> ascending;
     in property <bool> right-align;
+    in property <bool> resizable: true;
+    in-out property <length> col-width;
     callback clicked;
+    callback resized;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
         alignment: right-align ? end : start;
         spacing: 4px;
@@ -197,10 +215,30 @@ component SortHeader inherits Rectangle {
             font-size: 11.5px;
             font-weight: 600;
             vertical-alignment: center;
+            overflow: elide;
         }
         if current: Text { text: ascending ? "↑" : "↓"; color: Theme.accent; font-size: 11.5px; vertical-alignment: center; }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if resizable: Rectangle {
+        x: -9px;
+        width: 8px;
+        Rectangle {
+            x: 3px;
+            width: 1px;
+            height: 14px;
+            background: grip.has-hover || grip.pressed ? Theme.accent : Theme.border-strong;
+        }
+        grip := TouchArea {
+            mouse-cursor: col-resize;
+            moved => {
+                // Dragging left widens the column (the name column flexes).
+                root.col-width = clamp(root.col-width - (self.mouse-x - self.pressed-x), 50px, 600px);
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up { root.resized(); }
+            }
+        }
+    }
 }
 
 export component FilePane inherits Rectangle {
@@ -209,11 +247,12 @@ export component FilePane inherits Rectangle {
     in property <bool> active;
     in property <bool> show-path;
     in property <bool> has-clipboard;
+    in property <bool> dual;
+    in-out property <Columns> cols;
     // Bumped by the window to give this pane keyboard focus.
     in property <int> focus-token;
 
     callback pressed(int, int, Press);      // pane, row, how
-    callback activated(int, int);           // pane, row
     callback background-pressed(int, bool); // pane, right button
     callback sort(int, int);                // pane, key
     callback rename-commit(int, int, string);
@@ -221,6 +260,7 @@ export component FilePane inherits Rectangle {
     callback key(int, string, bool, bool, bool, int) -> bool; // pane, text, ctrl, shift, alt, grid columns
     callback action(int, string);           // pane, action id (context menu)
     callback close-search(int);
+    callback columns-changed();
 
     public function focus-list() { scope.focus(); }
     changed focus-token => { scope.focus(); }
@@ -228,19 +268,16 @@ export component FilePane inherits Rectangle {
     // Grid geometry.
     property <length> tile-w: 116px;
     property <length> tile-h: 124px;
-    property <int> cols: max(1, floor((self.width - 24px) / tile-w));
+    property <int> grid-cols: max(1, floor((self.width - 24px) / tile-w));
     property <int> cursor: state.cursor;
     property <length> row-h: state.search-mode ? 46px : Theme.row-height;
-    // Columns give way as the pane narrows (two panes on a laptop screen).
-    // Set from a change handler rather than a binding: a binding on our own
-    // width would feed back into the layout.
-    property <bool> show-type: true;
-    property <bool> show-date: true;
-    changed width => {
-        show-type = self.width > 760px;
-        show-date = self.width > 540px;
-    }
-    min-width: 300px;
+    property <bool> one: state.menu-count <= 1;
+    // Width the detail columns need; wider than the pane, the list scrolls sideways.
+    property <length> cols-w: (cols.modified ? cols.modified-w + 12px : 0) + (cols.created ? cols.created-w + 12px : 0)
+        + (cols.kind ? cols.kind-w + 12px : 0) + (cols.size ? cols.size-w + 12px : 0) + (cols.ext ? cols.ext-w + 12px : 0)
+        + (cols.attrs ? cols.attrs-w + 12px : 0) + (cols.folder ? cols.folder-w + 12px : 0);
+    property <length> row-w: max(list.visible-width, 44px + 24px + 160px + cols-w);
+    min-width: 260px;
 
     // Keep the keyboard cursor in view.
     changed cursor => {
@@ -251,8 +288,8 @@ export component FilePane inherits Rectangle {
             }
         } else {
             if cursor >= 0 {
-                if floor(cursor / cols) * tile-h < -grid.content-y { grid.content-y = -floor(cursor / cols) * tile-h; }
-                if (floor(cursor / cols) + 1) * tile-h > -grid.content-y + grid.visible-height { grid.content-y = -((floor(cursor / cols) + 1) * tile-h - grid.visible-height); }
+                if floor(cursor / grid-cols) * tile-h < -grid.content-y { grid.content-y = -floor(cursor / grid-cols) * tile-h; }
+                if (floor(cursor / grid-cols) + 1) * tile-h > -grid.content-y + grid.visible-height { grid.content-y = -((floor(cursor / grid-cols) + 1) * tile-h - grid.visible-height); }
             }
         }
     }
@@ -264,9 +301,20 @@ export component FilePane inherits Rectangle {
     clip: true;
     animate border-color { duration: 150ms; }
 
+    function toggle(name: string) {
+        if name == "modified" { cols.modified = !cols.modified; }
+        if name == "created" { cols.created = !cols.created; }
+        if name == "kind" { cols.kind = !cols.kind; }
+        if name == "size" { cols.size = !cols.size; }
+        if name == "ext" { cols.ext = !cols.ext; }
+        if name == "attrs" { cols.attrs = !cols.attrs; }
+        if name == "folder" { cols.folder = !cols.folder; }
+        root.columns-changed();
+    }
+
     scope := FocusScope {
         key-pressed(event) => {
-            if root.key(root.index, event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, state.view-mode == 1 ? cols : 1) {
+            if root.key(root.index, event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, state.view-mode == 1 ? grid-cols : 1) {
                 return accept;
             }
             return reject;
@@ -334,40 +382,95 @@ export component FilePane inherits Rectangle {
                 }
             }
 
+            // Column headers: click to sort, drag an edge to resize,
+            // right-click to choose columns (like Explorer).
             if state.view-mode == 0: Rectangle {
                 height: 32px;
-                HorizontalLayout {
-                    padding-left: 44px;
-                    padding-right: 24px;
-                    spacing: 12px;
-                    SortHeader {
-                        horizontal-stretch: 1;
-                        label: "NAME";
-                        current: state.sort-key == 0;
-                        ascending: state.sort-asc;
-                        clicked => { root.sort(root.index, 0); }
+                clip: true;
+                ContextMenuArea {
+                    Menu {
+                        MenuItem { title: (cols.modified ? "✓  " : "     ") + "Date modified"; activated => { root.toggle("modified"); } }
+                        MenuItem { title: (cols.created ? "✓  " : "     ") + "Date created"; activated => { root.toggle("created"); } }
+                        MenuItem { title: (cols.kind ? "✓  " : "     ") + "Type"; activated => { root.toggle("kind"); } }
+                        MenuItem { title: (cols.ext ? "✓  " : "     ") + "Extension"; activated => { root.toggle("ext"); } }
+                        MenuItem { title: (cols.size ? "✓  " : "     ") + "Size"; activated => { root.toggle("size"); } }
+                        MenuItem { title: (cols.attrs ? "✓  " : "     ") + "Attributes"; activated => { root.toggle("attrs"); } }
+                        MenuItem { title: (cols.folder ? "✓  " : "     ") + "Folder"; activated => { root.toggle("folder"); } }
                     }
-                    if show-date: SortHeader {
-                        width: 150px;
-                        label: "MODIFIED";
-                        current: state.sort-key == 1;
-                        ascending: state.sort-asc;
-                        clicked => { root.sort(root.index, 1); }
-                    }
-                    if show-type: SortHeader {
-                        width: 170px;
-                        label: "TYPE";
-                        current: state.sort-key == 2;
-                        ascending: state.sort-asc;
-                        clicked => { root.sort(root.index, 2); }
-                    }
-                    SortHeader {
-                        width: 80px;
-                        label: "SIZE";
-                        right-align: true;
-                        current: state.sort-key == 3;
-                        ascending: state.sort-asc;
-                        clicked => { root.sort(root.index, 3); }
+                    HorizontalLayout {
+                        // Follows the list when it scrolls sideways.
+                        x: list.content-x;
+                        width: row-w;
+                        padding-left: 44px;
+                        padding-right: 24px;
+                        spacing: 12px;
+                        ColumnHeader {
+                            horizontal-stretch: 1;
+                            min-width: 120px;
+                            resizable: false;
+                            label: "NAME";
+                            current: state.sort-key == 0;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 0); }
+                        }
+                        if cols.modified: ColumnHeader {
+                            width: cols.modified-w;
+                            col-width <=> cols.modified-w;
+                            label: "MODIFIED";
+                            current: state.sort-key == 1;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 1); }
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.created: ColumnHeader {
+                            width: cols.created-w;
+                            col-width <=> cols.created-w;
+                            label: "CREATED";
+                            current: state.sort-key == 4;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 4); }
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.kind: ColumnHeader {
+                            width: cols.kind-w;
+                            col-width <=> cols.kind-w;
+                            label: "TYPE";
+                            current: state.sort-key == 2;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 2); }
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.ext: ColumnHeader {
+                            width: cols.ext-w;
+                            col-width <=> cols.ext-w;
+                            label: "EXT.";
+                            current: state.sort-key == 5;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 5); }
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.attrs: ColumnHeader {
+                            width: cols.attrs-w;
+                            col-width <=> cols.attrs-w;
+                            label: "ATTR.";
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.folder: ColumnHeader {
+                            width: cols.folder-w;
+                            col-width <=> cols.folder-w;
+                            label: "FOLDER";
+                            resized => { root.columns-changed(); }
+                        }
+                        if cols.size: ColumnHeader {
+                            width: cols.size-w;
+                            col-width <=> cols.size-w;
+                            label: "SIZE";
+                            right-align: true;
+                            current: state.sort-key == 3;
+                            ascending: state.sort-asc;
+                            clicked => { root.sort(root.index, 3); }
+                            resized => { root.columns-changed(); }
+                        }
                     }
                 }
                 Rectangle { y: parent.height - 1px; x: 10px; width: parent.width - 20px; height: 1px; background: Theme.border; }
@@ -382,50 +485,78 @@ export component FilePane inherits Rectangle {
                         if event.kind == PointerEventKind.down {
                             scope.focus();
                             root.background-pressed(root.index, event.button == PointerEventButton.right);
+                            if event.button == PointerEventButton.right {
+                                ctx.show({ x: self.mouse-x, y: self.mouse-y });
+                            }
                         }
                     }
                 }
 
-                ContextMenuArea {
+                // One menu, whose items depend on what was right-clicked
+                // Rust sets `menu-kind` on the right-press, then the menu is shown
+                // from code: it never opens on its own with stale items.
+                ctx := ContextMenuArea {
+                    enabled: false;
                     Menu {
-                        MenuItem { title: "Open"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open"); } }
-                        MenuItem { title: "Open in new tab"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open-tab"); } }
-                        MenuItem { title: "Open with default app"; enabled: state.cursor >= 0; activated => { root.action(root.index, "open-external"); } }
-                        MenuSeparator { }
-                        MenuItem { title: "Cut"; enabled: state.cursor >= 0; activated => { root.action(root.index, "cut"); } }
-                        MenuItem { title: "Copy"; enabled: state.cursor >= 0; activated => { root.action(root.index, "copy"); } }
-                        MenuItem { title: "Paste"; enabled: has-clipboard; activated => { root.action(root.index, "paste"); } }
-                        MenuItem { title: "Copy to other pane"; enabled: state.cursor >= 0; activated => { root.action(root.index, "copy-other"); } }
-                        MenuItem { title: "Move to other pane"; enabled: state.cursor >= 0; activated => { root.action(root.index, "move-other"); } }
-                        MenuSeparator { }
-                        MenuItem { title: "Rename"; enabled: state.cursor >= 0; activated => { root.action(root.index, "rename"); } }
-                        MenuItem { title: "Move to Recycle Bin"; enabled: state.cursor >= 0; activated => { root.action(root.index, "delete"); } }
-                        MenuItem { title: "Copy path"; activated => { root.action(root.index, "copy-path"); } }
-                        MenuSeparator { }
-                        MenuItem { title: "New folder"; activated => { root.action(root.index, "new-folder"); } }
-                        MenuItem { title: "New text document"; activated => { root.action(root.index, "new-text"); } }
-                        MenuItem { title: "Show in system file manager"; activated => { root.action(root.index, "reveal"); } }
+                        // ---- a folder ----
+                        if state.menu-kind == "folder": MenuItem { title: "Open"; activated => { root.action(root.index, "open"); } }
+                        if state.menu-kind == "folder": MenuItem { title: "Open in new tab"; activated => { root.action(root.index, "open-tab"); } }
+                        if state.menu-kind == "folder": MenuItem { title: "Open in new window"; activated => { root.action(root.index, "open-window"); } }
+                        if state.menu-kind == "folder" && dual: MenuItem { title: "Open in the other pane"; activated => { root.action(root.index, "open-other"); } }
+                        // ---- a file ----
+                        if state.menu-kind == "file": MenuItem { title: "Open"; activated => { root.action(root.index, "open"); } }
+                        if state.menu-kind == "file": MenuItem { title: "Open containing folder in new tab"; activated => { root.action(root.index, "reveal-tab"); } }
+                        // ---- a search result ----
+                        if state.menu-kind == "result": MenuItem { title: "Open"; activated => { root.action(root.index, "open"); } }
+                        if state.menu-kind == "result": MenuItem { title: "Open file location"; activated => { root.action(root.index, "reveal-here"); } }
+                        if state.menu-kind == "result": MenuItem { title: "Open file location in new tab"; activated => { root.action(root.index, "reveal-tab"); } }
+                        if state.menu-kind == "result": MenuItem { title: "Open file location in new window"; activated => { root.action(root.index, "reveal-window"); } }
+                        if state.menu-kind == "folder" || state.menu-kind == "file" || state.menu-kind == "result" || state.menu-kind == "multi": MenuSeparator { }
+                        // ---- any item(s) ----
+                        if state.menu-kind != "background": MenuItem { title: one ? "Cut" : "Cut " + state.menu-count + " items"; activated => { root.action(root.index, "cut"); } }
+                        if state.menu-kind != "background": MenuItem { title: one ? "Copy" : "Copy " + state.menu-count + " items"; activated => { root.action(root.index, "copy"); } }
+                        if state.menu-kind == "folder" && has-clipboard: MenuItem { title: "Paste into this folder"; activated => { root.action(root.index, "paste-into"); } }
+                        if state.menu-kind != "background" && dual: MenuItem { title: "Copy to other pane"; activated => { root.action(root.index, "copy-other"); } }
+                        if state.menu-kind != "background" && dual: MenuItem { title: "Move to other pane"; activated => { root.action(root.index, "move-other"); } }
+                        if state.menu-kind != "background": MenuSeparator { }
+                        if state.menu-kind == "folder" || state.menu-kind == "file": MenuItem { title: "Rename"; activated => { root.action(root.index, "rename"); } }
+                        if state.menu-kind != "background": MenuItem { title: one ? "Move to Recycle Bin" : "Move " + state.menu-count + " items to Recycle Bin"; activated => { root.action(root.index, "delete"); } }
+                        if state.menu-kind != "background": MenuItem { title: one ? "Copy path" : "Copy paths"; activated => { root.action(root.index, "copy-path"); } }
+                        if state.menu-kind == "folder" || state.menu-kind == "file": MenuItem { title: "Copy name"; activated => { root.action(root.index, "copy-name"); } }
+                        // ---- empty space ----
+                        if state.menu-kind == "background": MenuItem { title: "Paste"; enabled: has-clipboard; activated => { root.action(root.index, "paste"); } }
+                        if state.menu-kind == "background": MenuSeparator { }
+                        if state.menu-kind == "background": MenuItem { title: "New folder"; activated => { root.action(root.index, "new-folder"); } }
+                        if state.menu-kind == "background": MenuItem { title: "New text document"; activated => { root.action(root.index, "new-text"); } }
+                        if state.menu-kind == "background": MenuSeparator { }
+                        if state.menu-kind == "background": MenuItem { title: "Select all"; activated => { root.action(root.index, "select-all"); } }
+                        if state.menu-kind == "background": MenuItem { title: state.view-mode == 0 ? "View as tiles" : "View as details"; activated => { root.action(root.index, "toggle-view"); } }
+                        if state.menu-kind == "background": MenuItem { title: "Refresh"; activated => { root.action(root.index, "refresh"); } }
+                        if state.menu-kind == "background": MenuItem { title: "Copy path of this folder"; activated => { root.action(root.index, "copy-path"); } }
+                        if state.menu-kind == "background": MenuItem { title: "Open in new window"; activated => { root.action(root.index, "open-window-here"); } }
+                        if state.menu-kind == "background": MenuItem { title: "Show in system file manager"; activated => { root.action(root.index, "reveal"); } }
                     }
 
                     list := ListView {
                         visible: state.view-mode == 0;
                         width: parent.width;
                         height: parent.height;
+                        content-width: row-w;
                         for row[i] in state.rows: Rectangle {
                             height: row-h;
+                            width: row-w;
                             DetailRow {
                                 x: 6px;
-                                width: parent.width - 12px;
+                                width: row-w - 12px;
                                 height: parent.height - 2px;
                                 data: row;
+                                cols: root.cols;
                                 search-mode: state.search-mode;
-                                show-type: root.show-type;
-                                show-date: root.show-date;
                                 is-cursor: i == state.cursor;
                                 pane-active: root.active;
                                 renaming: i == state.renaming;
                                 pressed(how) => { scope.focus(); root.pressed(root.index, i, how); }
-                                activated => { root.activated(root.index, i); }
+                                menu-at(mx, my) => { ctx.show({ x: 6px + mx + list.content-x, y: i * row-h + list.content-y + my }); }
                                 rename-commit(text) => { root.rename-commit(root.index, i, text); }
                                 rename-cancel => { root.rename-cancel(root.index); }
                             }
@@ -436,23 +567,23 @@ export component FilePane inherits Rectangle {
                         visible: state.view-mode == 1;
                         width: parent.width;
                         height: parent.height;
-                        for r in (state.view-mode == 1 ? ceil(state.rows.length / cols) : 0): Rectangle {
+                        for r in (state.view-mode == 1 ? ceil(state.rows.length / grid-cols) : 0): Rectangle {
                             height: tile-h;
-                            for c in cols: Rectangle {
+                            for c in grid-cols: Rectangle {
                                 x: 12px + c * tile-w;
                                 width: tile-w;
-                                if r * cols + c < state.rows.length: Tile {
+                                if r * grid-cols + c < state.rows.length: Tile {
                                     x: 4px;
                                     y: 4px;
                                     width: parent.width - 8px;
                                     height: tile-h - 8px;
-                                    data: state.rows[r * cols + c];
-                                    is-cursor: r * cols + c == state.cursor;
+                                    data: state.rows[r * grid-cols + c];
+                                    is-cursor: r * grid-cols + c == state.cursor;
                                     pane-active: root.active;
-                                    renaming: r * cols + c == state.renaming;
-                                    pressed(how) => { scope.focus(); root.pressed(root.index, r * cols + c, how); }
-                                    activated => { root.activated(root.index, r * cols + c); }
-                                    rename-commit(text) => { root.rename-commit(root.index, r * cols + c, text); }
+                                    renaming: r * grid-cols + c == state.renaming;
+                                    pressed(how) => { scope.focus(); root.pressed(root.index, r * grid-cols + c, how); }
+                                    menu-at(mx, my) => { ctx.show({ x: 12px + c * tile-w + 4px + mx, y: r * tile-h + grid.content-y + 4px + my }); }
+                                    rename-commit(text) => { root.rename-commit(root.index, r * grid-cols + c, text); }
                                     rename-cancel => { root.rename-cancel(root.index); }
                                 }
                             }

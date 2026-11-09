@@ -52,6 +52,9 @@ pub struct Pane {
     pub rows: Rc<VecModel<FileRow>>,
     /// Which hidden / protected items are shown (filtered here, no reload).
     pub visibility: Visibility,
+    /// What the context menu is about: folder, file, multi, result, background.
+    pub menu_kind: &'static str,
+    pub menu_count: i32,
 }
 
 impl Pane {
@@ -81,6 +84,8 @@ impl Pane {
                 hidden: false,
                 protected: false,
             },
+            menu_kind: "background",
+            menu_count: 0,
         }
     }
 
@@ -212,6 +217,19 @@ impl Pane {
             location: item.location.as_str().into(),
             snippet: item.snippet.as_str().into(),
             stem_len: stem_len as i32,
+            created: format::date(e.created).into(),
+            ext_full: if e.is_dir {
+                SharedString::new()
+            } else {
+                e.ext.as_str().into()
+            },
+            attrs: attributes(e).into(),
+            folder: e
+                .path
+                .parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+                .into(),
         }
     }
 
@@ -238,6 +256,21 @@ impl Pane {
                 }
             }
         }
+    }
+
+    /// Records what a right-click is about, so the menu shows the right items.
+    pub fn set_menu_target(&mut self) {
+        let targets = self.targets();
+        self.menu_count = targets.len() as i32;
+        self.menu_kind = if targets.len() > 1 {
+            "multi"
+        } else if self.search.is_some() {
+            "result"
+        } else if self.current().is_some_and(|i| i.entry.is_dir) {
+            "folder"
+        } else {
+            "file"
+        };
     }
 
     pub fn select_only(&mut self, index: i32) {
@@ -374,6 +407,8 @@ impl Pane {
                 SortKey::Modified => 1,
                 SortKey::Kind => 2,
                 SortKey::Size => 3,
+                SortKey::Created => 4,
+                SortKey::Extension => 5,
             },
             sort_asc: self.sort_asc,
             cursor: self.cursor,
@@ -383,6 +418,8 @@ impl Pane {
             search_mode: self.search.is_some(),
             search_title: search_title.into(),
             searching,
+            menu_kind: self.menu_kind.into(),
+            menu_count: self.menu_count,
             empty_text: if self.search.is_some() {
                 "No results".into()
             } else if !self.filter.is_empty() {
@@ -394,6 +431,15 @@ impl Pane {
             },
         }
     }
+}
+
+/// Explorer-style attribute letters: R(ead-only), H(idden), S(ystem).
+fn attributes(e: &Entry) -> String {
+    [(e.readonly, 'R'), (e.hidden, 'H'), (e.system, 'S')]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, c)| *c)
+        .collect()
 }
 
 fn plural(n: usize) -> &'static str {

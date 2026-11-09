@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod pane;
+mod settings;
 mod state;
 mod workers;
 

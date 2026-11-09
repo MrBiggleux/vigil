@@ -199,10 +199,12 @@ pub fn search(
     });
 }
 
+/// Where a hit is, from the searched folder: `demo\Invoices\2025`.
 fn relative(root: &Path, dir: &Path) -> String {
+    let base = crate::pane::display_name(root);
     match dir.strip_prefix(root) {
-        Ok(rest) if rest.as_os_str().is_empty() => "In this folder".to_owned(),
-        Ok(rest) => format!("In {}", rest.display()),
+        Ok(rest) if rest.as_os_str().is_empty() => base,
+        Ok(rest) => Path::new(&base).join(rest).display().to_string(),
         Err(_) => dir.display().to_string(),
     }
 }
