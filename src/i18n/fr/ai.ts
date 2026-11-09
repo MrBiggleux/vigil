@@ -114,6 +114,9 @@ export const ai: typeof en = {
     "Language: always answer in French (français), whatever the language of the data or of earlier messages, in plain words for a non-technical person, using « vous ». Keep app, product, process and service names exactly as they are. Write sizes with French units (Go, Mo, Ko).",
   analyzeApp: (name: string) =>
     `Regardez ${name}. Son utilisation des ressources est-elle normale pour ce genre d'application, contribue-t-elle à la lenteur de mon ordinateur, et que puis-je faire ?`,
+  explainInsight: (title: string, detail: string) =>
+    `Expliquez-moi ce constat et ce que je devrais faire : « ${title} ». ${detail}`,
+  statusChanged: (headline: string) => `L'état de mon PC vient de passer à « ${headline} ».`,
   instructions: {
     overview:
       "Analysez l'état actuel de mon ordinateur. Qu'est-ce qui le ralentit, s'il y a quelque chose, et que dois-je faire en premier ?",

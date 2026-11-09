@@ -7,7 +7,8 @@ import { AiSettingsForm } from "./AiSettingsForm";
 import { SettingsIcon, SlidersIcon, SparkleIcon, UpdateIcon } from "./Icons";
 import { Modal } from "./Modal";
 import { num } from "../lib/format";
-import { i18n, useT, usePreference, type Preference } from "../i18n";
+import { i18n, LANGUAGES, systemLocale, useT, usePreference, type Preference } from "../i18n";
+import { Select, type SelectOption } from "./Select";
 import { UpdateSettings } from "./UpdateSettings";
 
 export type SettingsTab = "general" | "ai" | "updates";
@@ -89,11 +90,10 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
     softwareApi.autostart().then(setAutostart).catch(() => setAutostart(false));
   }, []);
   const system = navigator.userAgent.includes("Mac") ? "macOS" : navigator.userAgent.includes("Linux") ? "Linux" : "Windows";
-  const systemLang = navigator.language?.toLowerCase().startsWith("fr") ? t.languages.fr : t.languages.en;
-  const choices: { id: Preference; label: string }[] = [
-    { id: "system", label: s.languageSystem(systemLang) },
-    { id: "en", label: t.languages.en },
-    { id: "fr", label: t.languages.fr },
+  const systemName = LANGUAGES.find((l) => l.id === systemLocale())?.name ?? "English";
+  const choices: SelectOption<Preference>[] = [
+    { value: "system", label: s.languageSystem(systemName) },
+    ...LANGUAGES.map((l) => ({ value: l.id, label: l.name })),
   ];
 
   return (
@@ -101,13 +101,7 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
       <h3>{s.language}</h3>
       <div className="setting-row">
         <small className="muted">{s.languageHint}</small>
-        <div className="segmented small lang-choice">
-          {choices.map((c) => (
-            <button key={c.id} className={preference === c.id ? "on" : ""} onClick={() => i18n.setPreference(c.id)}>
-              {c.label}
-            </button>
-          ))}
-        </div>
+        <Select label={s.language} value={preference} options={choices} onChange={(p) => i18n.setPreference(p)} />
       </div>
 
       <h3>{s.startup}</h3>

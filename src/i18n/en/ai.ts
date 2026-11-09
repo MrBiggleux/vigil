@@ -108,6 +108,11 @@ export const ai = {
   /** Instruction behind "Analyze" for one app. */
   analyzeApp: (name: string) =>
     `Look at ${name}. Is its resource use normal for this kind of app, is it part of why my computer is slow, and what can I do about it?`,
+  /** Question sent by "Ask" on an observation. */
+  explainInsight: (title: string, detail: string) =>
+    `Explain this observation and what I should do about it: "${title}". ${detail}`,
+  /** Why the live analysis started on its own. */
+  statusChanged: (headline: string) => `My PC's status just changed to "${headline}".`,
   /** Instruction behind "Analyze this view", per view. */
   instructions: {
     overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",

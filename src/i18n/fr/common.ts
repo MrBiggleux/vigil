@@ -48,7 +48,6 @@ export const common: typeof en = {
     updatesTitle: "Mises à jour",
     updatesHint: "Comment Vigil recherche les nouvelles versions de vos applications.",
   },
-  languages: { en: "English", fr: "Français" },
   units: { b: "o", kb: "Ko", mb: "Mo", gb: "Go", perSecond: "/s", day: " j", hour: " h", minute: " min" },
   share: {
     tiny: "une infime partie",

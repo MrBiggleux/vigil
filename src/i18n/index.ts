@@ -1,5 +1,9 @@
-// Vigil's languages. English is the reference: every French namespace must have
+// Vigil's languages. English is the reference: every other catalog must have
 // exactly the same keys (TypeScript checks it), so a missing translation doesn't compile.
+//
+// Adding a language: a folder of catalogs (copy `fr/`, typed `typeof en`), one line
+// in LANGUAGES, and the same language in vigil-core's `i18n.rs` for the texts the
+// Rust side writes (insights, notifications, tray).
 //
 // React tip: the current language lives in a tiny external store read with
 // useSyncExternalStore — the same pattern as scanStore and activity.
@@ -10,14 +14,34 @@ import { isDesktop } from "../lib/backend";
 import { en } from "./en";
 import { fr } from "./fr";
 
-export type Locale = "en" | "fr";
-export type Preference = "system" | Locale;
 export type Messages = typeof en;
 
-const catalogs: Record<Locale, Messages> = { en, fr };
+/**
+ * The languages Vigil speaks, in the order of the picker. `name` is the
+ * language's own name ("Français", not "French"): it is how people look for
+ * their language in a list, whatever the current one.
+ */
+export const LANGUAGES = [
+  { id: "en", name: "English", intl: "en-GB", messages: en },
+  { id: "fr", name: "Français", intl: "fr-FR", messages: fr },
+] as const satisfies readonly { id: string; name: string; intl: string; messages: Messages }[];
+
+export type Locale = (typeof LANGUAGES)[number]["id"];
+export type Preference = "system" | Locale;
+
+const catalogs = Object.fromEntries(LANGUAGES.map((l) => [l.id, l.messages])) as Record<Locale, Messages>;
 const STORAGE_KEY = "vigil.language";
 
-const systemLocale = (): Locale => (navigator.language?.toLowerCase().startsWith("fr") ? "fr" : "en");
+/** The first language of the system that Vigil speaks, else English. */
+export function systemLocale(): Locale {
+  const wanted = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const tag of wanted) {
+    const base = tag?.toLowerCase().split("-")[0];
+    const found = LANGUAGES.find((l) => l.id === base);
+    if (found) return found.id;
+  }
+  return "en";
+}
 
 let preference: Preference = "system";
 let locale: Locale = systemLocale();
@@ -80,7 +104,7 @@ export const i18n = {
 export const getT = (): Messages => catalogs[locale];
 export const getLocale = (): Locale => locale;
 /** BCP 47 tag for Intl / toLocale…String. */
-export const intlTag = (l: Locale = locale) => (l === "fr" ? "fr-FR" : "en-GB");
+export const intlTag = (l: Locale = locale) => LANGUAGES.find((x) => x.id === l)?.intl ?? "en-GB";
 
 /** The messages in the current language; re-renders when it changes. */
 export function useT(): Messages {

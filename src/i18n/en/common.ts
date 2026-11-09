@@ -46,7 +46,6 @@ export const common = {
     updatesTitle: "Updates",
     updatesHint: "How Vigil checks your installed apps for new versions.",
   },
-  languages: { en: "English", fr: "Français" },
   units: { b: "B", kb: "KB", mb: "MB", gb: "GB", perSecond: "/s", day: "d", hour: "h", minute: "m" },
   /** Rough share of a whole, in words (same wording as the Rust side, format::share). */
   share: {

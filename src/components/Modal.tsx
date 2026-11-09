@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../i18n";
+import { isSelectOpen } from "./Select";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 interface Size {
@@ -50,7 +51,8 @@ export function Modal({ open, title, icon, onClose, children, width = 560, heigh
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // An open drop-down list takes Escape for itself: it closes, not the dialog.
+      if (e.key === "Escape" && !isSelectOpen()) {
         e.stopPropagation();
         onClose();
       }
