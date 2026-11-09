@@ -84,14 +84,28 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
   // React tip: useDeferredValue keeps typing snappy while the list re-renders.
   const deferredQuery = useDeferredValue(query);
 
+  // Paused sorting: rows keep the order they had, so they stop jumping around
+  // while you read or click. Choosing a sort still re-sorts once.
+  const [paused, setPaused] = useState(false);
+  const [resorts, setResorts] = useState(0);
+  const frozen = useRef<{ order: Map<string, number>; resorts: number }>({ order: new Map(), resorts: -1 });
+
   // React tip: useMemo is like a pure Angular pipe — recomputed only when inputs change.
   const apps = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    return report.apps
+    const sorted = report.apps
       .filter((a) => !q || a.displayName.toLowerCase().includes(q) || a.key.includes(q))
-      .sort((a, b) => metric(b, sort) - metric(a, sort))
-      .slice(0, 60);
-  }, [report.apps, sort, deferredQuery]);
+      .sort((a, b) => metric(b, sort) - metric(a, sort));
+    const keep = frozen.current;
+    if (!paused || keep.resorts !== resorts) {
+      // Remember this order (a ref: it changes nothing on screen by itself).
+      frozen.current = { order: new Map(sorted.map((a, i) => [a.key, i])), resorts };
+      return sorted.slice(0, 60);
+    }
+    // Known apps in their remembered order; newcomers after them, by size.
+    const rank = (a: AppGroup) => keep.order.get(a.key) ?? Number.MAX_SAFE_INTEGER;
+    return [...sorted].sort((a, b) => rank(a) - rank(b)).slice(0, 60);
+  }, [report.apps, sort, deferredQuery, paused, resorts]);
 
   const max = Math.max(1, ...apps.map((a) => metric(a, sort)));
   const charted = useMemo(() => apps.slice(0, SLOTS).filter((a) => metric(a, sort) > 0).map((a) => a.key), [apps, sort]);
@@ -117,11 +131,26 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
         </label>
         <div className="segmented">
           {SORTS.map((s) => (
-            <button key={s.key} className={sort === s.key ? "on" : ""} onClick={() => setSort(s.key)}>
+            <button
+              key={s.key}
+              className={sort === s.key ? "on" : ""}
+              onClick={() => {
+                setSort(s.key);
+                setResorts((n) => n + 1);
+              }}
+            >
               {s.label}
             </button>
           ))}
         </div>
+        <button
+          className={`btn sort-pause ${paused ? "on" : ""}`}
+          aria-pressed={paused}
+          onClick={() => setPaused((p) => !p)}
+          title={paused ? "Rows keep their place. Click to sort live again." : "Keep rows in place while you read (they still update)."}
+        >
+          {paused ? "▶ Resume sorting" : "❚❚ Pause sorting"}
+        </button>
       </div>
 
       <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} />
