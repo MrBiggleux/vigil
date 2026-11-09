@@ -12,6 +12,7 @@ import type { AppGroup, Report } from "./types";
 import { scanStore } from "./scanStore";
 import { cachedInventory } from "./inventory";
 import { activity } from "./activity";
+import { servicesSnapshot } from "./servicesStore";
 
 export interface AiFocus {
   view: View;
@@ -30,7 +31,7 @@ How to answer:
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, services: 5, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -103,6 +104,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...storageLines());
   }
+  if (focus.view === "services") {
+    push();
+    lines.push(...servicesLines());
+  }
   if (focus.view === "activity") {
     push();
     lines.push(...activityLines());
@@ -141,6 +146,7 @@ export const SUGGESTIONS: Record<View, string[]> = {
   overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
   apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
   memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  services: ["Which services can I set to Manual?", "What is this third-party service?", "Is anything here slowing my PC?"],
   activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
   system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
   storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
@@ -155,6 +161,7 @@ const VIEW_LABEL: Record<View, string> = {
   storage: "disk space usage (folder sizes, largest files)",
   system: "hardware and software inventory",
   activity: "the activity history (problems, resolutions, actions)",
+  services: "the list of Windows services",
   insights: "Vigil's observations",
   learn: "the glossary",
 };
@@ -163,6 +170,8 @@ const INSTRUCTIONS: Record<View, string> = {
   overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
   apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
   memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  services:
+    "Review my Windows services. Which running or automatic services are worth setting to Manual or Disabled to save resources, which must I keep, and what do the third-party ones do? Mention when IT approval is likely needed.",
   activity:
     "Summarize what happened on my PC recently from the activity history: what went wrong, what fixed itself, what I did, and whether anything needs attention now.",
   system:
@@ -249,6 +258,23 @@ function activityLines(): string[] {
     ...events.map(
       (e) =>
         `- ${new Date(e.atMs).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} [${e.kind}/${e.level}] ${e.title} — ${mask(e.body.split("\n\n")[0])}`,
+    ),
+  ];
+}
+
+/** Running / automatic services, third-party ones and Vigil's advice. */
+function servicesLines(): string[] {
+  const rows = servicesSnapshot();
+  if (rows.length === 0) return ["Services: not loaded."];
+  const interesting = rows.filter(
+    (s) => s.thirdParty || s.advice?.risk === "safe" || s.advice?.risk === "onDemand" || s.memory > 50 * 1024 * 1024,
+  );
+  return [
+    `Services: ${rows.length} total, ${rows.filter((s) => s.state === "Running").length} running.`,
+    "Notable services (display name | name | state | start type | memory | publisher | Vigil's note):",
+    ...interesting.slice(0, 40).map(
+      (s) =>
+        `- ${s.displayName} | ${s.name} | ${s.state} | ${s.startType} | ${s.memory ? bytes(s.memory) + (s.sharedProcess ? " (shared host)" : "") : "-"} | ${s.thirdParty ? "third-party" : "Windows"} | ${s.advice ? s.advice.risk : ""}`,
     ),
   ];
 }

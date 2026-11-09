@@ -12,6 +12,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

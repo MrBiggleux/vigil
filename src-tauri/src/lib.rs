@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 mod activity;
 mod ai;
+mod services;
 mod storage;
 use vigil_core::{Monitor, Report};
 
@@ -19,8 +20,8 @@ const MAIN_WINDOW: &str = "main";
 const TRAY_ID: &str = "vigil-tray";
 const DEFAULT_INTERVAL_MS: u64 = 1500;
 
-struct AppState {
-    latest: Mutex<Option<Report>>,
+pub(crate) struct AppState {
+    pub(crate) latest: Mutex<Option<Report>>,
     interval_ms: AtomicU64,
 }
 
@@ -41,7 +42,15 @@ fn set_refresh_interval(ms: u64, state: State<'_, Arc<AppState>>) -> u64 {
     ms
 }
 
+/// Passed when Vigil relaunches itself with administrator rights.
+pub(crate) const ELEVATED_ARG: &str = "--elevated";
+
 pub fn run() {
+    // The non-elevated copy is still closing: give it a moment, or the
+    // single-instance guard would hand control back to it.
+    if std::env::args().any(|a| a == ELEVATED_ARG) {
+        thread::sleep(Duration::from_millis(1500));
+    }
     let state = Arc::new(AppState {
         latest: Mutex::new(None),
         interval_ms: AtomicU64::new(DEFAULT_INTERVAL_MS),
@@ -104,7 +113,11 @@ pub fn run() {
             activity::activity_settings,
             activity::activity_set_settings,
             activity::activity_add,
-            activity::activity_test
+            activity::activity_test,
+            services::services_list,
+            services::service_control,
+            services::service_set_start,
+            services::relaunch_as_admin
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");
