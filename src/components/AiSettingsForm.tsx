@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type CopilotAuth, type CopilotStatus, type ProviderKind } from "../lib/ai";
 import { isDesktop } from "../lib/backend";
+import { getT, useT } from "../i18n";
 
 interface Props {
   view: AiSettingsView;
@@ -10,6 +11,8 @@ interface Props {
 }
 
 export function AiSettingsForm({ view, onChange, onDone }: Props) {
+  const all = useT();
+  const t = all.ai.settings;
   const { settings, keys } = view;
   const provider = settings.provider;
   const info = providerInfo(provider);
@@ -36,7 +39,7 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
       await ai.setApiKey(provider, value);
       onChange({ ...view, keys: { ...keys, [provider]: value.trim().length > 0 } });
       setKeyDraft("");
-      setStatus({ tone: "ok", text: value.trim() ? "Key saved securely." : "Key removed." });
+      setStatus({ tone: "ok", text: value.trim() ? t.keySavedStatus : t.keyRemovedStatus });
     } catch (e) {
       setStatus({ tone: "error", text: String(e) });
     }
@@ -48,7 +51,7 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
     try {
       const list = await ai.listModels(provider);
       setModels(list);
-      setStatus({ tone: "ok", text: `${list.length} models available.` });
+      setStatus({ tone: "ok", text: t.modelsAvailable(list.length) });
     } catch (e) {
       setStatus({ tone: "error", text: String(e) });
     } finally {
@@ -57,10 +60,10 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
   };
 
   const vault = navigator.userAgent.includes("Windows")
-    ? "Windows Credential Manager"
+    ? t.vaultWindows
     : navigator.userAgent.includes("Mac")
-      ? "macOS Keychain"
-      : "the system keyring";
+      ? t.vaultMac
+      : t.vaultOther;
 
   return (
     <div className="ai-settings">
@@ -77,25 +80,25 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
       {provider === "copilot" && <CopilotSetup />}
 
       <label className="field">
-        <span>{provider === "copilot" ? "GitHub token" : "API key"} {!info.needsKey && <em>(optional)</em>}</span>
+        <span>{provider === "copilot" ? t.githubToken : t.apiKey} {!info.needsKey && <em>{t.optional}</em>}</span>
         <div className="field-row">
           <input
             type="password"
-            placeholder={keys[provider] ? "•••••••• saved — type to replace" : "Paste your key"}
+            placeholder={keys[provider] ? t.keySaved : t.pasteKey}
             value={keyDraft}
             onChange={(e) => setKeyDraft(e.target.value)}
             autoComplete="off"
             spellCheck={false}
           />
-          <button className="btn" disabled={!keyDraft.trim()} onClick={() => saveKey(keyDraft)}>Save</button>
-          {keys[provider] && <button className="btn ghost" onClick={() => saveKey("")}>Remove</button>}
+          <button className="btn" disabled={!keyDraft.trim()} onClick={() => saveKey(keyDraft)}>{t.save}</button>
+          {keys[provider] && <button className="btn ghost" onClick={() => saveKey("")}>{t.remove}</button>}
         </div>
-        <small>{info.keyHint} Stored in {vault}, never in plain text.</small>
+        <small>{info.keyHint} {t.storedIn(vault)}</small>
       </label>
 
       {(provider === "openAi" || provider === "local") && (
         <label className="field">
-          <span>Server address</span>
+          <span>{t.serverAddress}</span>
           <input
             value={provider === "local" ? settings.localBaseUrl : settings.openaiBaseUrl}
             onChange={(e) => update(provider === "local" ? { localBaseUrl: e.target.value } : { openaiBaseUrl: e.target.value })}
@@ -103,14 +106,14 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
           />
           <small>
             {provider === "local"
-              ? "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1"
-              : "Change only for an OpenAI-compatible service (Azure, OpenRouter, a company gateway…)."}
+              ? t.localServerHint
+              : t.openAiServerHint}
           </small>
         </label>
       )}
 
       <label className="field">
-        <span>Model</span>
+        <span>{t.model}</span>
         <div className="field-row">
           <input
             list="ai-models"
@@ -125,7 +128,7 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
             ))}
           </datalist>
           <button className="btn" onClick={loadModels} disabled={loading}>
-            {loading ? "Loading…" : "Load models"}
+            {loading ? all.common.loading : t.loadModels}
           </button>
         </div>
       </label>
@@ -134,26 +137,27 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
         <input type="checkbox" checked={settings.liveAnalysis} onChange={(e) => update({ liveAnalysis: e.target.checked })} />
         <span className="toggle-track" />
         <div>
-          <strong>Live analysis</strong>
-          <small>Automatically ask for an analysis when your PC's health gets worse (at most every 5 minutes).</small>
+          <strong>{t.liveAnalysis}</strong>
+          <small>{t.liveAnalysisHint}</small>
         </div>
       </label>
 
       {status && <p className={`status-line ${status.tone}`}>{status.text}</p>}
 
       <p className="privacy">
-        🔒 Only a summary of measurements is sent: app names and resource figures. Your machine name, file paths and
-        documents are never included. You can see the exact text under “Data sent” in each answer.
-        {!isDesktop && " (Preview mode: nothing is actually sent.)"}
+        {t.privacy}
+        {!isDesktop && t.previewNothingSent}
       </p>
 
-      {onDone && <button className="btn primary wide" onClick={onDone}>Done</button>}
+      {onDone && <button className="btn primary wide" onClick={onDone}>{all.common.done}</button>}
     </div>
   );
 }
 
 /** Copilot CLI detection and GitHub device-flow sign-in. */
 function CopilotSetup() {
+  const all = useT();
+  const t = all.ai.copilot;
   const [status, setStatus] = useState<CopilotStatus | null>(null);
   const [code, setCode] = useState<{ code: string; url: string } | null>(null);
   const [phase, setPhase] = useState<"idle" | "waiting" | "ok" | "error">("idle");
@@ -169,19 +173,20 @@ function CopilotSetup() {
   const signIn = async () => {
     setPhase("waiting");
     setCode(null);
-    setMessage("Asking GitHub for a sign-in code…");
+    setMessage(t.askingCode);
     try {
       await ai.copilotLogin((e) => {
         if (e.type === "code") {
           setCode({ code: e.code, url: e.url });
-          setMessage("Waiting for you to approve on GitHub…");
+          setMessage(t.waitingApproval);
           navigator.clipboard.writeText(e.code).then(() => setCopied(true)).catch(() => {});
         } else if (e.type === "line") {
           setMessage(e.text);
         } else {
+          // Sent as is by the Rust side (copilot.rs) when the user cancels.
           const cancelled = e.message === "Sign-in cancelled.";
           setPhase(e.ok ? "ok" : cancelled ? "idle" : "error");
-          setMessage(e.ok || cancelled ? "" : e.message || "Sign-in did not complete.");
+          setMessage(e.ok || cancelled ? "" : e.message || t.notCompleted);
           setCode(null);
           refresh();
         }
@@ -192,16 +197,16 @@ function CopilotSetup() {
     }
   };
 
-  if (!status) return <p className="muted small">Looking for GitHub Copilot CLI…</p>;
+  if (!status) return <p className="muted small">{t.looking}</p>;
 
   if (!status.installed) {
     return (
       <div className="copilot-card">
-        <strong>GitHub Copilot CLI is not installed</strong>
-        <p className="muted small">Vigil talks to Copilot through GitHub's official command-line tool. Install it once, then come back here:</p>
+        <strong>{t.notInstalled}</strong>
+        <p className="muted small">{t.installIntro}</p>
         <code className="cmd">winget install GitHub.Copilot</code>
-        <p className="muted small">or, with Node.js: <code>npm install -g @github/copilot</code></p>
-        <button className="btn" onClick={() => ai.copilotStatus().then(setStatus)}>Check again</button>
+        <p className="muted small">{t.orNode}<code>npm install -g @github/copilot</code></p>
+        <button className="btn" onClick={() => ai.copilotStatus().then(setStatus)}>{t.checkAgain}</button>
       </div>
     );
   }
@@ -210,54 +215,55 @@ function CopilotSetup() {
     <div className="copilot-card">
       <div className="copilot-head">
         <div>
-          <strong>{status.version ?? "GitHub Copilot CLI"}</strong>
-          <p className="muted small">Needs a GitHub Copilot subscription (Free, Pro, Business or Enterprise).</p>
+          <strong>{status.version ?? t.defaultName}</strong>
+          <p className="muted small">{t.subscription}</p>
         </div>
         {phase === "waiting" ? (
-          <button className="btn" onClick={() => ai.copilotLoginCancel()}>Cancel</button>
+          <button className="btn" onClick={() => ai.copilotLoginCancel()}>{all.common.cancel}</button>
         ) : status.auth ? (
-          <button className="btn" onClick={signIn} title="Sign in with another GitHub account">Switch account</button>
+          <button className="btn" onClick={signIn} title={t.switchAccountTitle}>{t.switchAccount}</button>
         ) : (
-          <button className="btn primary" onClick={signIn}>Sign in with GitHub</button>
+          <button className="btn primary" onClick={signIn}>{t.signIn}</button>
         )}
       </div>
       {phase !== "waiting" && (
         <p className={`small status-line ${status.auth ? "ok" : ""}`}>
-          {status.auth ? `✓ ${describeAuth(status.auth)}` : "Not signed in yet."}
+          {status.auth ? `✓ ${describeAuth(status.auth)}` : t.notSignedIn}
         </p>
       )}
       {code && phase === "waiting" && (
         <div className="device-code">
-          <p className="small muted">1. Open GitHub's device page · 2. Enter this code · 3. Approve</p>
+          <p className="small muted">{t.steps}</p>
           <div className="device-row">
             <span className="code">{code.code}</span>
             <button
               className="btn"
               onClick={() => navigator.clipboard.writeText(code.code).then(() => setCopied(true))}
             >
-              {copied ? "Copied ✓" : "Copy code"}
+              {copied ? t.copied : t.copyCode}
             </button>
-            <button className="btn primary" onClick={() => ai.openGithub(code.url)}>Open GitHub</button>
+            <button className="btn primary" onClick={() => ai.openGithub(code.url)}>{t.openGithub}</button>
           </div>
         </div>
       )}
       {message && <p className={`small status-line ${phase === "error" ? "error" : phase === "ok" ? "ok" : ""}`}>{message}</p>}
       <p className="muted small">
-        Copilot answers from the data Vigil sends, in an empty folder, with no permission to run tools or touch your
-        files. Your GitHub sign-in is kept by the Copilot CLI in the system credential store.
+        {t.safety}
       </p>
     </div>
   );
 }
 
 function describeAuth(auth: CopilotAuth): string {
+  const t = getT().ai.copilot;
   const host = auth.detail && auth.detail !== "https://github.com" ? ` (${auth.detail.replace(/^https:\/\//, "")})` : "";
   switch (auth.source) {
     case "login":
-      return auth.login ? `Signed in as ${auth.login}${host}` : "Signed in with GitHub";
+      return auth.login ? t.signedInAs(auth.login, host) : t.signedIn;
     case "gh":
-      return `Using GitHub CLI's sign-in${auth.login ? ` (${auth.login})` : ""}`;
+      return t.usingGh(auth.login);
     case "env":
-      return auth.detail === "token saved in Vigil" ? "Using the GitHub token saved below" : `Using the ${auth.detail} variable`;
+      // "token saved in Vigil" is a marker from the Rust side, not a visible text.
+      return auth.detail === "token saved in Vigil" ? t.usingSavedToken : t.usingVariable(auth.detail ?? "");
   }
 }

@@ -14,13 +14,14 @@ import { cachedInventory } from "./inventory";
 import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
 import { softwareSnapshot } from "./softwareStore";
+import { getT } from "../i18n";
 
 export interface AiFocus {
   view: View;
   appKey?: string;
 }
 
-export const SYSTEM_PROMPT = `You are the performance assistant built into Vigil, a desktop app that explains in plain English why a computer is slow. The user is usually a professional on a work laptop, not necessarily a systems expert.
+const BASE_PROMPT = `You are the performance assistant built into Vigil, a desktop app that explains in plain language why a computer is slow. The user is usually a professional on a work laptop, not necessarily a systems expert.
 
 You receive live measurements inside <vigil_data> tags. Base every statement on that data; if something cannot be known from it, say so rather than guessing. Process names are given as recognised by Vigil.
 
@@ -31,6 +32,17 @@ How to answer:
 - Flag actions that need administrator rights or IT approval on a managed work computer, and never suggest disabling security software.
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
+
+/**
+ * The system prompt of every request (all providers, Copilot included, receive it).
+ * The data block stays in English; the answer follows the user's language: the
+ * `ai.answerLanguage` line (empty in English) is the single place that says so.
+ * Read at send time, never at module load: the language can change at runtime.
+ */
+export function systemPrompt(): string {
+  const language = getT().ai.answerLanguage;
+  return language ? `${BASE_PROMPT}\n\n${language}` : BASE_PROMPT;
+}
 
 const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, services: 5, updates: 5, learn: 6 };
 
@@ -142,23 +154,13 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
 export function analyzeInstruction(focus: AiFocus, report: Report): string {
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
-    return `Look at ${app.displayName}. Is its resource use normal for this kind of app, is it part of why my computer is slow, and what can I do about it?`;
+    return getT().ai.analyzeApp(app.displayName);
   }
-  return INSTRUCTIONS[focus.view];
+  return getT().ai.instructions[focus.view];
 }
 
-export const SUGGESTIONS: Record<View, string[]> = {
-  overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
-  apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
-  memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
-  updates: ["Which updates are important?", "Is it safe to update everything now?", "Which apps do I rarely need?"],
-  services: ["Which services can I set to Manual?", "What is this third-party service?", "Is anything here slowing my PC?"],
-  activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
-  system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
-  storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
-  insights: ["Which of these matters most?", "Explain these observations simply"],
-  learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
-};
+/** Suggestion chips shown in the empty panel (in the user's language). */
+export const suggestions = (view: View): string[] => getT().ai.suggestions[view];
 
 const VIEW_LABEL: Record<View, string> = {
   overview: "the overview (health, gauges, top consumers)",
@@ -171,24 +173,6 @@ const VIEW_LABEL: Record<View, string> = {
   updates: "installed software and available updates",
   insights: "Vigil's observations",
   learn: "the glossary",
-};
-
-const INSTRUCTIONS: Record<View, string> = {
-  overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
-  apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
-  memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
-  updates:
-    "Look at my available software updates. Which are worth installing now (security fixes, browsers, runtimes), which can wait, and are there risks (major versions, apps that need closing first)? Mention when IT approval is likely needed on a work PC.",
-  services:
-    "Review my Windows services. Which running or automatic services are worth setting to Manual or Disabled to save resources, which must I keep, and what do the third-party ones do? Mention when IT approval is likely needed.",
-  activity:
-    "Summarize what happened on my PC recently from the activity history: what went wrong, what fixed itself, what I did, and whether anything needs attention now.",
-  system:
-    "Review this computer's hardware and software. Is it adequate for professional work, what is outdated or worn, and what would bring the biggest improvement?",
-  storage:
-    "Look at what fills my disk. Which folders or files are worth cleaning, which must not be touched, and how (built-in tools first)?",
-  insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
-  learn: "Based on my current numbers, explain the most important concepts to understand my computer's performance.",
 };
 
 function appLine(a: AppGroup): string {

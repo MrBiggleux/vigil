@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import type { HistoryPoint } from "../hooks/useReport";
 import { ai, providerInfo, type AiSettingsView, type ChatMessage } from "../lib/ai";
-import { analyzeInstruction, buildContext, SUGGESTIONS, SYSTEM_PROMPT, type AiFocus } from "../lib/aiContext";
+import { analyzeInstruction, buildContext, suggestions, systemPrompt, type AiFocus } from "../lib/aiContext";
+import { useT } from "../i18n";
 import type { Report } from "../lib/types";
 import { SparkleIcon } from "./Icons";
 import type { View } from "./Sidebar";
@@ -45,6 +46,8 @@ let counter = 0;
 const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
 export function AiPanel({ open, onClose, report, history, view, ask, settings, onOpenSettings, onAnswerWhileClosed }: Props) {
+  const all = useT();
+  const msg = all.ai.panel;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const cancelRef = useRef<(() => void) | null>(null);
@@ -66,7 +69,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
       const { report, history, turns } = latest.current;
       if (!report || !settings) return;
       if (!ready) {
-        onOpenSettings(`Choose a model${providerInfo(settings.settings.provider).needsKey ? " and save an API key" : ""} first, then ask again.`);
+        onOpenSettings(msg.setupFirst(providerInfo(settings.settings.provider).needsKey));
         return;
       }
 
@@ -93,7 +96,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
         setTurns((prev) => prev.map((t) => (t.id === answerId ? fn(t) : t)));
 
       cancelRef.current = ai.chat(
-        { requestId: answerId, provider, model, system: SYSTEM_PROMPT, messages },
+        { requestId: answerId, provider, model, system: systemPrompt(), messages },
         (event) => {
           switch (event.type) {
             case "delta":
@@ -114,7 +117,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
         },
       );
     },
-    [settings, ready, provider, model, onAnswerWhileClosed],
+    [settings, ready, provider, model, onAnswerWhileClosed, msg],
   );
 
   const stop = () => {
@@ -127,7 +130,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
     if (!report) return;
     const focus: AiFocus = { view, appKey };
     const app = appKey ? report.apps.find((a) => a.key === appKey) : undefined;
-    send(app ? `Analyze ${app.displayName}` : `Analyze this view`, analyzeInstruction(focus, report), focus);
+    send(app ? msg.analyzeApp(app.displayName) : msg.analyzeView, analyzeInstruction(focus, report), focus);
   };
 
   const askQuestion = (q: string) => {
@@ -145,7 +148,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
     if (ask.question) askQuestion(ask.question);
     else if (ask.reason) {
       const { report, view } = latest.current;
-      if (report) send(`Live analysis — ${ask.reason}`, `${ask.reason} ${analyzeInstruction({ view }, report)}`, { view });
+      if (report) send(msg.liveAnalysis(ask.reason), `${ask.reason} ${analyzeInstruction({ view }, report)}`, { view });
     } else analyze(ask.appKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.nonce, settings]);
@@ -171,20 +174,20 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
             <div className="ai-title">
               <SparkleIcon />
               <div>
-                <h2>AI assistant</h2>
+                <h2>{msg.title}</h2>
                 <button className="model-chip" onClick={() => onOpenSettings()}>
-                  {providerInfo(provider).name} · {model || "choose a model"}
+                  {providerInfo(provider).name} · {model || msg.chooseModel}
                 </button>
               </div>
             </div>
             <div className="ai-head-actions">
               {turns.length > 0 && (
-                <button className="icon-btn" title="New conversation" onClick={() => { stop(); setTurns([]); }}>
+                <button className="icon-btn" title={msg.newConversation} onClick={() => { stop(); setTurns([]); }}>
                   ↺
                 </button>
               )}
-              <button className="icon-btn" title="AI settings" onClick={() => onOpenSettings()}>⚙</button>
-              <button className="icon-btn" title="Close" onClick={onClose}>✕</button>
+              <button className="icon-btn" title={msg.aiSettings} onClick={() => onOpenSettings()}>⚙</button>
+              <button className="icon-btn" title={all.common.close} onClick={onClose}>✕</button>
             </div>
           </header>
 
@@ -194,18 +197,18 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                 {turns.length === 0 ? (
                   <div className="ai-empty">
                     <div className="ai-empty-glow"><SparkleIcon width={28} height={28} /></div>
-                    <h3>Get a second opinion</h3>
+                    <h3>{msg.emptyTitle}</h3>
                     <p className="muted">
-                      Your chosen AI reads the live numbers on this screen and explains what is going on, in plain words.
+                      {msg.emptyText}
                     </p>
                     <button className="btn primary" onClick={() => analyze()} disabled={!report}>
-                      <SparkleIcon width={15} height={15} /> Analyze this view
+                      <SparkleIcon width={15} height={15} /> {msg.analyzeView}
                     </button>
                     {!ready && settings && (
-                      <p className="small muted">First, pick a provider and model in <button className="link" onClick={() => onOpenSettings()}>settings</button>.</p>
+                      <p className="small muted">{msg.pickFirst}<button className="link" onClick={() => onOpenSettings()}>{msg.pickFirstLink}</button>{msg.pickFirstEnd}</p>
                     )}
                     <div className="chips">
-                      {SUGGESTIONS[view].map((s) => (
+                      {suggestions(view).map((s) => (
                         <button key={s} className="chip" onClick={() => askQuestion(s)}>{s}</button>
                       ))}
                     </div>
@@ -217,7 +220,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                         <p>{t.text}</p>
                         {t.context && (
                           <details className="data-sent">
-                            <summary>Data sent</summary>
+                            <summary>{msg.dataSent}</summary>
                             <pre>{t.context}</pre>
                           </details>
                         )}
@@ -237,7 +240,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                         {t.notices?.map((n) => (
                           <p key={n} className={`notice ${t.status === "error" ? "error" : ""}`}>{n}</p>
                         ))}
-                        {t.status === "stopped" && <p className="notice">Stopped.</p>}
+                        {t.status === "stopped" && <p className="notice">{msg.stopped}</p>}
                         {t.status !== "streaming" && <p className="turn-meta">{t.model}</p>}
                       </motion.div>
                     ),
@@ -249,14 +252,14 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                 {turns.length > 0 && !busy && (
                   <div className="chips compact">
                     <button className="chip accent" onClick={() => analyze()}>
-                      <SparkleIcon width={12} height={12} /> Re-analyze with fresh data
+                      <SparkleIcon width={12} height={12} /> {msg.reanalyze}
                     </button>
                   </div>
                 )}
                 <div className="input-row">
                   <textarea
                     rows={2}
-                    placeholder="Ask about what you see…"
+                    placeholder={msg.placeholder}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -267,9 +270,9 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                     }}
                   />
                   {busy ? (
-                    <button className="btn" onClick={stop}>Stop</button>
+                    <button className="btn" onClick={stop}>{msg.stop}</button>
                   ) : (
-                    <button className="btn primary" onClick={() => askQuestion(input)} disabled={!input.trim()}>Send</button>
+                    <button className="btn primary" onClick={() => askQuestion(input)} disabled={!input.trim()}>{msg.send}</button>
                   )}
                 </div>
               </footer>

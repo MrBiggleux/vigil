@@ -1,2 +1,160 @@
-// Texts of the ai area. English is the reference; fr/ai.ts mirrors these keys.
-export const ai = {};
+// Texts of the ai area (AI panel, Settings › AI assistant, prompts shown to the user).
+// English is the reference; fr/ai.ts mirrors these keys.
+//
+// The data block sent to the model (aiContext.ts) stays in English on purpose:
+// the model reads it fine in any language, and only its answer follows the user's language.
+export const ai = {
+  panel: {
+    title: "AI assistant",
+    chooseModel: "choose a model",
+    newConversation: "New conversation",
+    aiSettings: "AI settings",
+    emptyTitle: "Get a second opinion",
+    emptyText: "Your chosen AI reads the live numbers on this screen and explains what is going on, in plain words.",
+    analyzeView: "Analyze this view",
+    analyzeApp: (name: string) => `Analyze ${name}`,
+    liveAnalysis: (reason: string) => `Live analysis — ${reason}`,
+    pickFirst: "First, pick a provider and model in ",
+    pickFirstLink: "settings",
+    pickFirstEnd: ".",
+    dataSent: "Data sent",
+    stopped: "Stopped.",
+    reanalyze: "Re-analyze with fresh data",
+    placeholder: "Ask about what you see…",
+    stop: "Stop",
+    send: "Send",
+    setupFirst: (needsKey: boolean) => `Choose a model${needsKey ? " and save an API key" : ""} first, then ask again.`,
+  },
+  settings: {
+    githubToken: "GitHub token",
+    apiKey: "API key",
+    optional: "(optional)",
+    keySaved: "•••••••• saved — type to replace",
+    pasteKey: "Paste your key",
+    save: "Save",
+    remove: "Remove",
+    keySavedStatus: "Key saved securely.",
+    keyRemovedStatus: "Key removed.",
+    modelsAvailable: (n: number) => (n === 1 ? "1 model available." : `${n} models available.`),
+    storedIn: (vault: string) => `Stored in ${vault}, never in plain text.`,
+    vaultWindows: "Windows Credential Manager",
+    vaultMac: "macOS Keychain",
+    vaultOther: "the system keyring",
+    serverAddress: "Server address",
+    localServerHint: "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1",
+    openAiServerHint: "Change only for an OpenAI-compatible service (Azure, OpenRouter, a company gateway…).",
+    model: "Model",
+    loadModels: "Load models",
+    liveAnalysis: "Live analysis",
+    liveAnalysisHint: "Automatically ask for an analysis when your PC's health gets worse (at most every 5 minutes).",
+    privacy:
+      "🔒 Only a summary of measurements is sent: app names and resource figures. Your machine name, file paths and documents are never included. You can see the exact text under “Data sent” in each answer.",
+    previewNothingSent: " (Preview mode: nothing is actually sent.)",
+  },
+  copilot: {
+    looking: "Looking for GitHub Copilot CLI…",
+    notInstalled: "GitHub Copilot CLI is not installed",
+    installIntro: "Vigil talks to Copilot through GitHub's official command-line tool. Install it once, then come back here:",
+    orNode: "or, with Node.js: ",
+    checkAgain: "Check again",
+    defaultName: "GitHub Copilot CLI",
+    subscription: "Needs a GitHub Copilot subscription (Free, Pro, Business or Enterprise).",
+    switchAccountTitle: "Sign in with another GitHub account",
+    switchAccount: "Switch account",
+    signIn: "Sign in with GitHub",
+    notSignedIn: "Not signed in yet.",
+    askingCode: "Asking GitHub for a sign-in code…",
+    waitingApproval: "Waiting for you to approve on GitHub…",
+    notCompleted: "Sign-in did not complete.",
+    steps: "1. Open GitHub's device page · 2. Enter this code · 3. Approve",
+    copied: "Copied ✓",
+    copyCode: "Copy code",
+    openGithub: "Open GitHub",
+    safety:
+      "Copilot answers from the data Vigil sends, in an empty folder, with no permission to run tools or touch your files. Your GitHub sign-in is kept by the Copilot CLI in the system credential store.",
+    signedInAs: (login: string, host: string) => `Signed in as ${login}${host}`,
+    signedIn: "Signed in with GitHub",
+    usingGh: (login: string | null) => `Using GitHub CLI's sign-in${login ? ` (${login})` : ""}`,
+    usingSavedToken: "Using the GitHub token saved below",
+    usingVariable: (name: string) => `Using the ${name} variable`,
+  },
+  providers: {
+    anthropic: { vendor: "Anthropic", keyHint: "Create a key at console.anthropic.com → API keys.", modelHint: "claude-opus-5-5" },
+    openAi: {
+      vendor: "OpenAI or compatible",
+      keyHint: "Create a key at platform.openai.com → API keys. Any OpenAI-compatible endpoint works too.",
+      modelHint: "Use “Load models” to pick one",
+    },
+    gemini: {
+      vendor: "Google",
+      keyHint: "Create a key at aistudio.google.com → Get API key.",
+      modelHint: "Use “Load models” to pick one",
+    },
+    copilot: {
+      vendor: "GitHub · via Copilot CLI",
+      keyHint:
+        "Usually not needed: sign in with GitHub above. Alternatively, a fine-grained token with the “Copilot Requests” permission (classic ghp_ tokens are not accepted).",
+      modelHint: "auto",
+    },
+    local: {
+      name: "Local",
+      vendor: "Ollama · LM Studio",
+      keyHint: "Nothing leaves your computer. A key is only needed if your server requires one.",
+      modelHint: "e.g. llama3.2, qwen2.5…",
+    },
+  },
+  /** Extra line added to the system prompt; empty in English (the prompt is already in English). */
+  answerLanguage: "",
+  /** Instruction behind "Analyze" for one app. */
+  analyzeApp: (name: string) =>
+    `Look at ${name}. Is its resource use normal for this kind of app, is it part of why my computer is slow, and what can I do about it?`,
+  /** Instruction behind "Analyze this view", per view. */
+  instructions: {
+    overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
+    apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
+    memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+    updates:
+      "Look at my available software updates. Which are worth installing now (security fixes, browsers, runtimes), which can wait, and are there risks (major versions, apps that need closing first)? Mention when IT approval is likely needed on a work PC.",
+    services:
+      "Review my Windows services. Which running or automatic services are worth setting to Manual or Disabled to save resources, which must I keep, and what do the third-party ones do? Mention when IT approval is likely needed.",
+    activity:
+      "Summarize what happened on my PC recently from the activity history: what went wrong, what fixed itself, what I did, and whether anything needs attention now.",
+    system:
+      "Review this computer's hardware and software. Is it adequate for professional work, what is outdated or worn, and what would bring the biggest improvement?",
+    storage:
+      "Look at what fills my disk. Which folders or files are worth cleaning, which must not be touched, and how (built-in tools first)?",
+    insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
+    learn: "Based on my current numbers, explain the most important concepts to understand my computer's performance.",
+  },
+  /** Suggestion chips in the empty panel, per view. */
+  suggestions: {
+    overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
+    apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
+    memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+    updates: ["Which updates are important?", "Is it safe to update everything now?", "Which apps do I rarely need?"],
+    services: ["Which services can I set to Manual?", "What is this third-party service?", "Is anything here slowing my PC?"],
+    activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
+    system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
+    storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
+    insights: ["Which of these matters most?", "Explain these observations simply"],
+    learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
+  },
+  preview: {
+    answer: (focus: string | undefined) => `**Preview mode** — this is a simulated answer. In the desktop app, your chosen provider writes it from the live data.
+
+### What is going on
+Memory is the bottleneck, not the processor: **13.3 GB of 16 GB** is in use and Windows is already compressing memory (about 600 MB) to cope.${
+      focus ? `\n\nAbout **${focus}**: it is one of the larger consumers, but not the only one.` : ""
+    }
+
+### What to do, in order
+1. **Shut down WSL/Docker when you are not using it** (\`wsl --shutdown\`) — frees ~3 GB at once.
+2. **Close Chrome tabs you don't need**, or enable Memory Saver — 34 processes hold 2.6 GB.
+3. **Quit and restart Teams** once a day — it slowly accumulates memory.
+
+### Worth knowing
+Microsoft Defender's activity is probably linked to your builds. Excluding your source folders needs IT approval — ask them rather than changing it yourself.`,
+    requestingCode: "Requesting a device code from GitHub…",
+    signedInAs: (login: string) => `Signed in as ${login}`,
+  },
+};

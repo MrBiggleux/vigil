@@ -2,6 +2,7 @@
 // simulated assistant streams a canned answer so the UI can be worked on freely.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { getT } from "../i18n";
 import { isDesktop } from "./backend";
 
 export type ProviderKind = "anthropic" | "openAi" | "gemini" | "local" | "copilot";
@@ -68,48 +69,30 @@ export interface ProviderInfo {
   modelHint: string;
 }
 
+/** Provider texts come from the `ai` catalog through getters, so they follow the current language. */
+const provider = (id: ProviderKind, name: string, needsKey: boolean): ProviderInfo => ({
+  id,
+  get name() {
+    return id === "local" ? getT().ai.providers.local.name : name;
+  },
+  get vendor() {
+    return getT().ai.providers[id].vendor;
+  },
+  needsKey,
+  get keyHint() {
+    return getT().ai.providers[id].keyHint;
+  },
+  get modelHint() {
+    return getT().ai.providers[id].modelHint;
+  },
+});
+
 export const PROVIDERS: ProviderInfo[] = [
-  {
-    id: "anthropic",
-    name: "Claude",
-    vendor: "Anthropic",
-    needsKey: true,
-    keyHint: "Create a key at console.anthropic.com → API keys.",
-    modelHint: "claude-opus-5-5",
-  },
-  {
-    id: "openAi",
-    name: "OpenAI",
-    vendor: "OpenAI or compatible",
-    needsKey: true,
-    keyHint: "Create a key at platform.openai.com → API keys. Any OpenAI-compatible endpoint works too.",
-    modelHint: "Use “Load models” to pick one",
-  },
-  {
-    id: "gemini",
-    name: "Gemini",
-    vendor: "Google",
-    needsKey: true,
-    keyHint: "Create a key at aistudio.google.com → Get API key.",
-    modelHint: "Use “Load models” to pick one",
-  },
-  {
-    id: "copilot",
-    name: "Copilot",
-    vendor: "GitHub · via Copilot CLI",
-    needsKey: false,
-    keyHint:
-      "Usually not needed: sign in with GitHub above. Alternatively, a fine-grained token with the “Copilot Requests” permission (classic ghp_ tokens are not accepted).",
-    modelHint: "auto",
-  },
-  {
-    id: "local",
-    name: "Local",
-    vendor: "Ollama · LM Studio",
-    needsKey: false,
-    keyHint: "Nothing leaves your computer. A key is only needed if your server requires one.",
-    modelHint: "e.g. llama3.2, qwen2.5…",
-  },
+  provider("anthropic", "Claude", true),
+  provider("openAi", "OpenAI", true),
+  provider("gemini", "Gemini", true),
+  provider("copilot", "Copilot", false),
+  provider("local", "Local", false),
 ];
 
 export const providerInfo = (id: ProviderKind) => PROVIDERS.find((p) => p.id === id)!;
@@ -210,11 +193,11 @@ class PreviewAi implements AiService {
     return { installed: true, path: "C:\\Users\\alex\\AppData\\Local\\Microsoft\\WinGet\\Links\\copilot.exe", version: "GitHub Copilot CLI 1.0.108.", auth: { source: "login", login: "alex", detail: "https://github.com" } };
   }
   async copilotLogin(onEvent: (event: LoginEvent) => void) {
-    onEvent({ type: "line", text: "Requesting a device code from GitHub…" });
+    onEvent({ type: "line", text: getT().ai.preview.requestingCode });
     await new Promise((r) => setTimeout(r, 700));
     onEvent({ type: "code", code: "8F2C-41DA", url: "https://github.com/login/device" });
     await new Promise((r) => setTimeout(r, 2500));
-    onEvent({ type: "done", ok: true, message: "Signed in as alex" });
+    onEvent({ type: "done", ok: true, message: getT().ai.preview.signedInAs("alex") });
   }
   async copilotLoginCancel() {}
   async openGithub(url: string) {
@@ -223,21 +206,9 @@ class PreviewAi implements AiService {
 }
 
 function previewAnswer(prompt: string): string {
+  // "Focus app:" is part of the data block, which stays in English (see aiContext.ts).
   const focus = /Focus app: (.+)/.exec(prompt)?.[1];
-  return `**Preview mode** — this is a simulated answer. In the desktop app, your chosen provider writes it from the live data.
-
-### What is going on
-Memory is the bottleneck, not the processor: **13.3 GB of 16 GB** is in use and Windows is already compressing memory (about 600 MB) to cope.${
-    focus ? `\n\nAbout **${focus}**: it is one of the larger consumers, but not the only one.` : ""
-  }
-
-### What to do, in order
-1. **Shut down WSL/Docker when you are not using it** (\`wsl --shutdown\`) — frees ~3 GB at once.
-2. **Close Chrome tabs you don't need**, or enable Memory Saver — 34 processes hold 2.6 GB.
-3. **Quit and restart Teams** once a day — it slowly accumulates memory.
-
-### Worth knowing
-Microsoft Defender's activity is probably linked to your builds. Excluding your source folders needs IT approval — ask them rather than changing it yourself.`;
+  return getT().ai.preview.answer(focus);
 }
 
 export const ai: AiService = isDesktop ? new TauriAi() : new PreviewAi();

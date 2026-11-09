@@ -1,3 +1,199 @@
 import type { ai as en } from "../en/ai";
 
-export const ai: typeof en = {};
+export const ai: typeof en = {
+  panel: {
+    title: "Assistant IA",
+    chooseModel: "choisir un modèle",
+    newConversation: "Nouvelle conversation",
+    aiSettings: "Réglages de l'IA",
+    emptyTitle: "Un deuxième avis",
+    emptyText:
+      "L'IA de votre choix lit les mesures en direct de cet écran et vous explique ce qui se passe, avec des mots simples.",
+    analyzeView: "Analyser cette vue",
+    analyzeApp: (name: string) => `Analyser ${name}`,
+    liveAnalysis: (reason: string) => `Analyse en direct — ${reason}`,
+    pickFirst: "Choisissez d'abord un fournisseur et un modèle dans les ",
+    pickFirstLink: "réglages",
+    pickFirstEnd: ".",
+    dataSent: "Données envoyées",
+    stopped: "Arrêté.",
+    reanalyze: "Analyser de nouveau avec des données fraîches",
+    placeholder: "Posez une question sur ce que vous voyez…",
+    stop: "Arrêter",
+    send: "Envoyer",
+    setupFirst: (needsKey: boolean) =>
+      `Choisissez d'abord un modèle${needsKey ? " et enregistrez une clé d'API" : ""}, puis posez de nouveau votre question.`,
+  },
+  settings: {
+    githubToken: "Jeton GitHub",
+    apiKey: "Clé d'API",
+    optional: "(facultatif)",
+    keySaved: "•••••••• enregistrée — saisissez-en une autre pour la remplacer",
+    pasteKey: "Collez votre clé",
+    save: "Enregistrer",
+    remove: "Supprimer",
+    keySavedStatus: "Clé enregistrée en lieu sûr.",
+    keyRemovedStatus: "Clé supprimée.",
+    modelsAvailable: (n: number) => (n <= 1 ? `${n} modèle disponible.` : `${n} modèles disponibles.`),
+    storedIn: (vault: string) => `Conservée dans ${vault}, jamais en clair.`,
+    vaultWindows: "le Gestionnaire d'identification de Windows",
+    vaultMac: "le trousseau de macOS",
+    vaultOther: "le trousseau du système",
+    serverAddress: "Adresse du serveur",
+    localServerHint: "Ollama : http://localhost:11434/v1 · LM Studio : http://localhost:1234/v1",
+    openAiServerHint:
+      "À modifier seulement pour un service compatible OpenAI (Azure, OpenRouter, une passerelle d'entreprise…).",
+    model: "Modèle",
+    loadModels: "Charger les modèles",
+    liveAnalysis: "Analyse en direct",
+    liveAnalysisHint:
+      "Demander automatiquement une analyse quand l'état de votre PC se dégrade (au plus une fois toutes les 5 minutes).",
+    privacy:
+      "🔒 Seul un résumé des mesures est envoyé : noms des applications et chiffres d'utilisation des ressources. Le nom de votre ordinateur, les chemins de fichiers et vos documents ne sont jamais inclus. Le texte exact est visible sous « Données envoyées » dans chaque réponse.",
+    previewNothingSent: " (Mode aperçu : rien n'est réellement envoyé.)",
+  },
+  copilot: {
+    looking: "Recherche de GitHub Copilot CLI…",
+    notInstalled: "GitHub Copilot CLI n'est pas installé",
+    installIntro:
+      "Vigil dialogue avec Copilot grâce à l'outil officiel de GitHub en ligne de commande. Installez-le une fois, puis revenez ici :",
+    orNode: "ou, avec Node.js : ",
+    checkAgain: "Vérifier de nouveau",
+    defaultName: "GitHub Copilot CLI",
+    subscription: "Nécessite un abonnement GitHub Copilot (Free, Pro, Business ou Enterprise).",
+    switchAccountTitle: "Se connecter avec un autre compte GitHub",
+    switchAccount: "Changer de compte",
+    signIn: "Se connecter avec GitHub",
+    notSignedIn: "Pas encore connecté.",
+    askingCode: "Demande d'un code de connexion à GitHub…",
+    waitingApproval: "En attente de votre approbation sur GitHub…",
+    notCompleted: "La connexion n'a pas abouti.",
+    steps: "1. Ouvrez la page d'appareil de GitHub · 2. Saisissez ce code · 3. Approuvez",
+    copied: "Copié ✓",
+    copyCode: "Copier le code",
+    openGithub: "Ouvrir GitHub",
+    safety:
+      "Copilot répond à partir des données envoyées par Vigil, dans un dossier vide, sans permission d'exécuter des outils ni de toucher à vos fichiers. Votre connexion GitHub est conservée par Copilot CLI dans le magasin d'identifiants du système.",
+    signedInAs: (login: string, host: string) => `Connecté en tant que ${login}${host}`,
+    signedIn: "Connecté avec GitHub",
+    usingGh: (login: string | null) => `Utilise la connexion de GitHub CLI${login ? ` (${login})` : ""}`,
+    usingSavedToken: "Utilise le jeton GitHub enregistré ci-dessous",
+    usingVariable: (name: string) => `Utilise la variable ${name}`,
+  },
+  providers: {
+    anthropic: {
+      vendor: "Anthropic",
+      keyHint: "Créez une clé sur console.anthropic.com → API keys.",
+      modelHint: "claude-opus-5-5",
+    },
+    openAi: {
+      vendor: "OpenAI ou compatible",
+      keyHint:
+        "Créez une clé sur platform.openai.com → API keys. Tout service compatible OpenAI fonctionne aussi.",
+      modelHint: "« Charger les modèles » pour en choisir un",
+    },
+    gemini: {
+      vendor: "Google",
+      keyHint: "Créez une clé sur aistudio.google.com → Get API key.",
+      modelHint: "« Charger les modèles » pour en choisir un",
+    },
+    copilot: {
+      vendor: "GitHub · par Copilot CLI",
+      keyHint:
+        "En général inutile : connectez-vous avec GitHub ci-dessus. Sinon, un jeton à granularité fine avec l'autorisation « Copilot Requests » (les jetons classiques ghp_ ne sont pas acceptés).",
+      modelHint: "auto",
+    },
+    local: {
+      name: "Local",
+      vendor: "Ollama · LM Studio",
+      keyHint: "Rien ne quitte votre ordinateur. Une clé n'est nécessaire que si votre serveur en demande une.",
+      modelHint: "par ex. llama3.2, qwen2.5…",
+    },
+  },
+  answerLanguage:
+    "Language: always answer in French (français), whatever the language of the data or of earlier messages, in plain words for a non-technical person, using « vous ». Keep app, product, process and service names exactly as they are. Write sizes with French units (Go, Mo, Ko).",
+  analyzeApp: (name: string) =>
+    `Regardez ${name}. Son utilisation des ressources est-elle normale pour ce genre d'application, contribue-t-elle à la lenteur de mon ordinateur, et que puis-je faire ?`,
+  instructions: {
+    overview:
+      "Analysez l'état actuel de mon ordinateur. Qu'est-ce qui le ralentit, s'il y a quelque chose, et que dois-je faire en premier ?",
+    apps: "Passez en revue les applications en cours d'exécution. Lesquelles vaut-il la peine de fermer ou de reconfigurer, et pourquoi ?",
+    memory:
+      "Analysez la situation de ma mémoire. La mémoire est-elle le goulot d'étranglement, où part-elle, et comment en libérer ?",
+    updates:
+      "Regardez les mises à jour disponibles pour mes logiciels. Lesquelles vaut-il la peine d'installer maintenant (correctifs de sécurité, navigateurs, environnements d'exécution), lesquelles peuvent attendre, et y a-t-il des risques (versions majeures, applications à fermer d'abord) ? Précisez quand l'accord du service informatique sera probablement nécessaire sur un PC professionnel.",
+    services:
+      "Passez en revue mes services Windows. Quels services en cours d'exécution ou automatiques vaut-il la peine de passer en Manuel ou Désactivé pour économiser des ressources, lesquels dois-je garder, et à quoi servent ceux d'éditeurs tiers ? Précisez quand l'accord du service informatique sera probablement nécessaire.",
+    activity:
+      "Résumez ce qui s'est passé récemment sur mon PC d'après l'historique d'activité : ce qui a mal tourné, ce qui s'est réglé tout seul, ce que j'ai fait, et si quelque chose demande mon attention maintenant.",
+    system:
+      "Passez en revue le matériel et les logiciels de cet ordinateur. Convient-il à un usage professionnel, qu'est-ce qui est dépassé ou usé, et qu'est-ce qui apporterait la plus grande amélioration ?",
+    storage:
+      "Regardez ce qui remplit mon disque. Quels dossiers ou fichiers vaut-il la peine de nettoyer, auxquels ne faut-il pas toucher, et comment (outils intégrés d'abord) ?",
+    insights:
+      "Passez en revue les constats de Vigil : lesquels comptent, lesquels puis-je ignorer, et que dois-je faire ?",
+    learn:
+      "À partir de mes chiffres actuels, expliquez les notions les plus importantes pour comprendre les performances de mon ordinateur.",
+  },
+  suggestions: {
+    overview: [
+      "Pourquoi mon PC semble-t-il lent en ce moment ?",
+      "Que dois-je fermer en premier ?",
+      "Y a-t-il quelque chose d'anormal ?",
+    ],
+    apps: [
+      "Quelle application pose le plus de problèmes ?",
+      "Lesquelles puis-je fermer sans risque ?",
+      "Pourquoi autant de processus ?",
+    ],
+    memory: [
+      "Ai-je besoin de plus de mémoire vive ?",
+      "Pourquoi autant de mémoire est-elle utilisée ?",
+      "Dois-je modifier mon fichier d'échange ?",
+    ],
+    updates: [
+      "Quelles mises à jour sont importantes ?",
+      "Puis-je tout mettre à jour maintenant sans risque ?",
+      "De quelles applications ai-je rarement besoin ?",
+    ],
+    services: [
+      "Quels services puis-je passer en Manuel ?",
+      "À quoi sert ce service tiers ?",
+      "Quelque chose ici ralentit-il mon PC ?",
+    ],
+    activity: ["Résumez ce qui s'est passé pendant mon absence", "Ces problèmes suivent-ils un schéma ?"],
+    system: [
+      "Cet ordinateur est-il suffisant pour mon travail ?",
+      "Qu'est-ce qui le rendrait plus rapide ?",
+      "Quelque chose de dépassé ou d'usé ?",
+    ],
+    storage: [
+      "Que puis-je supprimer sans risque ?",
+      "Pourquoi ce dossier est-il si gros ?",
+      "Vaut-il la peine de nettoyer mes fichiers temporaires ?",
+    ],
+    insights: ["Lequel de ces constats compte le plus ?", "Expliquez-moi ces constats simplement"],
+    learn: [
+      "Expliquez la mémoire virtuelle avec une image",
+      "Quelle différence entre la mémoire vive et la mémoire engagée ?",
+    ],
+  },
+  preview: {
+    answer: (focus: string | undefined) => `**Mode aperçu** — cette réponse est simulée. Dans l'application de bureau, le fournisseur de votre choix la rédige à partir des données en direct.
+
+### Ce qui se passe
+C'est la mémoire qui bloque, pas le processeur : **13,3 Go sur 16 Go** sont utilisés et Windows compresse déjà de la mémoire (environ 600 Mo) pour tenir le coup.${
+      focus ? `\n\nÀ propos de **${focus}** : c'est l'un des plus gros consommateurs, mais pas le seul.` : ""
+    }
+
+### Que faire, dans l'ordre
+1. **Arrêtez WSL/Docker quand vous ne vous en servez pas** (\`wsl --shutdown\`) — libère environ 3 Go d'un coup.
+2. **Fermez les onglets Chrome inutiles**, ou activez l'économiseur de mémoire — 34 processus occupent 2,6 Go.
+3. **Quittez et relancez Teams** une fois par jour — il accumule de la mémoire peu à peu.
+
+### Bon à savoir
+L'activité de Microsoft Defender est probablement liée à vos compilations. Exclure vos dossiers de sources demande l'accord du service informatique : demandez-le-lui plutôt que de modifier le réglage vous-même.`,
+    requestingCode: "Demande d'un code d'appareil à GitHub…",
+    signedInAs: (login: string) => `Connecté en tant que ${login}`,
+  },
+};
