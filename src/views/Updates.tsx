@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { RequestAi } from "../App";
 import { SearchIcon, SparkleIcon } from "../components/Icons";
-import { bytes } from "../lib/format";
 import {
   appKey,
   latestOfMajor,
@@ -10,19 +9,19 @@ import {
   MANAGER_LABEL,
   softwareApi,
   wantsUpdate,
-  type BackgroundCheck,
   type DetailField,
   type Policy,
   type SoftwareApp,
   type SoftwareView,
 } from "../lib/software";
-import { setSoftwareSnapshot } from "../lib/softwareStore";
+import { onSoftwareSettings, setSoftwareSnapshot } from "../lib/softwareStore";
 import { agoLabel } from "./Activity";
+import type { SettingsTab } from "../components/SettingsDialog";
 
 type Tab = "updates" | "all" | "held";
 type Phase = { state: "running"; line: string } | { state: "done"; ok: boolean; line: string };
 
-export function Updates({ onAskAi }: { onAskAi: RequestAi }) {
+export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpenSettings: (tab: SettingsTab) => void }) {
   const [view, setView] = useState<SoftwareView | null>(null);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +31,6 @@ export function Updates({ onAskAi }: { onAskAi: RequestAi }) {
   const [phases, setPhases] = useState<Record<string, Phase>>({});
   const [updateAll, setUpdateAll] = useState<{ done: number; total: number; current: string } | null>(null);
   const [icons, setIcons] = useState<Map<string, string>>(new Map());
-  const [showSettings, setShowSettings] = useState(false);
   const q = useDeferredValue(query.trim().toLowerCase());
 
   const scan = useCallback(async () => {
@@ -55,7 +53,13 @@ export function Updates({ onAskAi }: { onAskAi: RequestAi }) {
       if (!v.scan || Date.now() - v.scan.refreshedMs > 86_400_000) scan();
     });
     softwareApi.icons().then((list) => setIcons(new Map(list.map((i) => [i.name.toLowerCase(), i.url]))));
-    return softwareApi.onScan((s) => setView((v) => (v ? { ...v, scan: s } : v)));
+    const offScan = softwareApi.onScan((s) => setView((v) => (v ? { ...v, scan: s } : v)));
+    // Sources or rules changed in the Settings dialog: take its settings.
+    const offSettings = onSoftwareSettings((settings) => setView((v) => (v ? { ...v, settings } : v)));
+    return () => {
+      offScan();
+      offSettings();
+    };
   }, [scan]);
 
   const apps = view?.scan?.apps ?? [];
@@ -158,7 +162,7 @@ export function Updates({ onAskAi }: { onAskAi: RequestAi }) {
           <button className="btn ai-cta" onClick={() => onAskAi({})}>
             <SparkleIcon width={15} height={15} /> Which updates matter?
           </button>
-          <button className="btn" onClick={() => setShowSettings((s) => !s)}>Settings</button>
+          <button className="btn" onClick={() => onOpenSettings("updates")} title="Background checks, sources, downloaded installers">Settings</button>
           <button className="btn" onClick={scan} disabled={scanning || !!updateAll}>{scanning ? "Checking…" : "Check now"}</button>
           <button className="btn primary" onClick={runUpdateAll} disabled={!!updateAll || offered.length === 0}>
             {updateAll ? `Updating ${updateAll.done + 1}/${updateAll.total}…` : `Update all (${offered.length})`}
@@ -176,14 +180,6 @@ export function Updates({ onAskAi }: { onAskAi: RequestAi }) {
       {view?.scan?.errors.map((e) => (
         <p key={e.manager} className="notice">{e.manager !== "*" && <strong>{MANAGER_LABEL[e.manager] ?? e.manager}: </strong>}{e.message}</p>
       ))}
-
-      <AnimatePresence>
-        {showSettings && view && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
-            <UpdateSettings view={view} onChange={setView} />
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <div className="toolbar">
         <div className="segmented">
@@ -405,94 +401,5 @@ function Detail({ app, icon, policy, onPolicy, onUpgrade, phase, onClose }: Deta
         ))}
       </div>
     </div>
-  );
-}
-
-function UpdateSettings({ view, onChange }: { view: SoftwareView; onChange: (v: SoftwareView) => void }) {
-  const [autostart, setAutostart] = useState(false);
-  const [stats, setStats] = useState<{ path: string; files: number; bytes: number } | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    softwareApi.autostart().then(setAutostart);
-    softwareApi.downloadStats().then(setStats);
-  }, []);
-  const bg = view.settings.background;
-  const setBg = (patch: Partial<BackgroundCheck>) => {
-    const background = { ...bg, ...patch };
-    onChange({ ...view, settings: { ...view.settings, background } });
-    softwareApi.setBackground(background);
-  };
-  const toggleSource = (id: string, on: boolean) => {
-    const sources = { ...view.settings.sources, [id]: on };
-    onChange({ ...view, settings: { ...view.settings, sources } });
-    softwareApi.setSources(sources);
-  };
-  const intervals = [60, 180, 360, 720, 1440];
-
-  return (
-    <section className="card sw-settings">
-      <div>
-        <h2>Background checks</h2>
-        <label className="toggle">
-          <input type="checkbox" checked={bg.enabled} onChange={(e) => setBg({ enabled: e.target.checked })} />
-          <span className="toggle-track" />
-          <div><strong>Check for updates in the background</strong><small>Even while Vigil sits in the tray.</small></div>
-        </label>
-        <div className="segmented small">
-          {intervals.map((m) => (
-            <button key={m} className={bg.intervalMinutes === m ? "on" : ""} onClick={() => setBg({ intervalMinutes: m })} disabled={!bg.enabled}>
-              {m < 60 ? `${m} min` : `${m / 60} h`}
-            </button>
-          ))}
-        </div>
-        <label className="toggle">
-          <input type="checkbox" checked={bg.notify} onChange={(e) => setBg({ notify: e.target.checked })} />
-          <span className="toggle-track" />
-          <div><strong>Tell me about new updates</strong><small>Once per new version, in Activity and as a notification.</small></div>
-        </label>
-        <label className="toggle">
-          <input type="checkbox" checked={autostart} onChange={(e) => softwareApi.setAutostart(e.target.checked).then(() => setAutostart(e.target.checked))} />
-          <span className="toggle-track" />
-          <div><strong>Start Vigil with Windows</strong><small>Quietly, in the tray.</small></div>
-        </label>
-      </div>
-      <div>
-        <h2>Sources</h2>
-        {view.sources.map((s) => (
-          <label key={s.id} className="toggle">
-            <input type="checkbox" checked={s.available && view.settings.sources[s.id] !== false} disabled={!s.available} onChange={(e) => toggleSource(s.id, e.target.checked)} />
-            <span className="toggle-track" />
-            <div>
-              <strong>{MANAGER_LABEL[s.id] ?? s.id}</strong>
-              <small>{s.available ? "Installed on this PC" : `Not installed${s.id === "choco" ? " — chocolatey.org" : ""}`}</small>
-            </div>
-          </label>
-        ))}
-      </div>
-      <div>
-        <h2>Downloaded installers</h2>
-        <p className="muted small mono">{stats?.path ?? view.downloadDir}</p>
-        {stats && <p className="small">{stats.files} files · {bytes(stats.bytes)}</p>}
-        <div className="sw-buttons">
-          <button className="btn" onClick={() => softwareApi.openDownloads()}>Open folder</button>
-          <button
-            className="btn"
-            disabled={!stats || stats.files === 0}
-            onClick={() =>
-              softwareApi
-                .cleanDownloads()
-                .then((freed) => {
-                  setMessage(`Freed ${bytes(freed)}`);
-                  return softwareApi.downloadStats().then(setStats);
-                })
-                .catch((e) => setMessage(String(e)))
-            }
-          >
-            Empty it
-          </button>
-        </div>
-        {message && <p className="small muted">{message}</p>}
-      </div>
-    </section>
   );
 }

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiPanel, type AiAsk } from "./components/AiPanel";
 import { Sidebar, type View } from "./components/Sidebar";
 import { useReport } from "./hooks/useReport";
-import type { AiSettingsView } from "./lib/ai";
+import { ai, type AiSettingsView } from "./lib/ai";
+import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
 import { isDesktop, source } from "./lib/backend";
 import type { HealthStatus, Insight } from "./lib/types";
 import { Apps } from "./views/Apps";
@@ -33,13 +34,29 @@ export default function App() {
   const [ask, setAsk] = useState<AiAsk | null>(null);
   const [aiSettings, setAiSettings] = useState<AiSettingsView | null>(null);
 
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+  const [settingsHint, setSettingsHint] = useState<string | null>(null);
+
   useEffect(() => {
     source.getInterval().then(setIntervalMs);
+    ai.getSettings().then(setAiSettings);
   }, []);
+
+  const openSettings = useCallback((tab: SettingsTab = "general", hint?: string) => {
+    setSettingsHint(hint ?? null);
+    setSettingsTab(tab);
+  }, []);
+  const openAiSettings = useCallback((hint?: string) => openSettings("ai", hint), [openSettings]);
 
   // Ctrl+J toggles the assistant from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsHint(null);
+        setSettingsTab((t) => (t ? null : "general"));
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
         setAiOpen((o) => !o);
@@ -94,8 +111,8 @@ export default function App() {
         onNavigate={setView}
         alertCount={alertCount}
         unreadCount={unread}
-        interval={interval}
-        onIntervalChange={changeInterval}
+        onOpenSettings={() => openSettings()}
+        settingsOpen={settingsTab !== null}
         live={report !== null}
         preview={!isDesktop}
         aiOpen={aiOpen}
@@ -131,7 +148,7 @@ export default function App() {
               {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
               {view === "storage" && <Storage />}
-              {view === "updates" && <Updates onAskAi={requestAi} />}
+              {view === "updates" && <Updates onAskAi={requestAi} onOpenSettings={openSettings} />}
               {view === "services" && <Services onAskAi={requestAi} />}
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
@@ -141,6 +158,20 @@ export default function App() {
           </AnimatePresence>
         )}
       </main>
+      <SettingsDialog
+        open={settingsTab !== null}
+        tab={settingsTab ?? "general"}
+        onTab={(t) => {
+          setSettingsTab(t);
+          setSettingsHint(null);
+        }}
+        onClose={() => setSettingsTab(null)}
+        hint={settingsHint}
+        interval={interval}
+        onIntervalChange={changeInterval}
+        aiSettings={aiSettings}
+        onAiSettingsChange={setAiSettings}
+      />
       <Toasts onOpen={openActivity} suppressed={view === "activity"} />
       <AiPanel
         open={aiOpen}
@@ -149,7 +180,8 @@ export default function App() {
         history={history}
         view={view}
         ask={ask}
-        onSettingsChange={setAiSettings}
+        settings={aiSettings}
+        onOpenSettings={openAiSettings}
         onAnswerWhileClosed={markUnseen}
       />
     </div>

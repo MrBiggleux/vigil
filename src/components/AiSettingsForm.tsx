@@ -5,7 +5,8 @@ import { isDesktop } from "../lib/backend";
 interface Props {
   view: AiSettingsView;
   onChange: (view: AiSettingsView) => void;
-  onDone: () => void;
+  /** Shows a Done button (when the form is shown inline). */
+  onDone?: () => void;
 }
 
 export function AiSettingsForm({ view, onChange, onDone }: Props) {
@@ -146,7 +147,7 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
         {!isDesktop && " (Preview mode: nothing is actually sent.)"}
       </p>
 
-      <button className="btn primary wide" onClick={onDone}>Done</button>
+      {onDone && <button className="btn primary wide" onClick={onDone}>Done</button>}
     </div>
   );
 }

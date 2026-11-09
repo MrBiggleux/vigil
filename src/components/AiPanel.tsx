@@ -5,7 +5,6 @@ import type { HistoryPoint } from "../hooks/useReport";
 import { ai, providerInfo, type AiSettingsView, type ChatMessage } from "../lib/ai";
 import { analyzeInstruction, buildContext, SUGGESTIONS, SYSTEM_PROMPT, type AiFocus } from "../lib/aiContext";
 import type { Report } from "../lib/types";
-import { AiSettingsForm } from "./AiSettingsForm";
 import { SparkleIcon } from "./Icons";
 import type { View } from "./Sidebar";
 
@@ -35,17 +34,17 @@ interface Props {
   history: HistoryPoint[];
   view: View;
   ask: AiAsk | null;
-  onSettingsChange: (view: AiSettingsView) => void;
+  /** Loaded and saved by the app (the Settings dialog edits them). */
+  settings: AiSettingsView | null;
+  /** Opens Settings › AI assistant; `hint` explains why. */
+  onOpenSettings: (hint?: string) => void;
   onAnswerWhileClosed: (answer: string) => void;
 }
 
 let counter = 0;
 const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
-export function AiPanel({ open, onClose, report, history, view, ask, onSettingsChange, onAnswerWhileClosed }: Props) {
-  const [settings, setSettings] = useState<AiSettingsView | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const [setupHint, setSetupHint] = useState(false);
+export function AiPanel({ open, onClose, report, history, view, ask, settings, onOpenSettings, onAnswerWhileClosed }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const cancelRef = useRef<(() => void) | null>(null);
@@ -56,12 +55,6 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
   const latest = useRef({ report, history, view, open, turns });
   latest.current = { report, history, view, open, turns };
 
-  useEffect(() => {
-    ai.getSettings().then((s) => {
-      setSettings(s);
-      onSettingsChange(s);
-    });
-  }, [onSettingsChange]);
 
   const busy = turns.some((t) => t.status === "streaming");
   const provider = settings?.settings.provider ?? "anthropic";
@@ -73,8 +66,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
       const { report, history, turns } = latest.current;
       if (!report || !settings) return;
       if (!ready) {
-        setSetupHint(true);
-        setShowSettings(true);
+        onOpenSettings(`Choose a model${providerInfo(settings.settings.provider).needsKey ? " and save an API key" : ""} first, then ask again.`);
         return;
       }
 
@@ -164,10 +156,6 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
     if (el) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
-  const updateSettings = (s: AiSettingsView) => {
-    setSettings(s);
-    onSettingsChange(s);
-  };
 
   return (
     <AnimatePresence>
@@ -184,37 +172,23 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
               <SparkleIcon />
               <div>
                 <h2>AI assistant</h2>
-                <button className="model-chip" onClick={() => setShowSettings(true)}>
+                <button className="model-chip" onClick={() => onOpenSettings()}>
                   {providerInfo(provider).name} · {model || "choose a model"}
                 </button>
               </div>
             </div>
             <div className="ai-head-actions">
-              {turns.length > 0 && !showSettings && (
+              {turns.length > 0 && (
                 <button className="icon-btn" title="New conversation" onClick={() => { stop(); setTurns([]); }}>
                   ↺
                 </button>
               )}
-              <button className="icon-btn" title="AI settings" onClick={() => setShowSettings((s) => !s)}>⚙</button>
+              <button className="icon-btn" title="AI settings" onClick={() => onOpenSettings()}>⚙</button>
               <button className="icon-btn" title="Close" onClick={onClose}>✕</button>
             </div>
           </header>
 
-          {showSettings && settings ? (
-            <div className="ai-body">
-              {setupHint && (
-                <p className="notice setup-hint">Choose a model{providerInfo(provider).needsKey ? " and save an API key" : ""} first, then ask again.</p>
-              )}
-              <AiSettingsForm
-                view={settings}
-                onChange={updateSettings}
-                onDone={() => {
-                  setShowSettings(false);
-                  setSetupHint(false);
-                }}
-              />
-            </div>
-          ) : (
+          {
             <>
               <div className="ai-body" ref={scrollRef}>
                 {turns.length === 0 ? (
@@ -228,7 +202,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
                       <SparkleIcon width={15} height={15} /> Analyze this view
                     </button>
                     {!ready && settings && (
-                      <p className="small muted">First, pick a provider and model in <button className="link" onClick={() => setShowSettings(true)}>settings</button>.</p>
+                      <p className="small muted">First, pick a provider and model in <button className="link" onClick={() => onOpenSettings()}>settings</button>.</p>
                     )}
                     <div className="chips">
                       {SUGGESTIONS[view].map((s) => (
@@ -300,7 +274,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
                 </div>
               </footer>
             </>
-          )}
+          }
         </motion.aside>
       )}
     </AnimatePresence>

@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import type { ComponentType, SVGProps } from "react";
-import { AppsIcon, BellIcon, ChipIcon, GearIcon, UpdateIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
+import { SettingsIcon, AppsIcon, BellIcon, ChipIcon, GearIcon, UpdateIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
 
 export type View = "overview" | "apps" | "memory" | "storage" | "updates" | "services" | "system" | "insights" | "activity" | "learn";
 
@@ -17,15 +17,13 @@ const NAV: { id: View; label: string; icon: ComponentType<SVGProps<SVGSVGElement
   { id: "learn", label: "Learn", icon: LearnIcon },
 ];
 
-const INTERVALS = [1000, 1500, 3000, 5000];
-
 interface SidebarProps {
   view: View;
   onNavigate: (view: View) => void;
   alertCount: number;
   unreadCount: number;
-  interval: number;
-  onIntervalChange: (ms: number) => void;
+  onOpenSettings: () => void;
+  settingsOpen: boolean;
   live: boolean;
   preview: boolean;
   aiOpen: boolean;
@@ -33,7 +31,7 @@ interface SidebarProps {
   onToggleAi: () => void;
 }
 
-export function Sidebar({ view, onNavigate, alertCount, unreadCount, interval, onIntervalChange, live, preview, aiOpen, aiUnseen, onToggleAi }: SidebarProps) {
+export function Sidebar({ view, onNavigate, alertCount, unreadCount, onOpenSettings, settingsOpen, live, preview, aiOpen, aiUnseen, onToggleAi }: SidebarProps) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -76,19 +74,15 @@ export function Sidebar({ view, onNavigate, alertCount, unreadCount, interval, o
       </button>
 
       <div className="sidebar-footer">
-        <div className="footer-label">Refresh every</div>
-        <div className="segmented small">
-          {INTERVALS.map((ms) => (
-            <button key={ms} className={interval === ms ? "on" : ""} onClick={() => onIntervalChange(ms)}>
-              {ms / 1000}s
-            </button>
-          ))}
-        </div>
+        <button className={`nav-item settings-launch ${settingsOpen ? "active" : ""}`} onClick={onOpenSettings} title="Settings (Ctrl+,)">
+          <SettingsIcon />
+          <span>Settings</span>
+          <kbd>Ctrl ,</kbd>
+        </button>
         <div className="live">
           <span className={`live-dot ${live ? "on" : ""}`} />
           {preview ? "Preview data" : live ? "Watching live" : "Connecting…"}
         </div>
-        <p className="footer-hint">Closing the window keeps Vigil watching from the tray.</p>
       </div>
     </aside>
   );
