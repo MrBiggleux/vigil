@@ -4,7 +4,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { isDesktop } from "./backend";
 
-export type ProviderKind = "anthropic" | "openAi" | "gemini" | "local";
+export type ProviderKind = "anthropic" | "openAi" | "gemini" | "local" | "copilot";
 
 export interface AiSettings {
   provider: ProviderKind;
@@ -12,7 +12,19 @@ export interface AiSettings {
   openaiBaseUrl: string;
   localBaseUrl: string;
   liveAnalysis: boolean;
+  copilotPath: string;
 }
+
+export interface CopilotStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+}
+
+export type LoginEvent =
+  | { type: "code"; code: string; url: string }
+  | { type: "line"; text: string }
+  | { type: "done"; ok: boolean; message: string };
 
 export interface AiSettingsView {
   settings: AiSettings;
@@ -73,6 +85,15 @@ export const PROVIDERS: ProviderInfo[] = [
     modelHint: "Use “Load models” to pick one",
   },
   {
+    id: "copilot",
+    name: "Copilot",
+    vendor: "GitHub · via Copilot CLI",
+    needsKey: false,
+    keyHint:
+      "Usually not needed: sign in with GitHub above. Alternatively, a fine-grained token with the “Copilot Requests” permission (classic ghp_ tokens are not accepted).",
+    modelHint: "auto",
+  },
+  {
     id: "local",
     name: "Local",
     vendor: "Ollama · LM Studio",
@@ -91,6 +112,9 @@ export interface AiService {
   listModels(provider: ProviderKind): Promise<string[]>;
   /** Starts streaming; returns a function that cancels the request. */
   chat(request: ChatRequest, onEvent: (event: ChatEvent) => void): () => void;
+  copilotStatus(): Promise<CopilotStatus>;
+  copilotLogin(onEvent: (event: LoginEvent) => void): Promise<void>;
+  openGithub(url: string): Promise<void>;
 }
 
 class TauriAi implements AiService {
@@ -115,6 +139,17 @@ class TauriAi implements AiService {
     );
     return () => void invoke("ai_cancel", { requestId: request.requestId });
   }
+  copilotStatus() {
+    return invoke<CopilotStatus>("copilot_status");
+  }
+  copilotLogin(onEvent: (event: LoginEvent) => void) {
+    const channel = new Channel<LoginEvent>();
+    channel.onmessage = onEvent;
+    return invoke<void>("copilot_login", { onEvent: channel });
+  }
+  openGithub(url: string) {
+    return invoke<void>("open_github", { url });
+  }
 }
 
 class PreviewAi implements AiService {
@@ -125,8 +160,9 @@ class PreviewAi implements AiService {
       openaiBaseUrl: "https://api.openai.com/v1",
       localBaseUrl: "http://localhost:11434/v1",
       liveAnalysis: false,
+      copilotPath: "",
     },
-    keys: { anthropic: true, openAi: false, gemini: false, local: false },
+    keys: { anthropic: true, openAi: false, gemini: false, local: false, copilot: false },
   };
 
   async getSettings() {
@@ -140,9 +176,9 @@ class PreviewAi implements AiService {
   }
   async listModels(provider: ProviderKind) {
     await new Promise((r) => setTimeout(r, 400));
-    return provider === "anthropic"
-      ? ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]
-      : ["preview-model-large", "preview-model-small"];
+    if (provider === "anthropic") return ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"];
+    if (provider === "copilot") return ["auto", "claude-sonnet-5.5", "claude-opus-5.5", "gpt-6.1-sol", "gemini-4-argon"];
+    return ["preview-model-large", "preview-model-small"];
   }
   chat(request: ChatRequest, onEvent: (event: ChatEvent) => void) {
     const last = request.messages[request.messages.length - 1]?.content ?? "";
@@ -156,6 +192,19 @@ class PreviewAi implements AiService {
       }
     }, 28);
     return () => window.clearInterval(timer);
+  }
+  async copilotStatus(): Promise<CopilotStatus> {
+    return { installed: true, path: "C:\\Users\\alex\\AppData\\Local\\Microsoft\\WinGet\\Links\\copilot.exe", version: "GitHub Copilot CLI 1.0.108." };
+  }
+  async copilotLogin(onEvent: (event: LoginEvent) => void) {
+    onEvent({ type: "line", text: "Requesting a device code from GitHub…" });
+    await new Promise((r) => setTimeout(r, 700));
+    onEvent({ type: "code", code: "8F2C-41DA", url: "https://github.com/login/device" });
+    await new Promise((r) => setTimeout(r, 2500));
+    onEvent({ type: "done", ok: true, message: "Signed in as alex" });
+  }
+  async openGithub(url: string) {
+    window.open(url, "_blank");
   }
 }
 

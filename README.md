@@ -66,7 +66,8 @@ Open it with **Ask AI** in the sidebar (or `Ctrl+J`), the **Analyze with AI** bu
 any insight, or **Ask AI about …** on an app in the Apps view.
 
 - **Providers**: Claude (Anthropic), OpenAI (or any OpenAI-compatible endpoint: Azure, OpenRouter, a company
-  gateway…), Gemini (Google), and **local models** through Ollama or LM Studio, where nothing leaves the computer.
+  gateway…), Gemini (Google), **GitHub Copilot** through the official Copilot CLI, and **local models** through
+  Ollama or LM Studio, where nothing leaves the computer.
 - **View-aware**: the assistant receives a summary of the live numbers relevant to the current screen (plus the
   selected app's processes when you ask about an app) and answers in plain English with prioritized actions.
   Answers stream in as they are written; follow-up questions always carry fresh data.
@@ -77,6 +78,22 @@ any insight, or **Ask AI about …** on an app in the Apps view.
 - **API keys** are stored in the OS vault (Windows Credential Manager, macOS Keychain, Linux keyring), never in a
   file, and never reach the web view: requests are made from Rust (`src-tauri/src/ai/`). HTTPS uses the OS
   certificate store and system proxy, so it works behind most corporate proxies.
+
+### Using GitHub Copilot
+
+Vigil drives GitHub's official [Copilot CLI](https://github.com/github/copilot-cli), so any Copilot plan works and
+Vigil never handles your GitHub password or token.
+
+```bash
+winget install GitHub.Copilot
+```
+
+Then *Ask AI* → ⚙ → **Copilot** → **Sign in with GitHub**: Vigil runs `copilot login --device-code`, shows the
+code (already copied to the clipboard) and opens github.com/login/device; approve there and you are done. The CLI
+keeps the credential in the system credential store. *Load models* lists the models your CLI offers (`auto` lets
+Copilot choose). Prompts are sent on standard input in non-interactive mode (`copilot -s --stream on`), from an
+empty folder, with no tool allowed: Copilot can only answer, never edit files or run commands. A fine-grained
+token with the "Copilot Requests" permission can be saved instead of signing in.
 
 ### Using a local model (Ollama)
 

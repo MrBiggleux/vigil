@@ -3,6 +3,7 @@
 //! Network calls happen here, in Rust, rather than in the web view: API keys
 //! never reach JavaScript, and there are no CORS limitations.
 
+mod copilot;
 mod providers;
 mod sse;
 
@@ -28,10 +29,17 @@ pub enum ProviderKind {
     OpenAi,
     Gemini,
     Local,
+    Copilot,
 }
 
 impl ProviderKind {
-    const ALL: [ProviderKind; 4] = [Self::Anthropic, Self::OpenAi, Self::Gemini, Self::Local];
+    const ALL: [ProviderKind; 5] = [
+        Self::Anthropic,
+        Self::OpenAi,
+        Self::Gemini,
+        Self::Local,
+        Self::Copilot,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -39,6 +47,7 @@ impl ProviderKind {
             Self::OpenAi => "OpenAI",
             Self::Gemini => "Gemini (Google)",
             Self::Local => "the local model server",
+            Self::Copilot => "GitHub Copilot",
         }
     }
 
@@ -48,6 +57,7 @@ impl ProviderKind {
             Self::OpenAi => "openai",
             Self::Gemini => "gemini",
             Self::Local => "local",
+            Self::Copilot => "copilot",
         }
     }
 }
@@ -62,17 +72,23 @@ pub struct AiSettings {
     pub local_base_url: String,
     /// Re-analyze automatically when the PC's health gets worse.
     pub live_analysis: bool,
+    /// Path to the Copilot CLI; empty = find it automatically.
+    pub copilot_path: String,
 }
 
 impl Default for AiSettings {
     fn default() -> Self {
         Self {
             provider: ProviderKind::Anthropic,
-            models: HashMap::from([(ProviderKind::Anthropic, "claude-opus-5-5".to_owned())]),
+            models: HashMap::from([
+                (ProviderKind::Anthropic, "claude-opus-5-5".to_owned()),
+                (ProviderKind::Copilot, "auto".to_owned()),
+            ]),
             openai_base_url: "https://api.openai.com/v1".into(),
             // Ollama's OpenAI-compatible endpoint. LM Studio: http://localhost:1234/v1
             local_base_url: "http://localhost:11434/v1".into(),
             live_analysis: false,
+            copilot_path: String::new(),
         }
     }
 }
@@ -217,6 +233,9 @@ pub async fn ai_list_models(
     state: State<'_, AiState>,
 ) -> Result<Vec<String>, String> {
     let settings = state.settings();
+    if provider == ProviderKind::Copilot {
+        return copilot::models(&settings.copilot_path).await;
+    }
     let key = read_key(provider);
     let url = base_url(&settings, provider);
     let endpoint = Endpoint {
@@ -246,6 +265,28 @@ pub fn ai_chat(request: ChatRequest, on_event: Channel<ChatEvent>, app: AppHandl
         let app = app.clone();
         let id = id.clone();
         async move {
+            if request.provider == ProviderKind::Copilot {
+                let token = read_key(ProviderKind::Copilot);
+                let prompt = copilot_prompt(&request.system, &request.messages);
+                let result = copilot::chat(
+                    &settings.copilot_path,
+                    token.as_deref(),
+                    &request.model,
+                    &prompt,
+                    |text| {
+                        let _ = on_event.send(ChatEvent::Delta { text });
+                    },
+                )
+                .await;
+                let _ = on_event.send(match result {
+                    Ok(()) => ChatEvent::Done,
+                    Err(message) => ChatEvent::Error { message },
+                });
+                if let Ok(mut running) = app.state::<AiState>().running.lock() {
+                    running.remove(&id);
+                }
+                return;
+            }
             let key = read_key(request.provider);
             let url = base_url(&settings, request.provider);
             let endpoint = Endpoint {
@@ -290,4 +331,48 @@ pub fn ai_cancel(request_id: String, state: State<'_, AiState>) {
     {
         handle.abort();
     }
+}
+
+/// Copilot CLI takes one prompt: flatten instructions and conversation.
+fn copilot_prompt(system: &str, messages: &[ChatMessage]) -> String {
+    let mut out = format!(
+        "{system}\n\nAnswer only from the data provided below. Do not use tools, read files or run commands.\n"
+    );
+    for m in messages {
+        let who = if m.role == "assistant" {
+            "Assistant"
+        } else {
+            "User"
+        };
+        out.push_str(&format!("\n### {who}\n{}\n", m.content));
+    }
+    out.push_str("\n### Assistant\n");
+    out
+}
+
+#[tauri::command]
+pub async fn copilot_status(state: State<'_, AiState>) -> Result<copilot::CopilotStatus, ()> {
+    Ok(copilot::status(&state.settings().copilot_path).await)
+}
+
+/// Signs in to GitHub Copilot with the device flow, reporting the code.
+#[tauri::command]
+pub async fn copilot_login(
+    on_event: Channel<copilot::LoginEvent>,
+    state: State<'_, AiState>,
+) -> Result<(), String> {
+    let path = state.settings().copilot_path;
+    copilot::login(&path, |e| {
+        let _ = on_event.send(e);
+    })
+    .await
+}
+
+/// Opens GitHub's device page in the browser (only GitHub URLs).
+#[tauri::command]
+pub fn open_github(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/") {
+        return Err("Only GitHub links can be opened.".into());
+    }
+    open::that_detached(url).map_err(|e| e.to_string())
 }

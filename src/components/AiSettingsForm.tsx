@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type ProviderKind } from "../lib/ai";
+import { useEffect, useState } from "react";
+import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type CopilotStatus, type ProviderKind } from "../lib/ai";
 import { isDesktop } from "../lib/backend";
 
 interface Props {
@@ -73,8 +73,10 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
         ))}
       </div>
 
+      {provider === "copilot" && <CopilotSetup />}
+
       <label className="field">
-        <span>API key {!info.needsKey && <em>(optional)</em>}</span>
+        <span>{provider === "copilot" ? "GitHub token" : "API key"} {!info.needsKey && <em>(optional)</em>}</span>
         <div className="field-row">
           <input
             type="password"
@@ -145,6 +147,90 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
       </p>
 
       <button className="btn primary wide" onClick={onDone}>Done</button>
+    </div>
+  );
+}
+
+/** Copilot CLI detection and GitHub device-flow sign-in. */
+function CopilotSetup() {
+  const [status, setStatus] = useState<CopilotStatus | null>(null);
+  const [code, setCode] = useState<{ code: string; url: string } | null>(null);
+  const [phase, setPhase] = useState<"idle" | "waiting" | "ok" | "error">("idle");
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    ai.copilotStatus().then(setStatus).catch(() => setStatus({ installed: false, path: null, version: null }));
+  }, []);
+
+  const signIn = async () => {
+    setPhase("waiting");
+    setCode(null);
+    setMessage("Asking GitHub for a sign-in code…");
+    try {
+      await ai.copilotLogin((e) => {
+        if (e.type === "code") {
+          setCode({ code: e.code, url: e.url });
+          setMessage("Waiting for you to approve on GitHub…");
+          navigator.clipboard.writeText(e.code).then(() => setCopied(true)).catch(() => {});
+        } else if (e.type === "line") {
+          setMessage(e.text);
+        } else {
+          setPhase(e.ok ? "ok" : "error");
+          setMessage(e.ok ? e.message || "Signed in." : e.message || "Sign-in did not complete.");
+        }
+      });
+    } catch (err) {
+      setPhase("error");
+      setMessage(String(err));
+    }
+  };
+
+  if (!status) return <p className="muted small">Looking for GitHub Copilot CLI…</p>;
+
+  if (!status.installed) {
+    return (
+      <div className="copilot-card">
+        <strong>GitHub Copilot CLI is not installed</strong>
+        <p className="muted small">Vigil talks to Copilot through GitHub's official command-line tool. Install it once, then come back here:</p>
+        <code className="cmd">winget install GitHub.Copilot</code>
+        <p className="muted small">or, with Node.js: <code>npm install -g @github/copilot</code></p>
+        <button className="btn" onClick={() => ai.copilotStatus().then(setStatus)}>Check again</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="copilot-card">
+      <div className="copilot-head">
+        <div>
+          <strong>{status.version ?? "GitHub Copilot CLI"}</strong>
+          <p className="muted small">Needs a GitHub Copilot subscription (Free, Pro, Business or Enterprise).</p>
+        </div>
+        <button className="btn primary" onClick={signIn} disabled={phase === "waiting"}>
+          {phase === "ok" ? "Signed in ✓" : phase === "waiting" ? "Signing in…" : "Sign in with GitHub"}
+        </button>
+      </div>
+      {code && phase === "waiting" && (
+        <div className="device-code">
+          <p className="small muted">1. Open GitHub's device page · 2. Enter this code · 3. Approve</p>
+          <div className="device-row">
+            <span className="code">{code.code}</span>
+            <button
+              className="btn"
+              onClick={() => navigator.clipboard.writeText(code.code).then(() => setCopied(true))}
+            >
+              {copied ? "Copied ✓" : "Copy code"}
+            </button>
+            <button className="btn primary" onClick={() => ai.openGithub(code.url)}>Open GitHub</button>
+          </div>
+        </div>
+      )}
+      {message && <p className={`small status-line ${phase === "error" ? "error" : phase === "ok" ? "ok" : ""}`}>{message}</p>}
+      <p className="muted small">
+        Copilot answers from the data Vigil sends, in an empty folder, with no permission to run tools or touch your
+        files. Your GitHub sign-in is kept by the Copilot CLI in the system credential store.
+      </p>
     </div>
   );
 }

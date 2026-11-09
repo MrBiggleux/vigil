@@ -653,3 +653,13 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .btn.danger-ghost { color: var(--hot); border-color: color-mix(in srgb, var(--hot) 40%, transparent); background: none; padding: 6px 12px; }
 .btn.danger-ghost:hover { background: color-mix(in srgb, var(--hot) 10%, transparent); }
 .more-procs { padding: 8px 12px; text-align: left; }
+
+/* ---------- Copilot ---------- */
+.copilot-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.copilot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.copilot-card code { font: 12px var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--surface-hover); }
+.copilot-card code.cmd { display: block; padding: 8px 10px; user-select: text; }
+.device-code { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.device-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.device-row .code { font: 700 22px var(--mono); letter-spacing: 0.12em; margin-right: auto; user-select: text; }
+.provider-grid .provider-card:last-child:nth-child(odd) { grid-column: span 2; }

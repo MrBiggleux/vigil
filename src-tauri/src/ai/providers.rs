@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 use super::sse::SseParser;
 use super::{ChatMessage, ProviderKind};
 
+/// Copilot goes through its CLI (see `copilot.rs`), not HTTP.
+const COPILOT_ELSEWHERE: &str = "GitHub Copilot is handled by the Copilot CLI.";
 const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
@@ -46,6 +48,7 @@ pub async fn stream_chat(
         ProviderKind::OpenAi | ProviderKind::Local => {
             openai_request(client, endpoint, model, system, messages)
         }
+        ProviderKind::Copilot => return Err(COPILOT_ELSEWHERE.into()),
     };
 
     let response = check(request.send().await.map_err(network_error)?).await?;
@@ -64,6 +67,7 @@ pub async fn stream_chat(
                 ProviderKind::Anthropic => anthropic_event(&value, &mut on_chunk)?,
                 ProviderKind::Gemini => gemini_event(&value, &mut on_chunk)?,
                 ProviderKind::OpenAi | ProviderKind::Local => openai_event(&value, &mut on_chunk)?,
+                ProviderKind::Copilot => {}
             }
         }
     }
@@ -83,6 +87,7 @@ pub async fn list_models(client: &Client, endpoint: &Endpoint<'_>) -> Result<Vec
             client.get(format!("{}/models", trim(endpoint.base_url))),
             endpoint.api_key,
         ),
+        ProviderKind::Copilot => return Err(COPILOT_ELSEWHERE.into()),
     };
     let value: Value = check(request.send().await.map_err(network_error)?)
         .await?

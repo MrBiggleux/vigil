@@ -65,7 +65,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
 
   const busy = turns.some((t) => t.status === "streaming");
   const provider = settings?.settings.provider ?? "anthropic";
-  const model = settings?.settings.models[provider] ?? "";
+  const model = settings?.settings.models[provider] || (provider === "copilot" ? "auto" : "");
   const ready = !!settings && !!model && (settings.keys[provider] || !providerInfo(provider).needsKey);
 
   const send = useCallback(
