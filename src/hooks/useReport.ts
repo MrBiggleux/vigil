@@ -1,0 +1,57 @@
+import { useEffect, useState } from "react";
+import { source } from "../lib/backend";
+import type { Report } from "../lib/types";
+
+const HISTORY_LENGTH = 90;
+
+export interface HistoryPoint {
+  t: number;
+  cpu: number;
+  memory: number; // % of RAM used
+  commit: number | null; // % of commit limit
+}
+
+export interface ReportState {
+  report: Report | null;
+  history: HistoryPoint[];
+}
+
+/**
+ * Subscribes to live reports and keeps a short history for the charts.
+ *
+ * React tip (coming from Angular): a custom hook is the closest thing to an
+ * injectable service + `ngOnInit`/`ngOnDestroy`. The function returned by
+ * `useEffect` is the cleanup — React calls it when the component unmounts.
+ */
+export function useReport(): ReportState {
+  const [state, setState] = useState<ReportState>({ report: null, history: [] });
+
+  useEffect(() => {
+    const push = (report: Report) =>
+      // Functional update: always based on the latest state, never a stale copy.
+      setState((prev) => ({
+        report,
+        history: [...prev.history, toPoint(report)].slice(-HISTORY_LENGTH),
+      }));
+
+    let active = true;
+    source.latest().then((r) => active && r && push(r));
+    const unsubscribe = source.subscribe(push);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []); // empty deps = run once on mount, like ngOnInit
+
+  return state;
+}
+
+function toPoint(r: Report): HistoryPoint {
+  const { memory } = r;
+  return {
+    t: r.timestampMs,
+    cpu: r.cpu.usage,
+    memory: memory.total ? (memory.used / memory.total) * 100 : 0,
+    commit: memory.commit ? (memory.commit.total / memory.commit.limit) * 100 : null,
+  };
+}

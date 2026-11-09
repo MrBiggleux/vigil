@@ -1,0 +1,161 @@
+//! Desktop shell: runs the monitor on a background thread, keeps living in the
+//! system tray when the window is closed, and pushes reports to the UI.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use vigil_core::{Monitor, Report};
+
+const MAIN_WINDOW: &str = "main";
+const TRAY_ID: &str = "vigil-tray";
+const DEFAULT_INTERVAL_MS: u64 = 1500;
+
+struct AppState {
+    latest: Mutex<Option<Report>>,
+    interval_ms: AtomicU64,
+}
+
+#[tauri::command]
+fn latest_report(state: State<'_, Arc<AppState>>) -> Option<Report> {
+    state.latest.lock().ok().and_then(|r| r.clone())
+}
+
+#[tauri::command]
+fn refresh_interval(state: State<'_, Arc<AppState>>) -> u64 {
+    state.interval_ms.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn set_refresh_interval(ms: u64, state: State<'_, Arc<AppState>>) -> u64 {
+    let ms = ms.clamp(500, 10_000);
+    state.interval_ms.store(ms, Ordering::Relaxed);
+    ms
+}
+
+pub fn run() {
+    let state = Arc::new(AppState {
+        latest: Mutex::new(None),
+        interval_ms: AtomicU64::new(DEFAULT_INTERVAL_MS),
+    });
+
+    tauri::Builder::default()
+        // Launching Vigil a second time just brings the existing window back.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app)
+        }))
+        .manage(state.clone())
+        .setup(move |app| {
+            build_tray(app.handle())?;
+            spawn_sampler(app.handle().clone(), state.clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window hides it: monitoring continues from the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == MAIN_WINDOW {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            latest_report,
+            refresh_interval,
+            set_refresh_interval
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Vigil");
+}
+
+fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
+    thread::Builder::new()
+        .name("vigil-sampler".into())
+        .spawn(move || {
+            let mut monitor = match Monitor::new() {
+                Ok(monitor) => monitor,
+                Err(err) => {
+                    eprintln!("Vigil cannot read system information on this platform: {err}");
+                    return;
+                }
+            };
+            loop {
+                thread::sleep(Duration::from_millis(
+                    state.interval_ms.load(Ordering::Relaxed),
+                ));
+                let report = monitor.tick();
+
+                if let Some(tray) = app.tray_by_id(TRAY_ID) {
+                    let _ = tray.set_tooltip(Some(tray_tooltip(&report)));
+                }
+
+                // Serializing hundreds of processes is not free: only push to
+                // the UI when someone is looking at it.
+                let visible = app
+                    .get_webview_window(MAIN_WINDOW)
+                    .and_then(|w| w.is_visible().ok())
+                    .unwrap_or(false);
+                if visible {
+                    let _ = app.emit("report", &report);
+                }
+
+                if let Ok(mut latest) = state.latest.lock() {
+                    *latest = Some(report);
+                }
+            }
+        })
+        .expect("failed to start the sampler thread");
+}
+
+fn tray_tooltip(report: &Report) -> String {
+    format!(
+        "Vigil — {}\nProcessor {:.0}% · Memory {:.0}%",
+        report.health.headline,
+        report.snapshot.cpu.usage,
+        report.snapshot.memory.used_percent()
+    )
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Vigil", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Vigil", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &separator, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("Vigil")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}

@@ -1,0 +1,83 @@
+//! Vigil's engine: measures what the computer is doing and explains it in
+//! plain English. It has no UI dependency so it can be tested on its own and
+//! reused (tray app, CLI, background service…).
+
+pub mod catalog;
+pub mod format;
+pub mod insights;
+pub mod model;
+mod platform;
+pub mod sampler;
+
+pub use insights::InsightEngine;
+pub use model::*;
+pub use sampler::Sampler;
+
+pub use sysinfo::Error;
+
+/// Sampler + insight engine, the one object an application needs.
+pub struct Monitor {
+    sampler: Sampler,
+    engine: InsightEngine,
+}
+
+impl Monitor {
+    /// Fails only if the operating system is not supported by `sysinfo`.
+    pub fn new() -> Result<Self, Error> {
+        Ok(Self {
+            sampler: Sampler::new()?,
+            engine: InsightEngine::new(),
+        })
+    }
+
+    /// Measures, interprets, and returns a full report.
+    pub fn tick(&mut self) -> Report {
+        let snapshot = self.sampler.sample();
+        let (insights, health) = self.engine.analyze(&snapshot);
+        Report {
+            snapshot,
+            insights,
+            health,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Guards the JSON contract with `src/lib/types.ts`.
+    #[test]
+    fn report_serializes_with_the_shape_the_ui_expects() {
+        let mut monitor = Monitor::new().expect("supported platform");
+        std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+        let json = serde_json::to_value(monitor.tick()).unwrap();
+
+        for key in [
+            "timestampMs",
+            "uptimeSecs",
+            "machine",
+            "cpu",
+            "memory",
+            "apps",
+            "insights",
+            "health",
+        ] {
+            assert!(json.get(key).is_some(), "missing top-level key {key}");
+        }
+        assert!(json["memory"].get("usedByApps").is_some());
+        assert!(json["health"]["status"].is_string());
+        let app = &json["apps"][0];
+        for key in [
+            "key",
+            "displayName",
+            "category",
+            "virtualMemory",
+            "processCount",
+            "summary",
+            "processes",
+        ] {
+            assert!(app.get(key).is_some(), "missing app key {key}");
+        }
+    }
+}

@@ -1,0 +1,53 @@
+const KB = 1024;
+const MB = KB * 1024;
+const GB = MB * 1024;
+
+export function bytes(value: number): string {
+  if (value >= 0.95 * GB) return `${(value / GB).toFixed(1)} GB`;
+  if (value >= MB) return `${Math.round(value / MB)} MB`;
+  if (value >= KB) return `${Math.round(value / KB)} KB`;
+  return `${value} B`;
+}
+
+export function rate(bytesPerSecond: number): string {
+  return bytesPerSecond < KB ? "—" : `${bytes(bytesPerSecond)}/s`;
+}
+
+export function pct(value: number, digits = 0): string {
+  return `${value.toFixed(digits)}%`;
+}
+
+export function ratio(part: number, whole: number): number {
+  return whole > 0 ? (part / whole) * 100 : 0;
+}
+
+export function duration(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+/** Same wording as the Rust side (format::share). */
+export function share(p: number): string {
+  if (p < 2) return "a tiny slice";
+  if (p < 8) return "a small share";
+  if (p < 15) return "about a tenth";
+  if (p < 22) return "about a fifth";
+  if (p < 29) return "about a quarter";
+  if (p < 40) return "about a third";
+  if (p < 60) return "about half";
+  if (p < 70) return "about two thirds";
+  if (p < 85) return "about three quarters";
+  return "almost all";
+}
+
+/** Maps a load percentage to a tone used for colours. */
+export type Tone = "calm" | "busy" | "hot";
+export function tone(p: number, busyAt = 60, hotAt = 85): Tone {
+  if (p >= hotAt) return "hot";
+  if (p >= busyAt) return "busy";
+  return "calm";
+}
