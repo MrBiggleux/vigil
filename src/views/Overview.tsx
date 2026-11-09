@@ -7,15 +7,19 @@ import { Sparkline } from "../components/Sparkline";
 import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
 import { bytes, pct, ratio, tone } from "../lib/format";
-import type { AppGroup, Report } from "../lib/types";
+import type { AppGroup, Insight, Report } from "../lib/types";
+import type { RequestAi } from "../App";
+import { SparkleIcon } from "../components/Icons";
 
 interface Props {
   report: Report;
   history: HistoryPoint[];
   onNavigate: (view: View) => void;
+  onAskAi: RequestAi;
+  onAskInsight: (insight: Insight) => void;
 }
 
-export function Overview({ report, history, onNavigate }: Props) {
+export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }: Props) {
   const { cpu, memory, machine } = report;
   const memPct = ratio(memory.used, memory.total);
   const commit = memory.commit;
@@ -27,7 +31,12 @@ export function Overview({ report, history, onNavigate }: Props) {
 
   return (
     <div className="view">
-      <HealthHero report={report} />
+      <div className="hero-row">
+        <HealthHero report={report} />
+        <button className="btn ai-cta" onClick={() => onAskAi({})}>
+          <SparkleIcon width={16} height={16} /> Analyze with AI
+        </button>
+      </div>
 
       <div className="metric-grid">
         <MetricCard
@@ -112,7 +121,7 @@ export function Overview({ report, history, onNavigate }: Props) {
                   Nothing worth worrying about right now.
                 </motion.p>
               ) : (
-                alerts.map((i) => <InsightCard key={i.id} insight={i} compact />)
+                alerts.map((i) => <InsightCard key={i.id} insight={i} compact onAsk={onAskInsight} />)
               )}
             </AnimatePresence>
           </div>

@@ -1,0 +1,167 @@
+// Turns the live report into a compact, privacy-conscious text block for the
+// AI. The exact same text is shown to the user under "Data sent", so there are
+// no surprises about what leaves the machine.
+//
+// Deliberately NOT included: machine name, executable paths, command lines,
+// user names.
+
+import type { View } from "../components/Sidebar";
+import type { HistoryPoint } from "../hooks/useReport";
+import { bytes, duration, pct, ratio, rate } from "./format";
+import type { AppGroup, Report } from "./types";
+
+export interface AiFocus {
+  view: View;
+  appKey?: string;
+}
+
+export const SYSTEM_PROMPT = `You are the performance assistant built into Vigil, a desktop app that explains in plain English why a computer is slow. The user is usually a professional on a work laptop, not necessarily a systems expert.
+
+You receive live measurements inside <vigil_data> tags. Base every statement on that data; if something cannot be known from it, say so rather than guessing. Process names are given as recognised by Vigil.
+
+How to answer:
+- Start with a one or two sentence verdict: what is (or is not) slowing the computer down.
+- Then give concrete, prioritised actions the user can take today, each with the expected benefit (e.g. "frees about 3 GB").
+- Explain jargon in a few words when you use it.
+- Flag actions that need administrator rights or IT approval on a managed work computer, and never suggest disabling security software.
+- Do not recommend ending Windows system processes.
+- Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
+
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, insights: 10, learn: 6 };
+
+export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
+  const { machine, cpu, memory, health } = report;
+  const lines: string[] = [];
+  const push = (s = "") => lines.push(s);
+
+  push(`Snapshot: ${new Date(report.timestampMs).toLocaleString("en-GB")} (local time)`);
+  push(`User is looking at: ${VIEW_LABEL[focus.view]}`);
+  push(
+    `Machine: ${machine.osName}; ${machine.cpuBrand}; ${machine.logicalCores} logical cores; ` +
+      `${bytes(memory.total)} RAM; running for ${duration(report.uptimeSecs)}`,
+  );
+  push(`Vigil's verdict: ${health.headline} — ${health.subline}`);
+  push();
+
+  push(`Processor: ${pct(cpu.usage)} now${trend(history, (h) => h.cpu)}`);
+  push(
+    `Physical memory: ${bytes(memory.used)} of ${bytes(memory.total)} used (${pct(ratio(memory.used, memory.total))}), ` +
+      `${bytes(memory.available)} available${trend(history, (h) => h.memory)}`,
+  );
+  const c = memory.commit;
+  if (c) {
+    push(
+      `Virtual memory (commit): ${bytes(c.total)} of ${bytes(c.limit)} limit (${pct(ratio(c.total, c.limit))}), ` +
+        `peak ${bytes(c.peak)}`,
+    );
+    if (focus.view === "memory" || focus.view === "overview") {
+      push(
+        `Memory detail: apps' working sets ${bytes(memory.usedByApps)}, file cache ${bytes(c.systemCache)}, ` +
+          `kernel paged ${bytes(c.kernelPaged)}, kernel non-paged ${bytes(c.kernelNonpaged)}, ` +
+          `${c.threadCount} threads, ${c.handleCount} handles`,
+      );
+    }
+  } else if (memory.swapTotal > 0) {
+    push(`Swap: ${bytes(memory.swapUsed)} of ${bytes(memory.swapTotal)} used`);
+  }
+  push();
+
+  const limit = MAX_APPS[focus.view];
+  const byMemory = [...report.apps].sort((a, b) => b.memory - a.memory).slice(0, limit);
+  push(`Top apps by physical memory (name | category | processes | CPU | RAM | virtual | disk):`);
+  byMemory.forEach((a) => push(`- ${appLine(a)}`));
+
+  const byCpu = [...report.apps]
+    .sort((a, b) => b.cpu - a.cpu)
+    .filter((a) => a.cpu >= 1 && !byMemory.includes(a))
+    .slice(0, 8);
+  if (byCpu.length) {
+    push(`Other apps using the processor:`);
+    byCpu.forEach((a) => push(`- ${appLine(a)}`));
+  }
+  const busyDisk = report.apps.filter((a) => a.diskRead + a.diskWrite >= 5 * 1024 * 1024).slice(0, 6);
+  if (busyDisk.length) {
+    push(`Disk activity: ${busyDisk.map((a) => `${a.displayName} ${rate(a.diskRead + a.diskWrite)}`).join("; ")}`);
+  }
+  push(`Total: ${report.apps.length} apps, ${report.apps.reduce((n, a) => n + a.processCount, 0)} processes`);
+  push();
+
+  if (report.insights.length) {
+    push(`Vigil's own observations:`);
+    report.insights.forEach((i) => {
+      const detail = focus.view === "insights" ? ` — ${i.detail}` : "";
+      push(`- [${i.severity}] ${i.title}${detail}`);
+    });
+  } else {
+    push(`Vigil's own observations: none, nothing unusual.`);
+  }
+
+  const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
+  if (app) {
+    push();
+    push(`Focus app: ${app.displayName}`);
+    if (app.description) push(`What it is: ${app.description}`);
+    push(`Footprint: ${app.summary}`);
+    push(`Its processes (pid | CPU | RAM | virtual | running for):`);
+    app.processes.slice(0, 15).forEach((p) =>
+      push(`- ${p.pid} | ${pct(p.cpu, 1)} | ${bytes(p.memory)} | ${bytes(p.virtualMemory)} | ${duration(p.runTimeSecs)}`),
+    );
+    if (app.processes.length > 15) push(`- …and ${app.processes.length - 15} more`);
+  }
+
+  return lines.join("\n");
+}
+
+/** The instruction behind the "Analyze" button. */
+export function analyzeInstruction(focus: AiFocus, report: Report): string {
+  const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
+  if (app) {
+    return `Look at ${app.displayName}. Is its resource use normal for this kind of app, is it part of why my computer is slow, and what can I do about it?`;
+  }
+  return INSTRUCTIONS[focus.view];
+}
+
+export const SUGGESTIONS: Record<View, string[]> = {
+  overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
+  apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
+  memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  insights: ["Which of these matters most?", "Explain these observations simply"],
+  learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
+};
+
+const VIEW_LABEL: Record<View, string> = {
+  overview: "the overview (health, gauges, top consumers)",
+  apps: "the list of apps and their processes",
+  memory: "the memory breakdown",
+  insights: "Vigil's observations",
+  learn: "the glossary",
+};
+
+const INSTRUCTIONS: Record<View, string> = {
+  overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
+  apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
+  memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
+  learn: "Based on my current numbers, explain the most important concepts to understand my computer's performance.",
+};
+
+function appLine(a: AppGroup): string {
+  return [
+    a.displayName,
+    a.category,
+    a.processCount,
+    pct(a.cpu, 1),
+    bytes(a.memory),
+    bytes(a.virtualMemory),
+    rate(a.diskRead + a.diskWrite),
+  ].join(" | ");
+}
+
+function trend(history: HistoryPoint[], pick: (h: HistoryPoint) => number): string {
+  if (history.length < 5) return "";
+  const values = history.map(pick);
+  const avg = values.reduce((s, v) => s + v, 0) / values.length;
+  const max = Math.max(...values);
+  const minutes = Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000));
+  return `; over the last ${minutes} min: average ${pct(avg)}, peak ${pct(max)}`;
+}

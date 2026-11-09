@@ -9,6 +9,8 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+mod ai;
 use vigil_core::{Monitor, Report};
 
 const MAIN_WINDOW: &str = "main";
@@ -50,6 +52,7 @@ pub fn run() {
         }))
         .manage(state.clone())
         .setup(move |app| {
+            app.manage(ai::AiState::load(app.handle()));
             build_tray(app.handle())?;
             spawn_sampler(app.handle().clone(), state.clone());
             Ok(())
@@ -66,7 +69,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             latest_report,
             refresh_interval,
-            set_refresh_interval
+            set_refresh_interval,
+            ai::ai_get_settings,
+            ai::ai_save_settings,
+            ai::ai_set_api_key,
+            ai::ai_list_models,
+            ai::ai_chat,
+            ai::ai_cancel
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");

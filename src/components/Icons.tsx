@@ -40,3 +40,6 @@ export const SearchIcon = (p: P) => (
 export const BulbIcon = (p: P) => (
   <svg {...base} width={15} height={15} {...p}><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3Z" /></svg>
 );
+export const SparkleIcon = (p: P) => (
+  <svg {...base} {...p}><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8L12 3Z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" /></svg>
+);

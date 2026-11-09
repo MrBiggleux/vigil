@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import type { ComponentType, SVGProps } from "react";
-import { AppsIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon } from "./Icons";
+import { AppsIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
 
 export type View = "overview" | "apps" | "memory" | "insights" | "learn";
 
@@ -22,9 +22,12 @@ interface SidebarProps {
   onIntervalChange: (ms: number) => void;
   live: boolean;
   preview: boolean;
+  aiOpen: boolean;
+  aiUnseen: boolean;
+  onToggleAi: () => void;
 }
 
-export function Sidebar({ view, onNavigate, alertCount, interval, onIntervalChange, live, preview }: SidebarProps) {
+export function Sidebar({ view, onNavigate, alertCount, interval, onIntervalChange, live, preview, aiOpen, aiUnseen, onToggleAi }: SidebarProps) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -53,6 +56,13 @@ export function Sidebar({ view, onNavigate, alertCount, interval, onIntervalChan
           </button>
         ))}
       </nav>
+
+      <button className={`ai-launch ${aiOpen ? "on" : ""}`} onClick={onToggleAi} title="Ctrl+J">
+        <SparkleIcon />
+        <span>Ask AI</span>
+        {aiUnseen && <span className="ai-unseen" />}
+        <kbd>Ctrl J</kbd>
+      </button>
 
       <div className="sidebar-footer">
         <div className="footer-label">Refresh every</div>

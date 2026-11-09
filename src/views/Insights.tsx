@@ -1,8 +1,8 @@
 import { AnimatePresence } from "motion/react";
 import { InsightCard } from "../components/InsightCard";
-import type { Report } from "../lib/types";
+import type { Insight, Report } from "../lib/types";
 
-export function Insights({ report }: { report: Report }) {
+export function Insights({ report, onAskInsight }: { report: Report; onAskInsight: (i: Insight) => void }) {
   const { insights } = report;
   return (
     <div className="view">
@@ -18,7 +18,7 @@ export function Insights({ report }: { report: Report }) {
       <div className="insight-stack">
         <AnimatePresence initial={false} mode="popLayout">
           {insights.map((i) => (
-            <InsightCard key={i.id} insight={i} />
+            <InsightCard key={i.id} insight={i} onAsk={onAskInsight} />
           ))}
         </AnimatePresence>
         {insights.length === 0 && (

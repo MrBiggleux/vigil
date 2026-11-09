@@ -17,10 +17,38 @@ apply optimizations automatically.
 | **Apps** | Processes grouped by app (40 `chrome.exe` become one "Google Chrome" row), sortable by processor, memory, virtual memory or disk. Expanding a row explains what the app is, offers a tip, and lists its processes. |
 | **Memory** | A simplified RAMMap: where RAM goes (apps, Windows & drivers, other, available), how close you are to the commit limit, and the biggest memory users (physical vs. reserved). |
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
+| **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
 | **Learn** | A glossary of the jargon (working set, commit, page file, standby…) and where to find each figure in Task Manager or Sysinternals tools. |
 
 Closing the window hides it to the tray; sampling continues. Hovering the tray icon shows a one-line status.
 While the window is hidden, Vigil skips sending data to the UI so that it stays light itself.
+
+## AI assistant
+
+Open it with **Ask AI** in the sidebar (or `Ctrl+J`), the **Analyze with AI** button on the overview, **Ask AI** on
+any insight, or **Ask AI about …** on an app in the Apps view.
+
+- **Providers**: Claude (Anthropic), OpenAI (or any OpenAI-compatible endpoint: Azure, OpenRouter, a company
+  gateway…), Gemini (Google), and **local models** through Ollama or LM Studio, where nothing leaves the computer.
+- **View-aware**: the assistant receives a summary of the live numbers relevant to the current screen (plus the
+  selected app's processes when you ask about an app) and answers in plain English with prioritized actions.
+  Answers stream in as they are written; follow-up questions always carry fresh data.
+- **Live analysis** (opt-in): when the PC's health gets worse, Vigil asks for an analysis on its own, at most every
+  5 minutes. A dot on *Ask AI* tells you a new answer is waiting.
+- **Privacy**: only app names and resource figures are sent. The machine name, file paths, command lines and
+  documents are never included. Each answer has a **Data sent** section showing the exact text.
+- **API keys** are stored in the OS vault (Windows Credential Manager, macOS Keychain, Linux keyring), never in a
+  file, and never reach the web view: requests are made from Rust (`src-tauri/src/ai/`). HTTPS uses the OS
+  certificate store and system proxy, so it works behind most corporate proxies.
+
+### Using a local model (Ollama)
+
+```bash
+ollama pull llama3.2
+```
+
+Then in Vigil: *Ask AI* → ⚙ → **Local** → *Load models* → pick the model. LM Studio works the same way with its
+server address `http://localhost:1234/v1`.
 
 ## Platform support
 
@@ -84,11 +112,14 @@ crates/vigil-core/      The brain — pure Rust, no UI dependency
 
 src-tauri/              Desktop shell
   src/lib.rs            Background sampler thread, tray icon, close-to-tray, commands
+  src/ai/               AI providers (streaming over SSE), settings, OS-vault key storage
 
 src/                    React + TypeScript UI (Vite)
   hooks/useReport.ts    Subscribes to live reports, keeps chart history
   lib/backend.ts        Tauri bridge, with the mock fallback for the browser
   lib/types.ts          Mirrors model.rs
+  lib/ai.ts             AI bridge (with a simulated assistant for browser preview)
+  lib/aiContext.ts      System prompt + the data summary sent to the AI
   views/                Overview, Apps, Memory, Insights, Learn
   components/           Gauge, Sparkline, InfoTip, InsightCard, Sidebar…
 ```
@@ -115,6 +146,8 @@ The code includes a few comments marked *React tip*. In short:
 
 ## Roadmap ideas
 
+- Let the AI propose actions Vigil can apply with one click (with confirmation).
+- Attach a screenshot of the current view for multimodal models.
 - **Automatic optimizations**: suggest, then (with consent) apply actions such as trimming idle apps' working
   sets, restarting Teams overnight, pausing OneDrive during builds.
 - **Notifications** when the PC has been strained for a while, with the culprit's name.

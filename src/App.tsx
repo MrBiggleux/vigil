@@ -1,28 +1,80 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AiPanel, type AiAsk } from "./components/AiPanel";
 import { Sidebar, type View } from "./components/Sidebar";
 import { useReport } from "./hooks/useReport";
+import type { AiSettingsView } from "./lib/ai";
 import { isDesktop, source } from "./lib/backend";
+import type { HealthStatus, Insight } from "./lib/types";
 import { Apps } from "./views/Apps";
 import { Insights } from "./views/Insights";
 import { Learn } from "./views/Learn";
 import { Memory } from "./views/Memory";
 import { Overview } from "./views/Overview";
 
+const SEVERITY_RANK: Record<HealthStatus, number> = { good: 0, busy: 1, strained: 2 };
+const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
+
+export type RequestAi = (ask: Omit<AiAsk, "nonce">) => void;
+
 export default function App() {
   const { report, history } = useReport();
   const [view, setView] = useState<View>("overview");
   const [interval, setIntervalMs] = useState(1500);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiUnseen, setAiUnseen] = useState(false);
+  const [ask, setAsk] = useState<AiAsk | null>(null);
+  const [aiSettings, setAiSettings] = useState<AiSettingsView | null>(null);
 
   useEffect(() => {
     source.getInterval().then(setIntervalMs);
   }, []);
 
+  // Ctrl+J toggles the assistant from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setAiOpen((o) => !o);
+        setAiUnseen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const requestAi: RequestAi = useCallback((a) => {
+    setAiOpen(true);
+    setAiUnseen(false);
+    setAsk({ ...a, nonce: Date.now() });
+  }, []);
+
+  const askAboutInsight = useCallback(
+    (i: Insight) =>
+      requestAi({ question: `Explain this observation and what I should do about it: "${i.title}". ${i.detail}` }),
+    [requestAi],
+  );
+
+  // Live analysis: when health gets worse, ask the AI on its own (throttled).
+  const status = report?.health.status;
+  const previous = useRef<HealthStatus | undefined>(undefined);
+  const lastLive = useRef(0);
+  useEffect(() => {
+    if (!status) return;
+    const worse = previous.current !== undefined && SEVERITY_RANK[status] > SEVERITY_RANK[previous.current];
+    previous.current = status;
+    if (!worse || !aiSettings?.settings.liveAnalysis) return;
+    if (Date.now() - lastLive.current < LIVE_COOLDOWN_MS) return;
+    lastLive.current = Date.now();
+    setAsk({ nonce: Date.now(), reason: `My PC's status just changed to "${report!.health.headline}".` });
+  }, [status, aiSettings, report]);
+
   const changeInterval = (ms: number) => source.setInterval(ms).then(setIntervalMs);
   const alertCount = report?.insights.filter((i) => i.severity !== "info").length ?? 0;
+  const markUnseen = useCallback(() => setAiUnseen(true), []);
 
   return (
-    <div className="shell">
+    <div className={`shell ${aiOpen ? "with-ai" : ""}`}>
       <Sidebar
         view={view}
         onNavigate={setView}
@@ -31,6 +83,12 @@ export default function App() {
         onIntervalChange={changeInterval}
         live={report !== null}
         preview={!isDesktop}
+        aiOpen={aiOpen}
+        aiUnseen={aiUnseen}
+        onToggleAi={() => {
+          setAiOpen((o) => !o);
+          setAiUnseen(false);
+        }}
       />
       <main className="content">
         {report === null ? (
@@ -46,15 +104,27 @@ export default function App() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
-              {view === "overview" && <Overview report={report} history={history} onNavigate={setView} />}
-              {view === "apps" && <Apps report={report} />}
+              {view === "overview" && (
+                <Overview report={report} history={history} onNavigate={setView} onAskAi={requestAi} onAskInsight={askAboutInsight} />
+              )}
+              {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
-              {view === "insights" && <Insights report={report} />}
+              {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
               {view === "learn" && <Learn />}
             </motion.div>
           </AnimatePresence>
         )}
       </main>
+      <AiPanel
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        report={report}
+        history={history}
+        view={view}
+        ask={ask}
+        onSettingsChange={setAiSettings}
+        onAnswerWhileClosed={markUnseen}
+      />
     </div>
   );
 }

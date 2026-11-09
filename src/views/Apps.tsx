@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useDeferredValue, useMemo, useState } from "react";
-import { ChevronIcon, SearchIcon } from "../components/Icons";
+import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
+import type { RequestAi } from "../App";
 import { InfoTip } from "../components/InfoTip";
 import { bytes, pct, rate, ratio } from "../lib/format";
 import type { AppGroup, Report } from "../lib/types";
@@ -16,7 +17,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 const metric = (a: AppGroup, key: SortKey) => (key === "disk" ? a.diskRead + a.diskWrite : a[key]);
 
-export function Apps({ report }: { report: Report }) {
+export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }) {
   const [sort, setSort] = useState<SortKey>("memory");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -109,7 +110,12 @@ export function Apps({ report }: { report: Report }) {
                       transition={{ duration: 0.22 }}
                     >
                       <div className="app-detail-inner">
-                        <p className="app-summary">{app.summary}</p>
+                        <div className="app-summary-row">
+                          <p className="app-summary">{app.summary}</p>
+                          <button className="ask-ai" onClick={() => onAskAi({ appKey: app.key })}>
+                            <SparkleIcon width={13} height={13} /> Ask AI about {app.displayName}
+                          </button>
+                        </div>
                         {app.description && <p className="muted">{app.description}</p>}
                         {app.tip && <p className="tip">💡 {app.tip}</p>}
                         <p className="muted small">
