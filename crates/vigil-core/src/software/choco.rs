@@ -92,8 +92,12 @@ impl PackageSource for ChocoSource {
 }
 
 fn run(args: &[&str]) -> Result<String, String> {
-    proc::capture("choco", args)
-        .map_err(|e| format!("{e}. Is Chocolatey installed? (choco --version)"))
+    proc::capture("choco", args).map_err(|e| {
+        crate::tr!(
+            format!("{e}. Is Chocolatey installed? (choco --version)"),
+            format!("{e}. Chocolatey est-il installé\u{202f}? (choco --version)")
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------

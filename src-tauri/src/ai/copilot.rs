@@ -180,6 +180,7 @@ pub fn auth(token_saved_in_vigil: bool) -> Option<CopilotAuth> {
         return Some(CopilotAuth {
             source: AuthSource::Env,
             login: None,
+            // A marker read by the UI (not shown as is): stays in English.
             detail: Some("token saved in Vigil".into()),
         });
     }
@@ -360,15 +361,21 @@ pub async fn login(configured: &str, on_event: impl Fn(LoginEvent)) -> Result<()
     };
     let message = if ok {
         match config_auth().and_then(|a| a.login) {
-            Some(user) => format!("Signed in as {user}"),
-            None => "Signed in.".to_owned(),
+            Some(user) => vigil_core::tr!(
+                format!("Signed in as {user}"),
+                format!("Connecté en tant que {user}")
+            ),
+            None => vigil_core::tr!("Signed in.", "Connecté.").to_owned(),
         }
     } else {
         transcript
             .lines()
             .rev()
             .find(|l| !l.trim().is_empty())
-            .unwrap_or("Sign-in did not complete.")
+            .unwrap_or(vigil_core::tr!(
+                "Sign-in did not complete.",
+                "La connexion n'a pas abouti."
+            ))
             .trim()
             .to_owned()
     };
@@ -392,7 +399,7 @@ async fn login_with(
         // Nothing to type: an open stdin could keep the CLI waiting.
         .stdin(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Could not start Copilot CLI: {e}"))?;
+        .map_err(|e| could_not_start(&e))?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
     let mut lines = BufReader::new(stdout).lines();
@@ -437,6 +444,7 @@ async fn login_with(
                 }
                 if LOGIN_CANCEL.swap(false, Ordering::SeqCst) {
                     let _ = child.kill().await;
+                    // Compared verbatim by the UI: stays in English.
                     return Ok((false, "Sign-in cancelled.".into()));
                 }
                 // Signed in but the CLI lingers: stop it once the token is saved.
@@ -446,7 +454,14 @@ async fn login_with(
                 }
                 if started.elapsed() > LOGIN_TIMEOUT {
                     let _ = child.kill().await;
-                    return Ok((false, "The sign-in code expired. Try again.".into()));
+                    return Ok((
+                        false,
+                        vigil_core::tr!(
+                            "The sign-in code expired. Try again.",
+                            "Le code de connexion a expiré. Réessayez."
+                        )
+                        .into(),
+                    ));
                 }
             }
         }
@@ -505,9 +520,7 @@ pub async fn chat(
     if !model.is_empty() && model != "auto" {
         cmd.args(["--model", model]);
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Could not start Copilot CLI: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| could_not_start(&e))?;
 
     // The prompt goes through stdin: no command-line length or quoting limits.
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
@@ -565,20 +578,40 @@ fn explain(output: &str) -> String {
         .lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
-        .unwrap_or("Copilot CLI failed.");
+        .unwrap_or(vigil_core::tr!(
+            "Copilot CLI failed.",
+            "La CLI Copilot a échoué."
+        ));
     let first = first.trim_start_matches("Error:").trim();
     let lower = output.to_lowercase();
     if lower.contains("authenticat") || lower.contains("login") || lower.contains("not logged in") {
-        format!("{first} — Sign in with GitHub in AI settings (Copilot).")
+        vigil_core::tr!(
+            format!("{first} — Sign in with GitHub in AI settings (Copilot)."),
+            format!("{first} — Connectez-vous avec GitHub dans les réglages de l'assistant IA (Copilot).")
+        )
     } else if lower.contains("not available") && lower.contains("model") {
-        format!("{first} — Pick another model in AI settings.")
+        vigil_core::tr!(
+            format!("{first} — Pick another model in AI settings."),
+            format!("{first} — Choisissez un autre modèle dans les réglages de l'assistant IA.")
+        )
     } else {
         first.to_owned()
     }
 }
 
+fn could_not_start(e: &std::io::Error) -> String {
+    vigil_core::tr!(
+        format!("Could not start Copilot CLI: {e}"),
+        format!("Impossible de lancer la CLI Copilot\u{202f}: {e}")
+    )
+}
+
 fn not_installed() -> String {
-    "GitHub Copilot CLI is not installed. Install it with “winget install GitHub.Copilot” or “npm install -g @github/copilot”.".into()
+    vigil_core::tr!(
+        "GitHub Copilot CLI is not installed. Install it with “winget install GitHub.Copilot” or “npm install -g @github/copilot”.",
+        "La CLI GitHub Copilot n'est pas installée. Installez-la avec «\u{a0}winget install GitHub.Copilot\u{a0}» ou «\u{a0}npm install -g @github/copilot\u{a0}»."
+    )
+    .into()
 }
 
 /// Removes terminal colour codes.

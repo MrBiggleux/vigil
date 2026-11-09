@@ -8,7 +8,23 @@ use super::sse::SseParser;
 use super::{ChatMessage, ProviderKind};
 
 /// Copilot goes through its CLI (see `copilot.rs`), not HTTP.
-const COPILOT_ELSEWHERE: &str = "GitHub Copilot is handled by the Copilot CLI.";
+fn copilot_elsewhere() -> String {
+    vigil_core::tr!(
+        "GitHub Copilot is handled by the Copilot CLI.",
+        "GitHub Copilot passe par la CLI Copilot."
+    )
+    .into()
+}
+
+fn cut_short() -> Chunk {
+    Chunk::Notice(
+        vigil_core::tr!(
+            "The answer was cut short (length limit reached).",
+            "La réponse a été tronquée (limite de longueur atteinte)."
+        )
+        .into(),
+    )
+}
 const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
@@ -48,7 +64,7 @@ pub async fn stream_chat(
         ProviderKind::OpenAi | ProviderKind::Local => {
             openai_request(client, endpoint, model, system, messages)
         }
-        ProviderKind::Copilot => return Err(COPILOT_ELSEWHERE.into()),
+        ProviderKind::Copilot => return Err(copilot_elsewhere()),
     };
 
     let response = check(request.send().await.map_err(network_error)?).await?;
@@ -87,13 +103,18 @@ pub async fn list_models(client: &Client, endpoint: &Endpoint<'_>) -> Result<Vec
             client.get(format!("{}/models", trim(endpoint.base_url))),
             endpoint.api_key,
         ),
-        ProviderKind::Copilot => return Err(COPILOT_ELSEWHERE.into()),
+        ProviderKind::Copilot => return Err(copilot_elsewhere()),
     };
     let value: Value = check(request.send().await.map_err(network_error)?)
         .await?
         .json()
         .await
-        .map_err(|e| format!("Unexpected answer from the provider: {e}"))?;
+        .map_err(|e| {
+            vigil_core::tr!(
+                format!("Unexpected answer from the provider: {e}"),
+                format!("Réponse inattendue du fournisseur\u{202f}: {e}")
+            )
+        })?;
 
     let mut models: Vec<String> = match endpoint.kind {
         ProviderKind::Gemini => value["models"]
@@ -155,13 +176,15 @@ fn anthropic_event(value: &Value, on_chunk: &mut impl FnMut(Chunk)) -> Result<()
         }
         Some("message_delta") if value["delta"]["stop_reason"] == "refusal" => {
             on_chunk(Chunk::Notice(
-                "The model declined to answer this request.".into(),
+                vigil_core::tr!(
+                    "The model declined to answer this request.",
+                    "Le modèle a refusé de répondre à cette demande."
+                )
+                .into(),
             ));
         }
         Some("message_delta") if value["delta"]["stop_reason"] == "max_tokens" => {
-            on_chunk(Chunk::Notice(
-                "The answer was cut short (length limit reached).".into(),
-            ));
+            on_chunk(cut_short());
         }
         Some("error") => return Err(error_message(value)),
         _ => {}
@@ -206,8 +229,9 @@ fn gemini_event(value: &Value, on_chunk: &mut impl FnMut(Chunk)) -> Result<(), S
         return Err(error_message(value));
     }
     if let Some(reason) = value["promptFeedback"]["blockReason"].as_str() {
-        on_chunk(Chunk::Notice(format!(
-            "The request was blocked by the provider ({reason})."
+        on_chunk(Chunk::Notice(vigil_core::tr!(
+            format!("The request was blocked by the provider ({reason})."),
+            format!("La demande a été bloquée par le fournisseur ({reason}).")
         )));
     }
     let candidate = &value["candidates"][0];
@@ -221,9 +245,7 @@ fn gemini_event(value: &Value, on_chunk: &mut impl FnMut(Chunk)) -> Result<(), S
         }
     }
     if candidate["finishReason"] == "MAX_TOKENS" {
-        on_chunk(Chunk::Notice(
-            "The answer was cut short (length limit reached).".into(),
-        ));
+        on_chunk(cut_short());
     }
     Ok(())
 }
@@ -262,9 +284,7 @@ fn openai_event(value: &Value, on_chunk: &mut impl FnMut(Chunk)) -> Result<(), S
         }
     }
     if choice["finish_reason"] == "length" {
-        on_chunk(Chunk::Notice(
-            "The answer was cut short (length limit reached).".into(),
-        ));
+        on_chunk(cut_short());
     }
     Ok(())
 }
@@ -273,9 +293,12 @@ fn openai_event(value: &Value, on_chunk: &mut impl FnMut(Chunk)) -> Result<(), S
 
 fn require_key<'a>(endpoint: &Endpoint<'a>) -> Result<&'a str, String> {
     endpoint.api_key.filter(|k| !k.is_empty()).ok_or_else(|| {
-        format!(
-            "No API key saved for {}. Add one in AI settings.",
-            endpoint.kind.label()
+        let provider = endpoint.kind.label();
+        vigil_core::tr!(
+            format!("No API key saved for {provider}. Add one in AI settings."),
+            format!(
+                "Aucune clé d'API enregistrée pour {provider}. Ajoutez-en une dans les réglages de l'assistant IA."
+            )
         )
     })
 }
@@ -301,9 +324,18 @@ async fn check(response: Response) -> Result<Response, String> {
         .map(|v| error_message(&v))
         .unwrap_or_else(|_| body.chars().take(300).collect());
     let hint = match status.as_u16() {
-        401 | 403 => " Check the API key in AI settings.",
-        404 => " Check the model name (use 'Load models').",
-        429 => " The provider is rate limiting you; wait a moment.",
+        401 | 403 => vigil_core::tr!(
+            " Check the API key in AI settings.",
+            " Vérifiez la clé d'API dans les réglages de l'assistant IA."
+        ),
+        404 => vigil_core::tr!(
+            " Check the model name (use 'Load models').",
+            " Vérifiez le nom du modèle (utilisez «\u{a0}Charger les modèles\u{a0}»)."
+        ),
+        429 => vigil_core::tr!(
+            " The provider is rate limiting you; wait a moment.",
+            " Le fournisseur limite vos requêtes\u{202f}; patientez un instant."
+        ),
         _ => "",
     };
     Err(format!("{} — {detail}.{hint}", status))
@@ -314,17 +346,28 @@ fn error_message(value: &Value) -> String {
     err["message"]
         .as_str()
         .or_else(|| err.as_str())
-        .unwrap_or("unknown error")
+        .unwrap_or(vigil_core::tr!("unknown error", "erreur inconnue"))
         .to_owned()
 }
 
 fn network_error(e: reqwest::Error) -> String {
     if e.is_connect() {
-        "Could not reach the provider. Check your network, proxy, or that the local server is running.".into()
+        vigil_core::tr!(
+            "Could not reach the provider. Check your network, proxy, or that the local server is running.",
+            "Impossible de joindre le fournisseur. Vérifiez votre réseau, le proxy, ou que le serveur local est lancé."
+        )
+        .into()
     } else if e.is_timeout() {
-        "The provider took too long to answer.".into()
+        vigil_core::tr!(
+            "The provider took too long to answer.",
+            "Le fournisseur a mis trop de temps à répondre."
+        )
+        .into()
     } else {
-        format!("Network error: {e}")
+        vigil_core::tr!(
+            format!("Network error: {e}"),
+            format!("Erreur réseau\u{202f}: {e}")
+        )
     }
 }
 

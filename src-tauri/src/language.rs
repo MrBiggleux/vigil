@@ -51,6 +51,13 @@ pub fn language_set(preference: Preference, app: AppHandle) -> LanguageView {
     }
     let resolved = preference.resolve();
     i18n::set(resolved);
+    // The tray menu is built once: rebuild it in the new language. The
+    // tooltip is rewritten by the sampler on its next tick.
+    if let Some(tray) = app.tray_by_id(crate::TRAY_ID) {
+        if let Ok(menu) = crate::tray_menu(&app) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
     let _ = app.emit("language-changed", resolved);
     LanguageView {
         preference,

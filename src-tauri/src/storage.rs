@@ -23,7 +23,13 @@ impl StorageState {
             .lock()
             .ok()
             .and_then(|t| t.clone())
-            .ok_or_else(|| "No scan available yet.".to_owned())
+            .ok_or_else(|| {
+                vigil_core::tr!(
+                    "No scan available yet.",
+                    "Aucune analyse disponible pour l'instant."
+                )
+                .to_owned()
+            })
     }
 }
 
@@ -42,12 +48,19 @@ pub fn disk_scan_start(
 ) -> Result<(), String> {
     let root = PathBuf::from(&path);
     if !root.is_dir() {
-        return Err(format!("“{path}” is not a folder."));
+        return Err(vigil_core::tr!(
+            format!("“{path}” is not a folder."),
+            format!("«\u{a0}{path}\u{a0}» n'est pas un dossier.")
+        ));
     }
     let progress = {
         let mut scanning = state.scanning.lock().map_err(|e| e.to_string())?;
         if scanning.is_some() {
-            return Err("A scan is already running.".into());
+            return Err(vigil_core::tr!(
+                "A scan is already running.",
+                "Une analyse est déjà en cours."
+            )
+            .into());
         }
         let progress = Arc::new(ScanProgress::default());
         *scanning = Some(progress.clone());
@@ -120,7 +133,9 @@ pub fn disk_largest_files(state: State<'_, Arc<StorageState>>) -> Result<Vec<Fil
 pub fn reveal_path(path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     if !path.exists() {
-        return Err("This item no longer exists.".into());
+        return Err(
+            vigil_core::tr!("This item no longer exists.", "Cet élément n'existe plus.").into(),
+        );
     }
     #[cfg(windows)]
     let result = {
@@ -153,7 +168,12 @@ fn find_target(id: &str) -> Result<CleanupTarget, String> {
     cleanup::targets()
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| format!("Unknown clean-up target “{id}”."))
+        .ok_or_else(|| {
+            vigil_core::tr!(
+                format!("Unknown clean-up target “{id}”."),
+                format!("Cible de nettoyage inconnue\u{202f}: «\u{a0}{id}\u{a0}».")
+            )
+        })
 }
 
 #[tauri::command]
@@ -186,16 +206,24 @@ pub async fn cleanup_run(
         let freed: u64 = results.iter().map(|r| r.freed_bytes).sum();
         let files: u64 = results.iter().map(|r| r.deleted_files).sum();
         let skipped: u64 = results.iter().map(|r| r.in_use + r.denied + r.failed).sum();
-        let mut body = format!("{files} files deleted.");
+        let mut body = vigil_core::tr!(
+            format!("{files} files deleted."),
+            format!("{files} fichiers supprimés.")
+        );
         if skipped > 0 {
-            body.push_str(&format!(
-                " {skipped} were in use or protected and were left alone."
+            body.push_str(&vigil_core::tr!(
+                format!(" {skipped} were in use or protected and were left alone."),
+                format!(" {skipped} étaient utilisés ou protégés et ont été laissés en place.")
             ));
         }
+        let freed = vigil_core::format::bytes(freed);
         crate::activity::record_action(
             &app,
             EventLevel::Success,
-            format!("Cleaned up {}", vigil_core::format::bytes(freed)),
+            vigil_core::tr!(
+                format!("Cleaned up {freed}"),
+                format!("{freed} libérés par le nettoyage")
+            ),
             body,
         );
     })
@@ -249,14 +277,26 @@ pub async fn end_processes(
         } else {
             EventLevel::Warning
         };
-        let mut body = format!("{} process(es) ended", report.ended.len());
-        if !report.failed.is_empty() {
-            body.push_str(&format!(
-                ", {} could not be ended (administrator rights needed)",
-                report.failed.len()
+        let ended = report.ended.len();
+        let failed = report.failed.len();
+        let mut body = vigil_core::tr!(
+            format!("{ended} process(es) ended"),
+            format!("{ended} processus arrêté(s)")
+        );
+        if failed > 0 {
+            body.push_str(&vigil_core::tr!(
+                format!(", {failed} could not be ended (administrator rights needed)"),
+                format!(
+                    ", {failed} n'ont pas pu être arrêtés (droits d'administrateur nécessaires)"
+                )
             ));
         }
-        crate::activity::record_action(&app, level, format!("Ended {main}"), body + ".");
+        crate::activity::record_action(
+            &app,
+            level,
+            vigil_core::tr!(format!("Ended {main}"), format!("{main} arrêté")),
+            body + ".",
+        );
     }
     Ok(report)
 }

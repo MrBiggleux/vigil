@@ -65,10 +65,19 @@ pub fn targets() -> Vec<CleanupTarget> {
     let user_aspnet = user_temp.join("Temporary ASP.NET Files");
     list.push(target(
         "user-temp",
-        "Your temporary files",
-        "Leftovers from installers, updates and apps, in your personal Temp folder. Apps are \
-         supposed to delete them but often forget.",
-        Some("Files modified in the last 24 hours are kept, in case an app is still using them."),
+        crate::tr!("Your temporary files", "Vos fichiers temporaires"),
+        crate::tr!(
+            "Leftovers from installers, updates and apps, in your personal Temp folder. Apps are \
+             supposed to delete them but often forget.",
+            "Restes de programmes d'installation, de mises à jour et d'applications, dans votre \
+             dossier Temp personnel. Les applications sont censées les supprimer, mais l'oublient \
+             souvent."
+        ),
+        Some(crate::tr!(
+            "Files modified in the last 24 hours are kept, in case an app is still using them.",
+            "Les fichiers modifiés au cours des dernières 24 heures sont conservés, au cas où une \
+             application les utiliserait encore."
+        )),
         vec![user_temp.clone()],
         vec![user_aspnet.clone()],
         day,
@@ -81,9 +90,16 @@ pub fn targets() -> Vec<CleanupTarget> {
             .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         list.push(target(
             "windows-temp",
-            "Windows temporary files",
-            "Temporary files created by Windows itself and by services.",
-            Some("Most of these need administrator rights; run Vigil as administrator to include them."),
+            crate::tr!("Windows temporary files", "Fichiers temporaires de Windows"),
+            crate::tr!(
+                "Temporary files created by Windows itself and by services.",
+                "Fichiers temporaires créés par Windows lui-même et par les services."
+            ),
+            Some(crate::tr!(
+                "Most of these need administrator rights; run Vigil as administrator to include them.",
+                "La plupart exigent les droits d'administrateur\u{202f}; lancez Vigil en tant \
+                 qu'administrateur pour les inclure."
+            )),
             vec![windir.join("Temp")],
             vec![],
             day,
@@ -103,11 +119,20 @@ pub fn targets() -> Vec<CleanupTarget> {
         }
         list.push(target(
             "aspnet-temp",
-            "Temporary ASP.NET Files",
-            "Compiled copies of ASP.NET web sites. They are rebuilt automatically the next time a \
-             site starts, which takes a few extra seconds.",
-            Some("Files used by a running site (IIS, IIS Express, Visual Studio debugging) are locked \
-                  and skipped. Stop them first to free more."),
+            crate::tr!("Temporary ASP.NET Files", "Fichiers temporaires ASP.NET"),
+            crate::tr!(
+                "Compiled copies of ASP.NET web sites. They are rebuilt automatically the next time a \
+                 site starts, which takes a few extra seconds.",
+                "Copies compilées de sites web ASP.NET. Elles sont recréées automatiquement au \
+                 prochain démarrage du site, ce qui prend quelques secondes de plus."
+            ),
+            Some(crate::tr!(
+                "Files used by a running site (IIS, IIS Express, Visual Studio debugging) are locked \
+                 and skipped. Stop them first to free more.",
+                "Les fichiers utilisés par un site en cours d'exécution (IIS, IIS Express, débogage \
+                 Visual Studio) sont verrouillés et ignorés. Arrêtez-les d'abord pour libérer plus \
+                 d'espace."
+            )),
             aspnet,
             vec![],
             Duration::ZERO,

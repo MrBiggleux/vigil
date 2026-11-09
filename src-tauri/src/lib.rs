@@ -19,7 +19,7 @@ mod storage;
 use vigil_core::{Monitor, Report};
 
 const MAIN_WINDOW: &str = "main";
-const TRAY_ID: &str = "vigil-tray";
+pub(crate) const TRAY_ID: &str = "vigil-tray";
 const DEFAULT_INTERVAL_MS: u64 = 1500;
 
 pub(crate) struct AppState {
@@ -233,32 +233,64 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
 }
 
 fn tray_tooltip(report: &Report, unread: usize, updates: u32) -> String {
-    let mut text = format!(
-        "Vigil — {}\nProcessor {:.0}% · Memory {:.0}%",
-        report.health.headline,
-        report.snapshot.cpu.usage,
-        report.snapshot.memory.used_percent()
+    let headline = &report.health.headline;
+    let cpu = report.snapshot.cpu.usage;
+    let memory = report.snapshot.memory.used_percent();
+    let mut text = vigil_core::tr!(
+        format!("Vigil — {headline}\nProcessor {cpu:.0}% · Memory {memory:.0}%"),
+        format!("Vigil — {headline}\nProcesseur {cpu:.0}\u{202f}% · Mémoire {memory:.0}\u{202f}%")
     );
     if updates > 0 {
-        text.push_str(&format!(
-            "\n{updates} software update{} available",
-            if updates == 1 { "" } else { "s" }
+        text.push_str(&vigil_core::tr!(
+            format!(
+                "\n{updates} software update{} available",
+                if updates == 1 { "" } else { "s" }
+            ),
+            if updates == 1 {
+                "\n1 mise à jour de logiciel disponible".to_string()
+            } else {
+                format!("\n{updates} mises à jour de logiciels disponibles")
+            }
         ));
     }
     if unread > 0 {
-        text.push_str(&format!(
-            "\n{unread} new event{} — open Vigil to see",
-            if unread == 1 { "" } else { "s" }
+        text.push_str(&vigil_core::tr!(
+            format!(
+                "\n{unread} new event{} — open Vigil to see",
+                if unread == 1 { "" } else { "s" }
+            ),
+            if unread == 1 {
+                "\n1 nouvel événement — ouvrez Vigil pour le voir".to_string()
+            } else {
+                format!("\n{unread} nouveaux événements — ouvrez Vigil pour les voir")
+            }
         ));
     }
     text
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Vigil", true, None::<&str>)?;
+/// The tray menu, in the current language (rebuilt when it changes).
+pub(crate) fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(
+        app,
+        "open",
+        vigil_core::tr!("Open Vigil", "Ouvrir Vigil"),
+        true,
+        None::<&str>,
+    )?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Vigil", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &separator, &quit])?;
+    let quit = MenuItem::with_id(
+        app,
+        "quit",
+        vigil_core::tr!("Quit Vigil", "Quitter Vigil"),
+        true,
+        None::<&str>,
+    )?;
+    Menu::with_items(app, &[&open, &separator, &quit])
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app)?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Vigil")

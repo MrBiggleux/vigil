@@ -15,6 +15,7 @@ use super::{
     sensors_group, uptime_summary, uptime_text, volumes_group, years_since, Group, Section, Tone,
 };
 use crate::format;
+use crate::tr;
 
 type Row = HashMap<String, Variant>;
 
@@ -109,10 +110,10 @@ pub fn collect() -> Vec<Section> {
     let summary = overview_group(&system, &bios, &cpu, &memory, &gpus, &disks, &os_group);
 
     vec![
-        section("summary", "Summary", vec![summary]),
+        section("summary", tr!("Summary", "Résumé"), vec![summary]),
         section(
             "hardware",
-            "Hardware",
+            tr!("Hardware", "Matériel"),
             vec![
                 computer,
                 processor,
@@ -129,7 +130,7 @@ pub fn collect() -> Vec<Section> {
         ),
         section(
             "software",
-            "Software",
+            tr!("Software", "Logiciels"),
             vec![
                 os_group,
                 startup_group(),
@@ -164,7 +165,7 @@ fn overview_group(
     let installed = memory
         .fields
         .iter()
-        .find(|f| f.label == "Installed")
+        .find(|f| f.label == tr!("Installed", "Installée"))
         .map(|f| f.value.clone())
         .unwrap_or_default();
     let disk = disks
@@ -175,33 +176,51 @@ fn overview_group(
     let os_name = os
         .fields
         .iter()
-        .find(|f| f.label == "Edition")
+        .find(|f| f.label == tr!("Edition", "Édition"))
         .map(|f| f.value.clone())
         .unwrap_or_default();
 
-    let mut group = Group::new("overview", "This computer")
-        .field("Model", model)
+    let mut group = Group::new("overview", tr!("This computer", "Cet ordinateur"))
+        .field(tr!("Model", "Modèle"), model)
         .field(
-            "Processor",
+            tr!("Processor", "Processeur"),
             cpu.first().map(|r| s(r, "Name")).unwrap_or_default(),
         )
-        .field("Memory", installed)
+        .field(tr!("Memory", "Mémoire"), installed)
         .field(
-            "Graphics",
+            tr!("Graphics", "Carte graphique"),
             gpus.iter()
                 .map(|r| s(r, "Name"))
                 .collect::<Vec<_>>()
                 .join(" + "),
         )
-        .field("Main disk", disk.unwrap_or_default())
+        .field(
+            tr!("Main disk", "Disque principal"),
+            disk.unwrap_or_default(),
+        )
         .field("Windows", os_name);
 
     if let Some(age) = years_since(&bios_date) {
         let (text, tone) = match age {
-            0..=2 => (format!("Firmware dated {bios_date}: a recent computer."), Tone::Good),
-            3..=4 => (format!("Firmware dated {bios_date}: the computer is probably {age} years old, mid-life for a work laptop."), Tone::Neutral),
+            0..=2 => (
+                tr!(
+                    format!("Firmware dated {bios_date}: a recent computer."),
+                    format!("Micrologiciel daté du {bios_date}\u{202f}: un ordinateur récent.")
+                ),
+                Tone::Good,
+            ),
+            3..=4 => (
+                tr!(
+                    format!("Firmware dated {bios_date}: the computer is probably {age} years old, mid-life for a work laptop."),
+                    format!("Micrologiciel daté du {bios_date}\u{202f}: l'ordinateur a sans doute {age}\u{a0}ans, la moitié de la vie d'un portable professionnel.")
+                ),
+                Tone::Neutral,
+            ),
             _ => (
-                format!("Firmware dated {bios_date}: the computer is probably {age} years old or more. Slowness may simply be its age."),
+                tr!(
+                    format!("Firmware dated {bios_date}: the computer is probably {age} years old or more. Slowness may simply be its age."),
+                    format!("Micrologiciel daté du {bios_date}\u{202f}: l'ordinateur a sans doute {age}\u{a0}ans ou plus. Sa lenteur peut simplement venir de son âge.")
+                ),
                 Tone::Warning,
             ),
         };
@@ -213,19 +232,19 @@ fn overview_group(
 // ---------- Hardware ----------
 
 fn computer_group(system: &[Row], bios: &[Row], board: &[Row]) -> Group {
-    let mut g = Group::new("computer", "Computer");
+    let mut g = Group::new("computer", tr!("Computer", "Ordinateur"));
     if let Some(r) = system.first() {
         g = g
-            .field("Manufacturer", s(r, "Manufacturer"))
-            .field("Model", s(r, "Model"))
-            .field("System type", s(r, "SystemType"));
+            .field(tr!("Manufacturer", "Fabricant"), s(r, "Manufacturer"))
+            .field(tr!("Model", "Modèle"), s(r, "Model"))
+            .field(tr!("System type", "Type de système"), s(r, "SystemType"));
         if b(r, "PartOfDomain") == Some(true) {
-            g = g.private("Domain", s(r, "Domain"));
+            g = g.private(tr!("Domain", "Domaine"), s(r, "Domain"));
         }
     }
     if let Some(r) = board.first() {
         g = g.field(
-            "Motherboard",
+            tr!("Motherboard", "Carte mère"),
             format!("{} {}", s(r, "Manufacturer"), s(r, "Product")),
         );
     }
@@ -235,8 +254,14 @@ fn computer_group(system: &[Row], bios: &[Row], board: &[Row]) -> Group {
                 "BIOS / UEFI",
                 format!("{} {}", s(r, "Manufacturer"), s(r, "SMBIOSBIOSVersion")),
             )
-            .field("Firmware date", date(r, "ReleaseDate"))
-            .private("Serial number", s(r, "SerialNumber"));
+            .field(
+                tr!("Firmware date", "Date du micrologiciel"),
+                date(r, "ReleaseDate"),
+            )
+            .private(
+                tr!("Serial number", "Numéro de série"),
+                s(r, "SerialNumber"),
+            );
     }
     g
 }
@@ -247,41 +272,44 @@ fn processor_group(cpu: &[Row]) -> Group {
     };
     let cores = n(r, "NumberOfCores").unwrap_or(0) as usize;
     let threads = n(r, "NumberOfLogicalProcessors").unwrap_or(0) as usize;
-    let mut g = Group::new("cpu", "Processor")
-        .field("Model", s(r, "Name"))
-        .field("Cores", cores.to_string())
-        .field("Threads", threads.to_string())
+    let mut g = Group::new("cpu", tr!("Processor", "Processeur"))
+        .field(tr!("Model", "Modèle"), s(r, "Name"))
+        .field(tr!("Cores", "Cœurs"), cores.to_string())
+        .field(tr!("Threads", "Threads"), threads.to_string())
         .field(
-            "Base speed",
+            tr!("Base speed", "Fréquence de base"),
             n(r, "MaxClockSpeed")
-                .map(|m| format!("{:.2} GHz", m as f64 / 1000.0))
+                .map(|m| super::ghz(m as f64 / 1000.0))
                 .unwrap_or_default(),
         )
         .field(
-            "L2 cache",
+            tr!("L2 cache", "Cache L2"),
             n(r, "L2CacheSize")
                 .map(|k| format::bytes(k * 1024))
                 .unwrap_or_default(),
         )
         .field(
-            "L3 cache",
+            tr!("L3 cache", "Cache L3"),
             n(r, "L3CacheSize")
                 .map(|k| format::bytes(k * 1024))
                 .unwrap_or_default(),
         )
-        .field("Socket", s(r, "SocketDesignation"));
+        .field(tr!("Socket", "Support"), s(r, "SocketDesignation"));
     if let Some(v) = b(r, "VirtualizationFirmwareEnabled") {
         g = g.field(
-            "Virtualization",
+            tr!("Virtualization", "Virtualisation"),
             if v {
-                "Enabled (WSL, Docker and Hyper-V can run)"
+                tr!(
+                    "Enabled (WSL, Docker and Hyper-V can run)",
+                    "Activée (WSL, Docker et Hyper-V peuvent fonctionner)"
+                )
             } else {
-                "Disabled in firmware"
+                tr!("Disabled in firmware", "Désactivée dans le micrologiciel")
             },
         );
     }
     if cpu.len() > 1 {
-        g = g.field("Processors", cpu.len().to_string());
+        g = g.field(tr!("Processors", "Processeurs"), cpu.len().to_string());
     }
     g.summary(cores_summary(cores.max(1), threads.max(1)), Tone::Neutral)
 }
@@ -337,29 +365,39 @@ fn memory_group(wmi: &Wmi) -> Group {
     let used_slots = modules.len() as u64;
     let soldered = kind.starts_with("LP");
     if soldered {
-        text.push_str(" It is soldered to the board (LPDDR), so it cannot be upgraded.");
+        text.push_str(tr!(
+            " It is soldered to the board (LPDDR), so it cannot be upgraded.",
+            " Elle est soudée à la carte mère (LPDDR)\u{202f}: impossible d'en ajouter."
+        ));
     } else if slots > used_slots {
-        text.push_str(&format!(
-            " {} of {slots} slots are free: memory can be added.",
-            slots - used_slots
+        let free = slots - used_slots;
+        text.push_str(&tr!(
+            format!(" {free} of {slots} slots are free: memory can be added."),
+            format!(" {free} emplacements sur {slots} sont libres\u{202f}: on peut ajouter de la mémoire.")
         ));
     } else if slots > 0 {
-        text.push_str(" All slots are used: upgrading means replacing modules with bigger ones.");
+        text.push_str(tr!(
+            " All slots are used: upgrading means replacing modules with bigger ones.",
+            " Tous les emplacements sont occupés\u{202f}: pour en ajouter, il faut remplacer les barrettes par de plus grandes."
+        ));
     }
 
-    Group::new("memory", "Memory")
-        .field("Installed", format::bytes(total))
-        .field("Type", kind)
+    Group::new("memory", tr!("Memory", "Mémoire"))
+        .field(tr!("Installed", "Installée"), format::bytes(total))
+        .field(tr!("Type", "Type"), kind)
         .field(
-            "Slots",
+            tr!("Slots", "Emplacements"),
             if slots > 0 {
-                format!("{used_slots} used of {slots}")
+                tr!(
+                    format!("{used_slots} used of {slots}"),
+                    format!("{used_slots} occupés sur {slots}")
+                )
             } else {
                 String::new()
             },
         )
         .field(
-            "Maximum supported",
+            tr!("Maximum supported", "Maximum pris en charge"),
             if max_kb > 0 {
                 format::bytes(max_kb * 1024)
             } else {
@@ -368,12 +406,12 @@ fn memory_group(wmi: &Wmi) -> Group {
         )
         .table(
             &[
-                "Slot",
-                "Size",
-                "Type",
-                "Speed",
-                "Manufacturer",
-                "Part number",
+                tr!("Slot", "Emplacement"),
+                tr!("Size", "Taille"),
+                tr!("Type", "Type"),
+                tr!("Speed", "Vitesse"),
+                tr!("Manufacturer", "Fabricant"),
+                tr!("Part number", "Référence"),
             ],
             rows,
         )
@@ -389,7 +427,7 @@ fn graphics_group(gpus: &[Row]) -> Group {
                 s(r, "Name"),
                 // AdapterRAM is a 32-bit value: it caps at 4 GB.
                 if ram >= 0xFFF0_0000 {
-                    "4 GB or more".into()
+                    tr!("4 GB or more", "4 Go ou plus").into()
                 } else if ram > 0 {
                     format::bytes(ram)
                 } else {
@@ -411,18 +449,33 @@ fn graphics_group(gpus: &[Row]) -> Group {
         .collect();
 
     let oldest_driver = rows.iter().filter_map(|r| years_since(&r[3])).max();
-    let mut g = Group::new("graphics", "Graphics").table(
-        &["Adapter", "Memory", "Driver", "Driver date", "Display mode"],
+    let mut g = Group::new("graphics", tr!("Graphics", "Carte graphique")).table(
+        &[
+            tr!("Adapter", "Carte"),
+            tr!("Memory", "Mémoire"),
+            tr!("Driver", "Pilote"),
+            tr!("Driver date", "Date du pilote"),
+            tr!("Display mode", "Mode d'affichage"),
+        ],
         rows,
     );
     if let Some(age) = oldest_driver {
         g = if age >= 2 {
             g.summary(
-                format!("A graphics driver is about {age} years old. Updating it (through your manufacturer or IT) often fixes display glitches and sluggish video calls."),
+                tr!(
+                    format!("A graphics driver is about {age} years old. Updating it (through your manufacturer or IT) often fixes display glitches and sluggish video calls."),
+                    format!("Un pilote graphique a environ {age}\u{a0}ans. Le mettre à jour (par le fabricant ou le service informatique) corrige souvent les défauts d'affichage et les appels vidéo saccadés.")
+                ),
                 Tone::Warning,
             )
         } else {
-            g.summary("Graphics drivers are reasonably recent.", Tone::Good)
+            g.summary(
+                tr!(
+                    "Graphics drivers are reasonably recent.",
+                    "Les pilotes graphiques sont assez récents."
+                ),
+                Tone::Good,
+            )
         };
     }
     g
@@ -456,7 +509,14 @@ fn monitors_group() -> Group {
             ]
         })
         .collect();
-    Group::new("monitors", "Monitors").table(&["Name", "Maker", "Year"], rows)
+    Group::new("monitors", tr!("Monitors", "Écrans")).table(
+        &[
+            tr!("Name", "Nom"),
+            tr!("Maker", "Fabricant"),
+            tr!("Year", "Année"),
+        ],
+        rows,
+    )
 }
 
 fn physical_disks_group() -> Group {
@@ -465,10 +525,10 @@ fn physical_disks_group() -> Group {
         "SELECT FriendlyName, MediaType, BusType, Size, HealthStatus FROM MSFT_PhysicalDisk",
     );
     let media = |c: u64| match c {
-        3 => "Hard drive (HDD)",
+        3 => tr!("Hard drive (HDD)", "Disque dur (HDD)"),
         4 => "SSD",
-        5 => "Storage-class memory",
-        _ => "Unknown",
+        5 => tr!("Storage-class memory", "Mémoire de stockage (SCM)"),
+        _ => tr!("Unknown", "Inconnu"),
     };
     let bus = |c: u64| match c {
         1 => "SCSI",
@@ -479,13 +539,13 @@ fn physical_disks_group() -> Group {
         12 => "SD",
         13 => "MMC",
         17 => "NVMe",
-        _ => "Other",
+        _ => tr!("Other", "Autre"),
     };
     let health = |c: u64| match c {
-        0 => "Healthy",
-        1 => "Warning",
-        2 => "Unhealthy",
-        _ => "Unknown",
+        0 => tr!("Healthy", "Bon état"),
+        1 => tr!("Warning", "Avertissement"),
+        2 => tr!("Unhealthy", "Défaillant"),
+        _ => tr!("Unknown", "Inconnu"),
     };
     let rows: Vec<Vec<String>> = disks
         .iter()
@@ -500,22 +560,52 @@ fn physical_disks_group() -> Group {
         })
         .collect();
 
-    let any_hdd = rows.iter().any(|r| r[2].starts_with("Hard"));
-    let unhealthy = rows.iter().any(|r| r[4] != "Healthy");
-    let nvme = rows.iter().any(|r| r[3] == "NVMe");
-    let mut g = Group::new("disks", "Storage devices")
-        .table(&["Disk", "Size", "Type", "Connection", "Health"], rows);
+    // Decided from the raw codes, not from the (translated) table text.
+    let any_hdd = disks.iter().any(|r| n(r, "MediaType") == Some(3));
+    let unhealthy = disks.iter().any(|r| n(r, "HealthStatus").unwrap_or(9) != 0);
+    let nvme = disks.iter().any(|r| n(r, "BusType") == Some(17));
+    let mut g = Group::new("disks", tr!("Storage devices", "Périphériques de stockage")).table(
+        &[
+            tr!("Disk", "Disque"),
+            tr!("Size", "Taille"),
+            tr!("Type", "Type"),
+            tr!("Connection", "Connexion"),
+            tr!("Health", "État"),
+        ],
+        rows,
+    );
     if unhealthy {
         g = g.summary(
-            "Windows reports a disk that is not healthy. Back up your files and contact IT.",
+            tr!(
+                "Windows reports a disk that is not healthy. Back up your files and contact IT.",
+                "Windows signale un disque en mauvais état. Sauvegardez vos fichiers et contactez le service informatique."
+            ),
             Tone::Bad,
         );
     } else if any_hdd {
-        g = g.summary("There is a spinning hard drive. It is many times slower than an SSD; keep Windows and apps on the SSD.", Tone::Warning);
+        g = g.summary(
+            tr!(
+                "There is a spinning hard drive. It is many times slower than an SSD; keep Windows and apps on the SSD.",
+                "Il y a un disque dur mécanique. Il est bien plus lent qu'un SSD\u{202f}; gardez Windows et les applications sur le SSD."
+            ),
+            Tone::Warning,
+        );
     } else if nvme {
-        g = g.summary("NVMe SSD: the fastest kind of storage in common use. The disk is unlikely to be a bottleneck.", Tone::Good);
+        g = g.summary(
+            tr!(
+                "NVMe SSD: the fastest kind of storage in common use. The disk is unlikely to be a bottleneck.",
+                "SSD NVMe\u{202f}: le stockage courant le plus rapide. Le disque a peu de chances d'être un goulot d'étranglement."
+            ),
+            Tone::Good,
+        );
     } else if g.table.is_some() {
-        g = g.summary("SSD storage: fast enough for everyday work.", Tone::Good);
+        g = g.summary(
+            tr!(
+                "SSD storage: fast enough for everyday work.",
+                "Stockage SSD\u{202f}: assez rapide pour le travail de tous les jours."
+            ),
+            Tone::Good,
+        );
     }
     g
 }
@@ -524,7 +614,7 @@ fn battery_group(wmi: &Wmi) -> Group {
     let batteries =
         wmi.query("SELECT Name, EstimatedChargeRemaining, BatteryStatus FROM Win32_Battery");
     let Some(r) = batteries.first() else {
-        return Group::new("battery", "Battery");
+        return Group::new("battery", tr!("Battery", "Batterie"));
     };
     let design: u64 = Wmi::query_ns(
         "ROOT\\WMI",
@@ -542,16 +632,23 @@ fn battery_group(wmi: &Wmi) -> Group {
     .sum();
     let on_ac = n(r, "BatteryStatus") == Some(2);
 
-    let mut g = Group::new("battery", "Battery")
+    let mut g = Group::new("battery", tr!("Battery", "Batterie"))
         .field(
-            "Charge",
+            tr!("Charge", "Charge"),
             n(r, "EstimatedChargeRemaining")
-                .map(|c| format!("{c}%"))
+                .map(|c| tr!(format!("{c}%"), format!("{c}\u{202f}%")))
                 .unwrap_or_default(),
         )
-        .field("Power", if on_ac { "Plugged in" } else { "On battery" })
         .field(
-            "Design capacity",
+            tr!("Power", "Alimentation"),
+            if on_ac {
+                tr!("Plugged in", "Sur secteur")
+            } else {
+                tr!("On battery", "Sur batterie")
+            },
+        )
+        .field(
+            tr!("Design capacity", "Capacité d'origine"),
             if design > 0 {
                 format!("{design} mWh")
             } else {
@@ -559,7 +656,7 @@ fn battery_group(wmi: &Wmi) -> Group {
             },
         )
         .field(
-            "Full charge capacity",
+            tr!("Full charge capacity", "Capacité à pleine charge"),
             if full > 0 {
                 format!("{full} mWh")
             } else {
@@ -568,22 +665,43 @@ fn battery_group(wmi: &Wmi) -> Group {
         );
     if design > 0 && full > 0 {
         let health = (full as f64 * 100.0 / design as f64).min(100.0);
-        g = g.field("Health", format!("{health:.0}%"));
+        g = g.field(
+            tr!("Health", "État"),
+            tr!(format!("{health:.0}%"), format!("{health:.0}\u{202f}%")),
+        );
         g = if health < 60.0 {
-            g.summary(format!("The battery holds only {health:.0}% of its original capacity. It is worn out; ask IT for a replacement."), Tone::Bad)
+            g.summary(
+                tr!(
+                    format!("The battery holds only {health:.0}% of its original capacity. It is worn out; ask IT for a replacement."),
+                    format!("La batterie ne garde plus que {health:.0}\u{202f}% de sa capacité d'origine. Elle est usée\u{202f}; demandez son remplacement au service informatique.")
+                ),
+                Tone::Bad,
+            )
         } else if health < 80.0 {
-            g.summary(format!("The battery holds {health:.0}% of its original capacity: noticeably worn, but usable."), Tone::Warning)
+            g.summary(
+                tr!(
+                    format!("The battery holds {health:.0}% of its original capacity: noticeably worn, but usable."),
+                    format!("La batterie garde {health:.0}\u{202f}% de sa capacité d'origine\u{202f}: nettement usée, mais utilisable.")
+                ),
+                Tone::Warning,
+            )
         } else {
             g.summary(
-                format!("The battery holds {health:.0}% of its original capacity: in good shape."),
+                tr!(
+                    format!("The battery holds {health:.0}% of its original capacity: in good shape."),
+                    format!("La batterie garde {health:.0}\u{202f}% de sa capacité d'origine\u{202f}: en bon état.")
+                ),
                 Tone::Good,
             )
         };
     }
     if !on_ac {
         g = g.field(
-            "Tip",
-            "On battery, Windows may slow the processor to save power. Plug in for full speed.",
+            tr!("Tip", "Conseil"),
+            tr!(
+                "On battery, Windows may slow the processor to save power. Plug in for full speed.",
+                "Sur batterie, Windows peut ralentir le processeur pour économiser l'énergie. Branchez le secteur pour retrouver toute la vitesse."
+            ),
         );
     }
     g
@@ -601,9 +719,9 @@ fn network_adapters_group(wmi: &Wmi) -> Group {
                 s(r, "NetConnectionID"),
                 s(r, "Name"),
                 if b(r, "NetEnabled") == Some(true) {
-                    "Connected".into()
+                    tr!("Connected", "Connecté").into()
                 } else {
-                    "Not connected".into()
+                    tr!("Not connected", "Non connecté").into()
                 },
                 speed
                     .map(|v| {
@@ -617,8 +735,15 @@ fn network_adapters_group(wmi: &Wmi) -> Group {
             ]
         })
         .collect();
-    Group::new("adapters", "Network adapters")
-        .table(&["Connection", "Adapter", "Status", "Link speed"], rows)
+    Group::new("adapters", tr!("Network adapters", "Cartes réseau")).table(
+        &[
+            tr!("Connection", "Connexion"),
+            tr!("Adapter", "Carte"),
+            tr!("Status", "État"),
+            tr!("Link speed", "Débit de la liaison"),
+        ],
+        rows,
+    )
 }
 
 // ---------- Software ----------
@@ -642,22 +767,25 @@ fn windows_os_group(os: &[Row]) -> Group {
     let (text, tone) = uptime_summary(uptime);
 
     Group::new("os", "Windows")
-        .field("Edition", s(r, "Caption"))
-        .field("Version", display_version)
+        .field(tr!("Edition", "Édition"), s(r, "Caption"))
+        .field(tr!("Version", "Version"), display_version)
         .field(
-            "Build",
+            tr!("Build", "Build"),
             if ubr > 0 {
                 format!("{}.{ubr}", s(r, "BuildNumber"))
             } else {
                 s(r, "BuildNumber")
             },
         )
-        .field("Architecture", s(r, "OSArchitecture"))
-        .field("Installed on", date(r, "InstallDate"))
-        .field("Last start", date(r, "LastBootUpTime"))
-        .field("Running for", uptime_text(uptime))
+        .field(tr!("Architecture", "Architecture"), s(r, "OSArchitecture"))
+        .field(tr!("Installed on", "Installé le"), date(r, "InstallDate"))
+        .field(
+            tr!("Last start", "Dernier démarrage"),
+            date(r, "LastBootUpTime"),
+        )
+        .field(tr!("Running for", "Allumé depuis"), uptime_text(uptime))
         .private(
-            "Computer name",
+            tr!("Computer name", "Nom de l'ordinateur"),
             sysinfo::System::host_name().unwrap_or_default(),
         )
         .summary(text, tone)
@@ -739,7 +867,7 @@ fn startup_group() -> Group {
             entries.push(StartupEntry {
                 enabled: is_approved(approvals.as_ref(), &file),
                 name: file.trim_end_matches(".lnk").to_owned(),
-                command: "Startup folder shortcut".into(),
+                command: tr!("Startup folder shortcut", "Raccourci du dossier Démarrage").into(),
                 scope,
             });
         }
@@ -757,30 +885,58 @@ fn startup_group() -> Group {
             vec![
                 e.name.clone(),
                 if e.enabled {
-                    "Enabled".into()
+                    tr!("Enabled", "Activé").into()
                 } else {
-                    "Disabled".into()
+                    tr!("Disabled", "Désactivé").into()
                 },
-                e.scope.to_owned(),
+                // `scope` is an internal key ("You" / "All users").
+                if e.scope == "You" {
+                    tr!("You", "Vous").into()
+                } else {
+                    tr!("All users", "Tous les utilisateurs").into()
+                },
                 e.command.chars().take(120).collect(),
             ]
         })
         .collect();
 
     let (text, tone) = match enabled {
-        0..=6 => (format!("{enabled} programs start with Windows: a lean start-up."), Tone::Good),
+        0..=6 => (
+            tr!(
+                format!("{enabled} programs start with Windows: a lean start-up."),
+                format!("{enabled} programmes démarrent avec Windows\u{202f}: un démarrage léger.")
+            ),
+            Tone::Good,
+        ),
         7..=14 => (
-            format!("{enabled} programs start with Windows. Each one delays start-up and keeps running in the background; disable the ones you do not need in Task Manager → Startup apps."),
+            tr!(
+                format!("{enabled} programs start with Windows. Each one delays start-up and keeps running in the background; disable the ones you do not need in Task Manager → Startup apps."),
+                format!("{enabled} programmes démarrent avec Windows. Chacun retarde le démarrage et continue de tourner en arrière-plan\u{202f}; désactivez ceux dont vous n'avez pas besoin dans Gestionnaire des tâches → Applications de démarrage.")
+            ),
             Tone::Neutral,
         ),
         _ => (
-            format!("{enabled} programs start with Windows — a lot. They slow down start-up and use memory all day. Disable unneeded ones in Task Manager → Startup apps."),
+            tr!(
+                format!("{enabled} programs start with Windows — a lot. They slow down start-up and use memory all day. Disable unneeded ones in Task Manager → Startup apps."),
+                format!("{enabled} programmes démarrent avec Windows — c'est beaucoup. Ils ralentissent le démarrage et occupent de la mémoire toute la journée. Désactivez ceux qui sont inutiles dans Gestionnaire des tâches → Applications de démarrage.")
+            ),
             Tone::Warning,
         ),
     };
-    Group::new("startup", "Startup programs")
-        .table(&["Program", "State", "For", "Command"], rows)
-        .summary(text, tone)
+    Group::new(
+        "startup",
+        tr!("Startup programs", "Programmes au démarrage"),
+    )
+    .table(
+        &[
+            tr!("Program", "Programme"),
+            tr!("State", "État"),
+            tr!("For", "Pour"),
+            tr!("Command", "Commande"),
+        ],
+        rows,
+    )
+    .summary(text, tone)
 }
 
 /// Task Manager stores enabled/disabled state here: first byte even = enabled.
@@ -846,10 +1002,22 @@ fn programs_group() -> Group {
     }
     rows.sort_by(|a, b| a.1[0].to_lowercase().cmp(&b.1[0].to_lowercase()));
     let count = rows.len();
-    Group::new("programs", "Installed programs")
-        .table(&["Program", "Version", "Publisher", "Installed", "Size"], rows.into_iter().map(|r| r.1).collect())
+    Group::new("programs", tr!("Installed programs", "Programmes installés"))
+        .table(
+            &[
+                tr!("Program", "Programme"),
+                tr!("Version", "Version"),
+                tr!("Publisher", "Éditeur"),
+                tr!("Installed", "Installé le"),
+                tr!("Size", "Taille"),
+            ],
+            rows.into_iter().map(|r| r.1).collect(),
+        )
         .summary(
-            format!("{count} programs installed. Programs you never use still take disk space, and some run updaters or services in the background."),
+            tr!(
+                format!("{count} programs installed. Programs you never use still take disk space, and some run updaters or services in the background."),
+                format!("{count} programmes installés. Ceux que vous n'utilisez jamais occupent quand même de l'espace disque, et certains font tourner des services ou des outils de mise à jour en arrière-plan.")
+            ),
             Tone::Neutral,
         )
 }
@@ -906,10 +1074,17 @@ fn dotnet_group() -> Group {
         rows.push(vec!["SDKs".into(), sdks.join(", ")]);
     }
     let many_sdks = sdks.len() > 4;
-    let mut g = Group::new("dotnet", ".NET").table(&["Component", "Versions"], rows);
+    let mut g = Group::new("dotnet", ".NET").table(
+        &[tr!("Component", "Composant"), tr!("Versions", "Versions")],
+        rows,
+    );
     if many_sdks {
+        let count = sdks.len();
         g = g.summary(
-            format!("{} .NET SDKs are installed side by side. Old ones can be removed from Installed apps to save several hundred MB each.", sdks.len()),
+            tr!(
+                format!("{count} .NET SDKs are installed side by side. Old ones can be removed from Installed apps to save several hundred MB each."),
+                format!("{count} SDK .NET sont installés côte à côte. Les anciens peuvent être supprimés depuis Applications installées pour gagner plusieurs centaines de Mo chacun.")
+            ),
             Tone::Neutral,
         );
     }
@@ -925,10 +1100,20 @@ fn services_group(wmi: &Wmi) -> Group {
         .collect();
     rows.sort_by(|a, b| a[0].to_lowercase().cmp(&b[0].to_lowercase()));
     let count = rows.len();
-    Group::new("services", "Running services")
-        .table(&["Service", "Name", "Start"], rows)
+    Group::new("services", tr!("Running services", "Services en cours d'exécution"))
+        .table(
+            &[
+                tr!("Service", "Service"),
+                tr!("Name", "Nom"),
+                tr!("Start", "Démarrage"),
+            ],
+            rows,
+        )
         .summary(
-            format!("{count} background services are running. Most belong to Windows; do not disable them without knowing what they do."),
+            tr!(
+                format!("{count} background services are running. Most belong to Windows; do not disable them without knowing what they do."),
+                format!("{count} services tournent en arrière-plan. La plupart appartiennent à Windows\u{202f}; ne les désactivez pas sans savoir ce qu'ils font.")
+            ),
             Tone::Neutral,
         )
 }
@@ -943,7 +1128,7 @@ fn security_group() -> Group {
         .ok()
         .and_then(|k| k.get_value("UEFISecureBootEnabled").ok());
 
-    let mut g = Group::new("security", "Security");
+    let mut g = Group::new("security", tr!("Security", "Sécurité"));
     let mut realtime = None;
     if let Some(r) = defender.first() {
         realtime = b(r, "RealTimeProtectionEnabled");
@@ -951,30 +1136,52 @@ fn security_group() -> Group {
             .field(
                 "Microsoft Defender",
                 if b(r, "AMServiceEnabled") == Some(true) {
-                    "Active"
+                    tr!("Active", "Actif")
                 } else {
-                    "Not active (another antivirus may be in charge)"
+                    tr!(
+                        "Not active (another antivirus may be in charge)",
+                        "Inactif (un autre antivirus est peut-être en place)"
+                    )
                 },
             )
             .field(
-                "Real-time protection",
+                tr!("Real-time protection", "Protection en temps réel"),
                 match realtime {
-                    Some(true) => "On",
-                    Some(false) => "Off",
+                    Some(true) => tr!("On", "Activée"),
+                    Some(false) => tr!("Off", "Désactivée"),
                     None => "",
                 },
             )
             .field(
-                "Definitions updated",
+                tr!("Definitions updated", "Définitions mises à jour le"),
                 date(r, "AntivirusSignatureLastUpdated"),
             );
     }
     if let Some(v) = secure_boot {
-        g = g.field("Secure Boot", if v == 1 { "On" } else { "Off" });
+        g = g.field(
+            tr!("Secure Boot", "Démarrage sécurisé"),
+            if v == 1 {
+                tr!("On", "Activé")
+            } else {
+                tr!("Off", "Désactivé")
+            },
+        );
     }
     match realtime {
-        Some(false) => g.summary("Defender's real-time protection is off. On a work computer this is usually handled by another product — check with IT.", Tone::Warning),
-        Some(true) => g.summary("Defender is protecting this computer in real time.", Tone::Good),
+        Some(false) => g.summary(
+            tr!(
+                "Defender's real-time protection is off. On a work computer this is usually handled by another product — check with IT.",
+                "La protection en temps réel de Defender est désactivée. Sur un ordinateur professionnel, un autre produit s'en charge généralement — vérifiez auprès du service informatique."
+            ),
+            Tone::Warning,
+        ),
+        Some(true) => g.summary(
+            tr!(
+                "Defender is protecting this computer in real time.",
+                "Defender protège cet ordinateur en temps réel."
+            ),
+            Tone::Good,
+        ),
         None => g,
     }
 }

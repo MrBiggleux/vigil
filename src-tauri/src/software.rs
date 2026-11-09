@@ -18,6 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::journal::{EventKind, EventLevel};
 use vigil_core::software::policy::{self, Policies, Policy};
 use vigil_core::software::{self, changes, proc, DetailField, ScannedApp, SourceError, SourceInfo};
+use vigil_core::tr;
 
 const SETTINGS_FILE: &str = "software.json";
 const CACHE_FILE: &str = "software-scan.json";
@@ -223,7 +224,11 @@ fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
     {
         let mut scanning = state.scanning.lock().map_err(|e| e.to_string())?;
         if *scanning {
-            return Err("A check is already running.".into());
+            return Err(tr!(
+                "A check is already running.",
+                "Une vérification est déjà en cours."
+            )
+            .into());
         }
         *scanning = true;
     }
@@ -329,83 +334,123 @@ fn report_changes(app: &AppHandle, before: &Scan, after: &Scan) {
         .partition(|a| state.take_opened(&a.id));
 
     for c in &finished {
-        crate::activity::record_action(
+        crate::activity::record_software_action(
             app,
             EventLevel::Success,
-            format!("Finished updating {}", c.name),
-            format!(
-                "{} → {}, with the installer opened from Vigil.",
-                c.from, c.to
+            tr!(
+                format!("Finished updating {}", c.name),
+                format!("Mise à jour de {} terminée", c.name)
+            ),
+            tr!(
+                format!(
+                    "{} → {}, with the installer opened from Vigil.",
+                    c.from, c.to
+                ),
+                format!(
+                    "{} → {}, avec le programme d'installation ouvert depuis Vigil.",
+                    c.from, c.to
+                )
             ),
         );
     }
     for a in &finished_installs {
-        crate::activity::record_action(
+        crate::activity::record_software_action(
             app,
             EventLevel::Success,
-            format!("Finished installing {}", a.name),
-            "With the installer opened from Vigil.".to_owned(),
+            tr!(
+                format!("Finished installing {}", a.name),
+                format!("Installation de {} terminée", a.name)
+            ),
+            tr!(
+                "With the installer opened from Vigil.",
+                "Avec le programme d'installation ouvert depuis Vigil."
+            )
+            .to_owned(),
         );
     }
 
-    const WHY: &str = "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.";
+    let why = tr!(
+        "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.",
+        "Fait sans Vigil\u{202f}: par l'application elle-même, Windows Update, le Microsoft Store, un administrateur, un programme d'installation ou un autre outil."
+    );
     let version = |a: &changes::AppRef| {
         a.version
             .as_deref()
             .map(|v| format!(" {v}"))
             .unwrap_or_default()
     };
+    let unknown = tr!(" unknown", " inconnue");
 
     if !updated.is_empty() {
         let line = |c: &changes::VersionChange| {
-            format!(
-                "{}: {} → {}{}",
-                c.name,
-                c.from,
-                c.to,
-                if c.newer { "" } else { " (older version)" }
+            let older = if c.newer {
+                ""
+            } else {
+                tr!(" (older version)", " (version plus ancienne)")
+            };
+            tr!(
+                format!("{}: {} → {}{older}", c.name, c.from, c.to),
+                format!("{}\u{202f}: {} → {}{older}", c.name, c.from, c.to)
             )
         };
         let (title, detail) = if let [c] = updated.as_slice() {
             (
                 if c.newer {
-                    format!("{} was updated to {}", c.name, c.to)
+                    tr!(
+                        format!("{} was updated to {}", c.name, c.to),
+                        format!("{} a été mis à jour en version {}", c.name, c.to)
+                    )
                 } else {
-                    format!("{} went back to version {}", c.name, c.to)
+                    tr!(
+                        format!("{} went back to version {}", c.name, c.to),
+                        format!("{} est revenu à la version {}", c.name, c.to)
+                    )
                 },
-                format!("Was {}.", c.from),
+                tr!(
+                    format!("Was {}.", c.from),
+                    format!("Version précédente\u{202f}: {}.", c.from)
+                ),
             )
         } else {
             (
-                format!("{} apps were updated", updated.len()),
+                tr!(
+                    format!("{} apps were updated", updated.len()),
+                    format!("{} applications ont été mises à jour", updated.len())
+                ),
                 listing(
                     updated.iter().map(|c| c.name.as_str()),
                     updated.iter().map(line),
                 ),
             )
         };
-        record_software(app, title, format!("{detail}\n\n{WHY}"));
+        record_software(app, title, format!("{detail}\n\n{why}"));
     }
     if !installed.is_empty() {
         let (title, detail) = if let [a] = installed.as_slice() {
             (
-                format!("{} was installed", a.name),
+                tr!(
+                    format!("{} was installed", a.name),
+                    format!("{} a été installé", a.name)
+                ),
                 format!(
                     "Version{}{}.",
                     if version(a).is_empty() {
-                        " unknown".to_owned()
+                        unknown.to_owned()
                     } else {
                         version(a)
                     },
                     a.publisher
                         .as_deref()
-                        .map(|p| format!(", by {p}"))
+                        .map(|p| tr!(format!(", by {p}"), format!(", par {p}")))
                         .unwrap_or_default()
                 ),
             )
         } else {
             (
-                format!("{} apps were installed", installed.len()),
+                tr!(
+                    format!("{} apps were installed", installed.len()),
+                    format!("{} applications ont été installées", installed.len())
+                ),
                 listing(
                     installed.iter().map(|a| a.name.as_str()),
                     installed
@@ -414,32 +459,39 @@ fn report_changes(app: &AppHandle, before: &Scan, after: &Scan) {
                 ),
             )
         };
-        record_software(app, title, format!("{detail}\n\n{WHY}"));
+        record_software(app, title, format!("{detail}\n\n{why}"));
     }
     if !diff.removed.is_empty() {
         let removed = &diff.removed;
         let (title, detail) = if let [a] = removed.as_slice() {
+            let v = if version(a).is_empty() {
+                unknown.to_owned()
+            } else {
+                version(a)
+            };
             (
-                format!("{} was uninstalled", a.name),
-                format!(
-                    "It was on version{}.",
-                    if version(a).is_empty() {
-                        " unknown".to_owned()
-                    } else {
-                        version(a)
-                    }
+                tr!(
+                    format!("{} was uninstalled", a.name),
+                    format!("{} a été désinstallé", a.name)
+                ),
+                tr!(
+                    format!("It was on version{v}."),
+                    format!("Il était en version{v}.")
                 ),
             )
         } else {
             (
-                format!("{} apps were uninstalled", removed.len()),
+                tr!(
+                    format!("{} apps were uninstalled", removed.len()),
+                    format!("{} applications ont été désinstallées", removed.len())
+                ),
                 listing(
                     removed.iter().map(|a| a.name.as_str()),
                     removed.iter().map(|a| format!("{}{}", a.name, version(a))),
                 ),
             )
         };
-        record_software(app, title, format!("{detail}\n\n{WHY}"));
+        record_software(app, title, format!("{detail}\n\n{why}"));
     }
 }
 
@@ -457,7 +509,10 @@ fn listing<'a>(
     if lines.len() > 12 {
         let more = lines.len() - 12;
         lines.truncate(12);
-        lines.push(format!("…and {more} more"));
+        lines.push(tr!(
+            format!("…and {more} more"),
+            format!("…et {more} de plus")
+        ));
     }
     format!("{head}\n\n{}", lines.join("\n"))
 }
@@ -522,9 +577,15 @@ fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
     let more = fresh.len().saturating_sub(names.len());
     let mut body = names.join(", ");
     if more > 0 {
-        body.push_str(&format!(" and {more} more"));
+        body.push_str(&tr!(
+            format!(" and {more} more"),
+            format!(" et {more} de plus")
+        ));
     }
-    body.push_str("\n\nOpen Updates in Vigil to install them.");
+    body.push_str(tr!(
+        "\n\nOpen Updates in Vigil to install them.",
+        "\n\nOuvrez Mises à jour dans Vigil pour les installer."
+    ));
     crate::activity::record(
         app,
         vigil_core::journal::Event {
@@ -532,11 +593,17 @@ fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
             at_ms: now_ms(),
             kind: EventKind::Updates,
             level: EventLevel::Info,
-            title: format!(
-                "{} new update{} available",
-                fresh.len(),
-                if fresh.len() == 1 { "" } else { "s" }
-            ),
+            title: if fresh.len() == 1 {
+                tr!(
+                    "1 new update available".to_owned(),
+                    "1 nouvelle mise à jour disponible".to_owned()
+                )
+            } else {
+                tr!(
+                    format!("{} new updates available", fresh.len()),
+                    format!("{} nouvelles mises à jour disponibles", fresh.len())
+                )
+            },
             body,
             subject: Some("updates".into()),
             read: false,
@@ -642,7 +709,7 @@ pub async fn software_scan(app: AppHandle) -> Result<Scan, String> {
 pub async fn software_details(manager: String, id: String) -> Result<Vec<DetailField>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         software::by_id(&manager)
-            .ok_or_else(|| format!("Unknown package manager: {manager}"))?
+            .ok_or_else(|| unknown_manager(&manager))?
             .details(&id)
     })
     .await
@@ -653,11 +720,18 @@ pub async fn software_details(manager: String, id: String) -> Result<Vec<DetailF
 pub async fn software_versions(manager: String, id: String) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         software::by_id(&manager)
-            .ok_or_else(|| format!("Unknown package manager: {manager}"))?
+            .ok_or_else(|| unknown_manager(&manager))?
             .versions(&id)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn unknown_manager(manager: &str) -> String {
+    tr!(
+        format!("Unknown package manager: {manager}"),
+        format!("Gestionnaire de paquets inconnu\u{202f}: {manager}")
+    )
 }
 
 /// Throttles progress lines to ~10 per second.
@@ -682,7 +756,7 @@ pub async fn software_upgrade(
 ) -> Result<bool, String> {
     let (m, i, v) = (manager.clone(), id.clone(), version.clone());
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let source = software::by_id(&m).ok_or_else(|| format!("Unknown package manager: {m}"))?;
+        let source = software::by_id(&m).ok_or_else(|| unknown_manager(&m))?;
         let mut progress = throttled(on_progress);
         source.upgrade(&i, v.as_deref(), &mut |line| progress(line))
     })
@@ -692,21 +766,35 @@ pub async fn software_upgrade(
         mark_updated(&app, &manager, &id, version.as_deref());
     }
     match &result {
-        Ok(true) => crate::activity::record_action(
+        Ok(true) => crate::activity::record_software_action(
             &app,
             EventLevel::Success,
-            format!("Updated {name}"),
-            version.map(|v| format!("Now on version {v}.")).unwrap_or_else(|| "Now on the latest version.".into()),
+            tr!(format!("Updated {name}"), format!("Mise à jour de {name} effectuée")),
+            match version {
+                Some(v) => tr!(format!("Now on version {v}."), format!("Désormais en version {v}.")),
+                None => tr!("Now on the latest version.", "Désormais à la dernière version.").into(),
+            },
         ),
-        Ok(false) => crate::activity::record_action(
+        Ok(false) => crate::activity::record_software_action(
             &app,
             EventLevel::Warning,
-            format!("Couldn't update {name}"),
-            "The installer reported a failure. Close the app and try again, or install it interactively.".to_owned(),
+            couldnt_update(&name),
+            tr!(
+                "The installer reported a failure. Close the app and try again, or install it interactively.",
+                "Le programme d'installation a signalé un échec. Fermez l'application et réessayez, ou installez-la avec l'assistant d'installation."
+            )
+            .to_owned(),
         ),
-        Err(e) => crate::activity::record_action(&app, EventLevel::Warning, format!("Couldn't update {name}"), e.clone()),
+        Err(e) => crate::activity::record_software_action(&app, EventLevel::Warning, couldnt_update(&name), e.clone()),
     }
     result
+}
+
+fn couldnt_update(name: &str) -> String {
+    tr!(
+        format!("Couldn't update {name}"),
+        format!("Échec de la mise à jour de {name}")
+    )
 }
 
 fn download_args<'a>(id: &'a str, version: Option<&'a str>, dir: &'a str) -> Vec<&'a str> {
@@ -745,13 +833,22 @@ fn download_into(
     progress: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
     let dir = Path::new(base).join(safe_name(id));
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        let dir = dir.display();
+        tr!(
+            format!("Could not create {dir}: {e}"),
+            format!("Impossible de créer {dir}\u{202f}: {e}")
+        )
+    })?;
     let dir_s = dir.to_string_lossy().into_owned();
     if !proc::stream("winget", &download_args(id, version, &dir_s), &mut |l| {
         progress(l)
     })? {
-        return Err("winget could not download the installer.".into());
+        return Err(tr!(
+            "winget could not download the installer.",
+            "winget n'a pas pu télécharger le programme d'installation."
+        )
+        .into());
     }
     Ok(dir)
 }
@@ -801,15 +898,32 @@ pub async fn software_install_interactive(
         let (id, version) = (id.clone(), version.clone());
         move || {
             if let Some(found) = downloaded_installer(&base, &id, version.as_deref()) {
-                let _ = on_progress.send("Using the installer downloaded earlier.".into());
+                let _ = on_progress.send(
+                    tr!(
+                        "Using the installer downloaded earlier.",
+                        "Utilisation du programme d'installation déjà téléchargé."
+                    )
+                    .into(),
+                );
                 return open_installer(&found).map(|_| found);
             }
             let mut progress = throttled(on_progress.clone());
             let dir = download_into(&base, &id, version.as_deref(), &mut |l| progress(l))?;
-            let found = find_installer(&dir, 3).ok_or("Downloaded, but no installer was found.")?;
+            let found = find_installer(&dir, 3).ok_or_else(|| {
+                tr!(
+                    "Downloaded, but no installer was found.",
+                    "Téléchargé, mais aucun programme d'installation n'a été trouvé."
+                )
+                .to_owned()
+            })?;
             open_installer(&found)?;
-            let _ = on_progress
-                .send("Installer opened — finish the installation in its window.".into());
+            let _ = on_progress.send(
+                tr!(
+                    "Installer opened — finish the installation in its window.",
+                    "Programme d'installation ouvert — terminez l'installation dans sa fenêtre."
+                )
+                .into(),
+            );
             Ok(found)
         }
     })
@@ -817,19 +931,30 @@ pub async fn software_install_interactive(
     .map_err(|e| e.to_string())??;
     app.state::<SoftwareState>().note_opened(&id);
     let label = name.unwrap_or(id);
-    crate::activity::record_action(
+    crate::activity::record_software_action(
         &app,
         EventLevel::Info,
-        format!("Opened the installer for {label}"),
-        format!(
-            "{} — finish in its window, then press “Check now” in Updates.",
-            installer
+        tr!(
+            format!("Opened the installer for {label}"),
+            format!("Programme d'installation de {label} ouvert")
+        ),
+        finish_hint(
+            &installer
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
+                .unwrap_or_default(),
         ),
     );
     Ok(())
+}
+
+fn finish_hint(file: &str) -> String {
+    tr!(
+        format!("{file} — finish in its window, then press “Check now” in Updates."),
+        format!(
+            "{file} — terminez dans sa fenêtre, puis appuyez sur «\u{a0}Vérifier maintenant\u{a0}» dans Mises à jour."
+        )
+    )
 }
 
 fn open_installer(path: &Path) -> Result<(), String> {
@@ -837,7 +962,12 @@ fn open_installer(path: &Path) -> Result<(), String> {
     let started = proc::command("explorer", &[]).arg(path).spawn().map(|_| ());
     #[cfg(not(windows))]
     let started = open::that_detached(path);
-    started.map_err(|e| format!("Could not open the installer: {e}"))
+    started.map_err(|e| {
+        tr!(
+            format!("Could not open the installer: {e}"),
+            format!("Impossible d'ouvrir le programme d'installation\u{202f}: {e}")
+        )
+    })
 }
 
 #[derive(Serialize)]
@@ -913,19 +1043,31 @@ pub fn software_installers(app: AppHandle) -> Vec<InstallerFile> {
 /// Opens an installer from the download folder (and only from there).
 #[tauri::command]
 pub fn software_run_installer(path: String, app: AppHandle) -> Result<(), String> {
-    let base = Path::new(&download_dir(&app))
-        .canonicalize()
-        .map_err(|_| "The download folder doesn't exist.".to_owned())?;
-    let file = Path::new(&path)
-        .canonicalize()
-        .map_err(|_| "This installer no longer exists.".to_owned())?;
+    let base = Path::new(&download_dir(&app)).canonicalize().map_err(|_| {
+        tr!(
+            "The download folder doesn't exist.",
+            "Le dossier de téléchargement n'existe pas."
+        )
+        .to_owned()
+    })?;
+    let file = Path::new(&path).canonicalize().map_err(|_| {
+        tr!(
+            "This installer no longer exists.",
+            "Ce programme d'installation n'existe plus."
+        )
+        .to_owned()
+    })?;
     let ext = file
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
     if !file.starts_with(&base) || !INSTALLER_EXTENSIONS.contains(&ext.as_str()) {
-        return Err("Vigil only opens installers from its download folder.".into());
+        return Err(tr!(
+            "Vigil only opens installers from its download folder.",
+            "Vigil n'ouvre que les programmes d'installation de son dossier de téléchargement."
+        )
+        .into());
     }
     open_installer(&file)?;
     // `<download folder>/<package id>/…`: remember which package it updates.
@@ -939,15 +1081,19 @@ pub fn software_run_installer(path: String, app: AppHandle) -> Result<(), String
         app.state::<SoftwareState>()
             .note_opened(id.trim_end_matches("-interactive"));
     }
-    crate::activity::record_action(
+    crate::activity::record_software_action(
         &app,
         EventLevel::Info,
-        "Opened a downloaded installer".to_owned(),
-        format!(
-            "{} — finish in its window, then press “Check now” in Updates.",
-            file.file_name()
+        tr!(
+            "Opened a downloaded installer",
+            "Programme d'installation téléchargé ouvert"
+        )
+        .to_owned(),
+        finish_hint(
+            &file
+                .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
+                .unwrap_or_default(),
         ),
     );
     Ok(())
@@ -1097,9 +1243,13 @@ pub fn software_download_stats(app: AppHandle) -> DirStats {
 #[tauri::command]
 pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
     let path = download_dir(&app);
-    let canon = Path::new(&path)
-        .canonicalize()
-        .map_err(|_| "The folder doesn't exist yet.".to_owned())?;
+    let canon = Path::new(&path).canonicalize().map_err(|_| {
+        tr!(
+            "The folder doesn't exist yet.",
+            "Le dossier n'existe pas encore."
+        )
+        .to_owned()
+    })?;
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok()
@@ -1117,10 +1267,11 @@ pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
         .filter_map(|p| p.canonicalize().ok())
         .collect();
     if canon.components().count() < 4 || protected.contains(&canon) {
-        return Err(
-            "For safety, Vigil only empties a folder dedicated to installers. Choose a sub-folder."
-                .into(),
-        );
+        return Err(tr!(
+            "For safety, Vigil only empties a folder dedicated to installers. Choose a sub-folder.",
+            "Par sécurité, Vigil ne vide qu'un dossier réservé aux programmes d'installation. Choisissez un sous-dossier."
+        )
+        .into());
     }
     let (_, freed) = walk(&canon);
     for e in std::fs::read_dir(&canon)
@@ -1134,7 +1285,13 @@ pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
         } else {
             std::fs::remove_file(&p)
         };
-        r.map_err(|err| format!("Could not delete {}: {err}", p.display()))?;
+        r.map_err(|err| {
+            let p = p.display();
+            tr!(
+                format!("Could not delete {p}: {err}"),
+                format!("Impossible de supprimer {p}\u{202f}: {err}")
+            )
+        })?;
     }
     Ok(freed)
 }
@@ -1150,7 +1307,11 @@ pub fn software_open_downloads(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn software_open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Only web links can be opened.".into());
+        return Err(tr!(
+            "Only web links can be opened.",
+            "Seuls les liens web peuvent être ouverts."
+        )
+        .into());
     }
     open::that_detached(url).map_err(|e| e.to_string())
 }

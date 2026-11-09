@@ -37,14 +37,21 @@ pub fn command(program: &str, args: &[&str]) -> Command {
 /// à jour disponible », par exemple). On n'échoue donc que si la sortie est
 /// vide ET le code non nul — sinon on parse ce qu'on a reçu.
 pub fn capture(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = command(program, args)
-        .output()
-        .map_err(|e| format!("Could not run {program}: {e}"))?;
+    let output = command(program, args).output().map_err(|e| {
+        crate::tr!(
+            format!("Could not run {program}: {e}"),
+            format!("Impossible de lancer {program}\u{202f}: {e}")
+        )
+    })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if stdout.trim().is_empty() && !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("{program} failed: {}", stderr.trim()));
+        let stderr = stderr.trim();
+        return Err(crate::tr!(
+            format!("{program} failed: {stderr}"),
+            format!("{program} a échoué\u{202f}: {stderr}")
+        ));
     }
     Ok(stdout)
 }
@@ -78,12 +85,19 @@ pub fn stream(program: &str, args: &[&str], on_line: &mut dyn FnMut(&str)) -> Re
         .stderr(Stdio::null())
         .stdin(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Could not run {program}: {e}"))?;
+        .map_err(|e| {
+            crate::tr!(
+                format!("Could not run {program}: {e}"),
+                format!("Impossible de lancer {program}\u{202f}: {e}")
+            )
+        })?;
 
-    let mut stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| format!("No output from {program}"))?;
+    let mut stdout = child.stdout.take().ok_or_else(|| {
+        crate::tr!(
+            format!("No output from {program}"),
+            format!("Aucune sortie de {program}")
+        )
+    })?;
 
     let mut buf = [0u8; 4096];
     let mut acc: Vec<u8> = Vec::new();

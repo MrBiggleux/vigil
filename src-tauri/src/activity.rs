@@ -147,13 +147,22 @@ pub fn observe(app: &AppHandle, report: &Report) {
                 } else {
                     EventLevel::Warning
                 },
-                title: format!(
-                    "Drive {} is almost full",
-                    v.mount_point.trim_end_matches('\\')
-                ),
-                body: format!(
-                    "{}\n\nOpen Storage → Clean up to free some space.",
-                    v.verdict
+                title: {
+                    let drive = v.mount_point.trim_end_matches('\\');
+                    vigil_core::tr!(
+                        format!("Drive {drive} is almost full"),
+                        format!("Le lecteur {drive} est presque plein")
+                    )
+                },
+                body: vigil_core::tr!(
+                    format!(
+                        "{}\n\nOpen Storage → Clean up to free some space.",
+                        v.verdict
+                    ),
+                    format!(
+                        "{}\n\nOuvrez Stockage → Nettoyage pour libérer de la place.",
+                        v.verdict
+                    )
                 ),
                 subject: Some("storage".into()),
                 read: false,
@@ -207,6 +216,19 @@ pub fn record_action(
     body: impl Into<String>,
 ) {
     record(app, journal::action(now_ms(), level, title, body));
+}
+
+/// Records a software action (update, installer…): tagged with the
+/// "updates" subject, so Activity's filter doesn't depend on the wording.
+pub fn record_software_action(
+    app: &AppHandle,
+    level: EventLevel,
+    title: impl Into<String>,
+    body: impl Into<String>,
+) {
+    let mut event = journal::action(now_ms(), level, title, body);
+    event.subject = Some("updates".into());
+    record(app, event);
 }
 
 // ---------- commands ----------
@@ -285,8 +307,14 @@ pub fn activity_add(
 pub fn activity_test(app: AppHandle) -> Result<(), String> {
     app.notification()
         .builder()
-        .title("Vigil — Notifications work")
-        .body("You'll be told here when something needs your attention.")
+        .title(vigil_core::tr!(
+            "Vigil — Notifications work",
+            "Vigil — Les notifications fonctionnent"
+        ))
+        .body(vigil_core::tr!(
+            "You'll be told here when something needs your attention.",
+            "Vous serez prévenu ici quand quelque chose demandera votre attention."
+        ))
         .show()
         .map_err(|e| e.to_string())
 }

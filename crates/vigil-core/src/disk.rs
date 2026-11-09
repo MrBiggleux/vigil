@@ -427,8 +427,8 @@ pub fn volumes() -> Vec<VolumeInfo> {
                 file_system: d.file_system().to_string_lossy().into_owned(),
                 kind: match d.kind() {
                     sysinfo::DiskKind::SSD => "SSD".into(),
-                    sysinfo::DiskKind::HDD => "Hard drive".into(),
-                    _ => "Drive".into(),
+                    sysinfo::DiskKind::HDD => crate::tr!("Hard drive", "Disque dur").into(),
+                    _ => crate::tr!("Drive", "Lecteur").into(),
                 },
                 removable: d.is_removable(),
                 total,
@@ -446,11 +446,28 @@ pub fn volume_verdict(total: u64, available: u64) -> String {
     let free_pct = crate::model::percent(available, total);
     let free = crate::format::bytes(available);
     if free_pct < 5.0 {
-        format!("Almost full — only {free} left. Windows updates may fail and apps can misbehave.")
+        crate::tr!(
+            format!(
+                "Almost full — only {free} left. Windows updates may fail and apps can misbehave."
+            ),
+            format!(
+                "Presque plein — plus que {free} de libre. Les mises à jour de Windows peuvent \
+                 échouer et les applications mal fonctionner."
+            )
+        )
     } else if free_pct < 12.0 {
-        format!("Getting full — {free} free. Keep at least 10–15% free so Windows can update and stay fast.")
+        crate::tr!(
+            format!("Getting full — {free} free. Keep at least 10–15% free so Windows can update and stay fast."),
+            format!(
+                "Se remplit — {free} de libre. Gardez au moins 10 à 15\u{202f}% d'espace libre pour \
+                 que Windows puisse se mettre à jour et rester rapide."
+            )
+        )
     } else {
-        format!("Plenty of room — {free} free.")
+        crate::tr!(
+            format!("Plenty of room — {free} free."),
+            format!("Largement assez de place — {free} de libre.")
+        )
     }
 }
 

@@ -80,8 +80,12 @@ impl PackageSource for WingetSource {
 }
 
 fn run(args: &[&str]) -> Result<String, String> {
-    proc::capture("winget", args)
-        .map_err(|e| format!("{e}. Is winget installed? (winget --version)"))
+    proc::capture("winget", args).map_err(|e| {
+        crate::tr!(
+            format!("{e}. Is winget installed? (winget --version)"),
+            format!("{e}. winget est-il installé\u{202f}? (winget --version)")
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------

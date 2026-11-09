@@ -46,7 +46,7 @@ impl ProviderKind {
             Self::Anthropic => "Claude (Anthropic)",
             Self::OpenAi => "OpenAI",
             Self::Gemini => "Gemini (Google)",
-            Self::Local => "the local model server",
+            Self::Local => vigil_core::tr!("the local model server", "le serveur de modèles local"),
             Self::Copilot => "GitHub Copilot",
         }
     }
@@ -164,8 +164,12 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn keyring_entry(provider: ProviderKind) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, provider.keyring_user())
-        .map_err(|e| format!("Secure storage is unavailable: {e}"))
+    keyring::Entry::new(KEYRING_SERVICE, provider.keyring_user()).map_err(|e| {
+        vigil_core::tr!(
+            format!("Secure storage is unavailable: {e}"),
+            format!("Le stockage sécurisé n'est pas disponible\u{202f}: {e}")
+        )
+    })
 }
 
 fn read_key(provider: ProviderKind) -> Option<String> {
@@ -198,7 +202,13 @@ pub fn ai_save_settings(
     app: AppHandle,
     state: State<'_, AiState>,
 ) -> Result<(), String> {
-    let path = settings_path(&app).ok_or("No configuration folder available")?;
+    let path = settings_path(&app).ok_or_else(|| {
+        vigil_core::tr!(
+            "No configuration folder available",
+            "Aucun dossier de configuration disponible"
+        )
+        .to_owned()
+    })?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -221,9 +231,12 @@ pub fn ai_set_api_key(provider: ProviderKind, key: String) -> Result<(), String>
             Err(e) => Err(e.to_string()),
         }
     } else {
-        entry
-            .set_password(key)
-            .map_err(|e| format!("Could not save the key: {e}"))
+        entry.set_password(key).map_err(|e| {
+            vigil_core::tr!(
+                format!("Could not save the key: {e}"),
+                format!("Impossible d'enregistrer la clé\u{202f}: {e}")
+            )
+        })
     }
 }
 
@@ -379,7 +392,11 @@ pub async fn copilot_login(
 #[tauri::command]
 pub fn open_github(url: String) -> Result<(), String> {
     if !url.starts_with("https://github.com/") {
-        return Err("Only GitHub links can be opened.".into());
+        return Err(vigil_core::tr!(
+            "Only GitHub links can be opened.",
+            "Seuls les liens GitHub peuvent être ouverts."
+        )
+        .into());
     }
     open::that_detached(url).map_err(|e| e.to_string())
 }

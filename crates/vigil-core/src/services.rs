@@ -69,12 +69,13 @@ pub struct Advice {
     pub tip: &'static str,
 }
 
+/// `adv!(Risk, english summary, english tip, french summary, french tip)`.
 macro_rules! adv {
-    ($risk:ident, $summary:literal, $tip:literal) => {
+    ($risk:ident, $summary:literal, $tip:literal, $summary_fr:literal, $tip_fr:literal $(,)?) => {
         Advice {
-            summary: $summary,
+            summary: crate::tr!($summary, $summary_fr),
             risk: Risk::$risk,
-            tip: $tip,
+            tip: crate::tr!($tip, $tip_fr),
         }
     };
 }
@@ -91,43 +92,215 @@ pub fn advice(name: &str) -> Option<Advice> {
         | "securityhealthservice" | "appinfo" | "usermanager" | "staterepository" | "tokenbroker" | "keyiso" => adv!(
             Essential,
             "A core part of Windows (security, networking, sign-in or the system itself).",
-            "Leave it as it is. Vigil won't stop or disable it."
+            "Leave it as it is. Vigil won't stop or disable it.",
+            "Un élément essentiel de Windows (sécurité, réseau, connexion ou le système lui-même).",
+            "Laissez-le tel quel. Vigil ne l'arrêtera pas et ne le désactivera pas."
         ),
-        "wuauserv" => adv!(Careful, "Windows Update: downloads and installs updates.", "Keep it on Manual (Windows' default). Disabling it stops security updates."),
-        "usosvc" => adv!(Careful, "Orchestrates Windows Update.", "Leave it to Windows."),
-        "bits" => adv!(Careful, "Background downloads for Windows Update and other apps.", "Leave it on Manual; it only runs when something needs it."),
-        "wsearch" => adv!(Safe, "Windows Search indexer: makes searching files fast, and is busy after many files change.", "If you never search your files from Start or Explorer, setting it to Manual saves processor and disk activity."),
-        "sysmain" => adv!(Safe, "SysMain (formerly Superfetch) preloads the apps you use most into memory.", "Useful on hard drives; on a fast SSD it brings little. Set to Manual if you see heavy disk use from it."),
-        "diagtrack" => adv!(Safe, "Sends diagnostic and usage data to Microsoft (telemetry).", "Can be disabled on a personal PC. On a work PC, IT may manage it."),
-        "dmwappushservice" => adv!(Safe, "Routes device-management and telemetry messages.", "Can be set to Manual."),
-        "spooler" => adv!(Safe, "Print Spooler: manages printing.", "If you never print, Disabled is fine — and it closes a common attack path."),
-        "fax" => adv!(Safe, "Sends and receives faxes.", "Disable it if you don't fax."),
-        "xblauthmanager" | "xblgamesave" | "xboxnetapisvc" | "xboxgipsvc" => adv!(Safe, "Xbox services for games and controllers.", "Disable them on a work PC with no games."),
-        "mapsbroker" => adv!(Safe, "Downloaded Maps Manager for the Maps app.", "Can be disabled if you don't use offline maps."),
-        "retaildemo" => adv!(Safe, "Store demo mode.", "Never needed on your own PC: disable it."),
-        "remoteregistry" => adv!(Safe, "Lets other computers edit this PC's registry.", "Disabled is safer unless IT needs it."),
-        "bthserv" | "bthavctpsvc" => adv!(Safe, "Bluetooth support.", "If you use no Bluetooth device (headset, mouse), Manual is fine."),
-        "wbiosrvc" => adv!(Careful, "Biometrics for Windows Hello (fingerprint, face).", "Needed to sign in with your face or fingerprint."),
-        "textinputmanagementservice" | "tabletinputservice" => adv!(Careful, "Keyboard input, touch keyboard and emoji panel.", "Leave it running."),
-        "audiosrv" | "audioendpointbuilder" => adv!(Careful, "Windows audio.", "Stopping it cuts all sound; restarting it often fixes audio glitches."),
-        "themes" => adv!(Careful, "Visual themes.", "Leave it on; turning it off makes Windows look like Windows 2000."),
-        "w32time" => adv!(Careful, "Keeps the clock in sync.", "Leave it; a wrong clock breaks sign-ins and certificates."),
-        "termservice" => adv!(Careful, "Remote Desktop: lets people connect to this PC.", "Needed only if you connect to this PC remotely."),
-        "winrm" => adv!(Careful, "Remote management (PowerShell remoting).", "IT tools may rely on it on a work PC."),
+        "wuauserv" => adv!(
+            Careful,
+            "Windows Update: downloads and installs updates.",
+            "Keep it on Manual (Windows' default). Disabling it stops security updates.",
+            "Windows Update\u{202f}: télécharge et installe les mises à jour.",
+            "Laissez-le sur Manuel (réglage par défaut de Windows). Le désactiver bloque les mises à jour de sécurité."
+        ),
+        "usosvc" => adv!(
+            Careful,
+            "Orchestrates Windows Update.",
+            "Leave it to Windows.",
+            "Coordonne Windows Update.",
+            "Laissez Windows s'en occuper."
+        ),
+        "bits" => adv!(
+            Careful,
+            "Background downloads for Windows Update and other apps.",
+            "Leave it on Manual; it only runs when something needs it.",
+            "Téléchargements en arrière-plan pour Windows Update et d'autres applications.",
+            "Laissez-le sur Manuel\u{202f}; il ne tourne que lorsqu'on en a besoin."
+        ),
+        "wsearch" => adv!(
+            Safe,
+            "Windows Search indexer: makes searching files fast, and is busy after many files change.",
+            "If you never search your files from Start or Explorer, setting it to Manual saves processor and disk activity.",
+            "Indexeur de Windows Search\u{202f}: accélère la recherche de fichiers, et s'active après de nombreux changements de fichiers.",
+            "Si vous ne cherchez jamais vos fichiers depuis Démarrer ou l'Explorateur, le passer sur Manuel économise processeur et disque."
+        ),
+        "sysmain" => adv!(
+            Safe,
+            "SysMain (formerly Superfetch) preloads the apps you use most into memory.",
+            "Useful on hard drives; on a fast SSD it brings little. Set to Manual if you see heavy disk use from it.",
+            "SysMain (anciennement Superfetch) précharge en mémoire les applications que vous utilisez le plus.",
+            "Utile sur un disque dur\u{202f}; sur un SSD rapide, il apporte peu. Passez-le sur Manuel s'il sollicite beaucoup le disque."
+        ),
+        "diagtrack" => adv!(
+            Safe,
+            "Sends diagnostic and usage data to Microsoft (telemetry).",
+            "Can be disabled on a personal PC. On a work PC, IT may manage it.",
+            "Envoie des données de diagnostic et d'utilisation à Microsoft (télémétrie).",
+            "Peut être désactivé sur un PC personnel. Sur un PC professionnel, le service informatique le gère peut-être."
+        ),
+        "dmwappushservice" => adv!(
+            Safe,
+            "Routes device-management and telemetry messages.",
+            "Can be set to Manual.",
+            "Achemine les messages de gestion de l'appareil et de télémétrie.",
+            "Peut être passé sur Manuel."
+        ),
+        "spooler" => adv!(
+            Safe,
+            "Print Spooler: manages printing.",
+            "If you never print, Disabled is fine — and it closes a common attack path.",
+            "Spouleur d'impression\u{202f}: gère les impressions.",
+            "Si vous n'imprimez jamais, Désactivé convient — et cela ferme une voie d'attaque courante."
+        ),
+        "fax" => adv!(
+            Safe,
+            "Sends and receives faxes.",
+            "Disable it if you don't fax.",
+            "Envoie et reçoit des fax.",
+            "Désactivez-le si vous n'utilisez pas le fax."
+        ),
+        "xblauthmanager" | "xblgamesave" | "xboxnetapisvc" | "xboxgipsvc" => adv!(
+            Safe,
+            "Xbox services for games and controllers.",
+            "Disable them on a work PC with no games.",
+            "Services Xbox pour les jeux et les manettes.",
+            "Désactivez-les sur un PC de travail sans jeux."
+        ),
+        "mapsbroker" => adv!(
+            Safe,
+            "Downloaded Maps Manager for the Maps app.",
+            "Can be disabled if you don't use offline maps.",
+            "Gestionnaire des cartes téléchargées pour l'application Cartes.",
+            "Peut être désactivé si vous n'utilisez pas de cartes hors connexion."
+        ),
+        "retaildemo" => adv!(
+            Safe,
+            "Store demo mode.",
+            "Never needed on your own PC: disable it.",
+            "Mode démo pour les magasins.",
+            "Jamais utile sur votre propre PC\u{202f}: désactivez-le."
+        ),
+        "remoteregistry" => adv!(
+            Safe,
+            "Lets other computers edit this PC's registry.",
+            "Disabled is safer unless IT needs it.",
+            "Permet à d'autres ordinateurs de modifier le registre de ce PC.",
+            "Désactivé est plus sûr, sauf si le service informatique en a besoin."
+        ),
+        "bthserv" | "bthavctpsvc" => adv!(
+            Safe,
+            "Bluetooth support.",
+            "If you use no Bluetooth device (headset, mouse), Manual is fine.",
+            "Prise en charge du Bluetooth.",
+            "Si vous n'utilisez aucun appareil Bluetooth (casque, souris), Manuel convient."
+        ),
+        "wbiosrvc" => adv!(
+            Careful,
+            "Biometrics for Windows Hello (fingerprint, face).",
+            "Needed to sign in with your face or fingerprint.",
+            "Biométrie pour Windows Hello (empreinte digitale, visage).",
+            "Nécessaire pour vous connecter avec votre visage ou votre empreinte."
+        ),
+        "textinputmanagementservice" | "tabletinputservice" => adv!(
+            Careful,
+            "Keyboard input, touch keyboard and emoji panel.",
+            "Leave it running.",
+            "Saisie au clavier, clavier tactile et panneau des émojis.",
+            "Laissez-le en cours d'exécution."
+        ),
+        "audiosrv" | "audioendpointbuilder" => adv!(
+            Careful,
+            "Windows audio.",
+            "Stopping it cuts all sound; restarting it often fixes audio glitches.",
+            "Son de Windows.",
+            "L'arrêter coupe tout le son\u{202f}; le redémarrer corrige souvent les problèmes audio."
+        ),
+        "themes" => adv!(
+            Careful,
+            "Visual themes.",
+            "Leave it on; turning it off makes Windows look like Windows 2000.",
+            "Thèmes visuels.",
+            "Laissez-le actif\u{202f}; sans lui, Windows ressemble à Windows 2000."
+        ),
+        "w32time" => adv!(
+            Careful,
+            "Keeps the clock in sync.",
+            "Leave it; a wrong clock breaks sign-ins and certificates.",
+            "Garde l'horloge à l'heure.",
+            "Laissez-le\u{202f}; une horloge fausse empêche les connexions et invalide les certificats."
+        ),
+        "termservice" => adv!(
+            Careful,
+            "Remote Desktop: lets people connect to this PC.",
+            "Needed only if you connect to this PC remotely.",
+            "Bureau à distance\u{202f}: permet de se connecter à ce PC.",
+            "Utile seulement si vous vous connectez à ce PC à distance."
+        ),
+        "winrm" => adv!(
+            Careful,
+            "Remote management (PowerShell remoting).",
+            "IT tools may rely on it on a work PC.",
+            "Gestion à distance (PowerShell à distance).",
+            "Les outils du service informatique peuvent en dépendre sur un PC professionnel."
+        ),
         "mssqlserver" | "sqlserveragent" | "mssql$sqlexpress" | "sqlbrowser" | "sqlwriter" | "mysql" | "mysql80"
         | "postgresql-x64-16" | "mongodb" | "redis" => adv!(
             OnDemand,
             "A database server. It reserves memory even when you are not using it.",
-            "On a workstation, set it to Manual and start it when you need it — that frees memory the rest of the time."
+            "On a workstation, set it to Manual and start it when you need it — that frees memory the rest of the time.",
+            "Un serveur de base de données. Il réserve de la mémoire même quand vous ne l'utilisez pas.",
+            "Sur un poste de travail, passez-le sur Manuel et démarrez-le quand vous en avez besoin — cela libère de la mémoire le reste du temps."
         ),
-        "com.docker.service" | "docker" => adv!(OnDemand, "Docker Desktop's background service.", "Set to Manual if you don't use containers every day."),
-        "vmcompute" | "vmms" | "hns" => adv!(OnDemand, "Hyper-V / containers infrastructure (used by Docker and WSL).", "Leave it if you use WSL or Docker."),
-        "lxssmanager" => adv!(OnDemand, "WSL (Windows Subsystem for Linux).", "Needed for WSL; it does little when WSL isn't running."),
-        "w3svc" | "was" | "iisadmin" => adv!(OnDemand, "IIS web server.", "Set to Manual unless this PC serves web sites all the time."),
+        "com.docker.service" | "docker" => adv!(
+            OnDemand,
+            "Docker Desktop's background service.",
+            "Set to Manual if you don't use containers every day.",
+            "Service d'arrière-plan de Docker Desktop.",
+            "Passez-le sur Manuel si vous n'utilisez pas de conteneurs tous les jours."
+        ),
+        "vmcompute" | "vmms" | "hns" => adv!(
+            OnDemand,
+            "Hyper-V / containers infrastructure (used by Docker and WSL).",
+            "Leave it if you use WSL or Docker.",
+            "Infrastructure Hyper-V et conteneurs (utilisée par Docker et WSL).",
+            "Laissez-le si vous utilisez WSL ou Docker."
+        ),
+        "lxssmanager" => adv!(
+            OnDemand,
+            "WSL (Windows Subsystem for Linux).",
+            "Needed for WSL; it does little when WSL isn't running.",
+            "WSL (sous-système Windows pour Linux).",
+            "Nécessaire pour WSL\u{202f}; il ne fait presque rien quand WSL ne tourne pas."
+        ),
+        "w3svc" | "was" | "iisadmin" => adv!(
+            OnDemand,
+            "IIS web server.",
+            "Set to Manual unless this PC serves web sites all the time.",
+            "Serveur web IIS.",
+            "Passez-le sur Manuel, sauf si ce PC héberge des sites web en permanence."
+        ),
         "gupdate" | "gupdatem" | "googleupdaterservice" | "edgeupdate" | "edgeupdatem" | "adobearmservice"
-        | "mozillamaintenance" | "brave" | "bravem" => adv!(Safe, "Keeps an app up to date in the background.", "Manual is fine: the app still updates itself when you open it."),
-        "onesyncsvc" => adv!(Careful, "Syncs mail, contacts and calendar for Windows apps.", "Needed by the Mail and Calendar apps."),
-        "wpnservice" | "wpnuserservice" => adv!(Careful, "Windows notifications.", "Needed for notifications, including Vigil's."),
+        | "mozillamaintenance" | "brave" | "bravem" => adv!(
+            Safe,
+            "Keeps an app up to date in the background.",
+            "Manual is fine: the app still updates itself when you open it.",
+            "Tient une application à jour en arrière-plan.",
+            "Manuel convient\u{202f}: l'application se met toujours à jour quand vous l'ouvrez."
+        ),
+        "onesyncsvc" => adv!(
+            Careful,
+            "Syncs mail, contacts and calendar for Windows apps.",
+            "Needed by the Mail and Calendar apps.",
+            "Synchronise courrier, contacts et calendrier pour les applications Windows.",
+            "Nécessaire aux applications Courrier et Calendrier."
+        ),
+        "wpnservice" | "wpnuserservice" => adv!(
+            Careful,
+            "Windows notifications.",
+            "Needed for notifications, including Vigil's.",
+            "Notifications de Windows.",
+            "Nécessaire aux notifications, y compris celles de Vigil."
+        ),
         _ => return None,
     })
 }
@@ -154,10 +327,17 @@ fn valid_name(name: &str) -> bool {
 
 fn check_allowed(name: &str, stopping_or_disabling: bool) -> Result<(), String> {
     if !valid_name(name) {
-        return Err(format!("“{name}” is not a valid service name."));
+        return Err(crate::tr!(
+            format!("“{name}” is not a valid service name."),
+            format!("«\u{a0}{name}\u{a0}» n'est pas un nom de service valide.")
+        ));
     }
     if stopping_or_disabling && advice(name).is_some_and(|a| a.risk == Risk::Essential) {
-        return Err("This service is essential to Windows; Vigil won't stop or disable it.".into());
+        return Err(crate::tr!(
+            "This service is essential to Windows; Vigil won't stop or disable it.",
+            "Ce service est essentiel à Windows\u{202f}; Vigil ne l'arrêtera pas et ne le désactivera pas."
+        )
+        .into());
     }
     Ok(())
 }
@@ -175,18 +355,27 @@ pub fn control(name: &str, action: ServiceAction) -> Result<String, String> {
 
 pub fn set_start_type(name: &str, start: StartType) -> Result<String, String> {
     check_allowed(name, start == StartType::Disabled)?;
-    let value = sc_start_value(start).ok_or("This start type can't be set from Vigil.")?;
+    let value = sc_start_value(start).ok_or_else(|| {
+        crate::tr!(
+            "This start type can't be set from Vigil.",
+            "Ce type de démarrage ne peut pas être choisi depuis Vigil."
+        )
+        .to_owned()
+    })?;
     platform::sc(&["config", name, "start=", value])?;
-    Ok(format!("Start type set to {}.", start_label(start)))
+    Ok(crate::tr!(
+        format!("Start type set to {}.", start_label(start)),
+        format!("Type de démarrage\u{202f}: {}.", start_label(start))
+    ))
 }
 
 pub fn start_label(t: StartType) -> &'static str {
     match t {
-        StartType::Automatic => "Automatic",
-        StartType::AutomaticDelayed => "Automatic (delayed)",
-        StartType::Manual => "Manual",
-        StartType::Disabled => "Disabled",
-        StartType::System => "System",
+        StartType::Automatic => crate::tr!("Automatic", "Automatique"),
+        StartType::AutomaticDelayed => crate::tr!("Automatic (delayed)", "Automatique (différé)"),
+        StartType::Manual => crate::tr!("Manual", "Manuel"),
+        StartType::Disabled => crate::tr!("Disabled", "Désactivé"),
+        StartType::System => crate::tr!("System", "Système"),
     }
 }
 
@@ -202,16 +391,41 @@ fn explain_sc(code: Option<i32>, output: &str) -> String {
         .and_then(|n| n.trim().parse::<i32>().ok())
         .or(code);
     match failed {
-        Some(5) => "Access denied — changing services needs administrator rights. Restart Vigil as administrator.".into(),
-        Some(1051) => "Other running services depend on it; stop them first.".into(),
-        Some(1052) => "This service doesn't accept that request right now.".into(),
-        Some(1056) => "It is already running.".into(),
-        Some(1058) => "It is disabled. Change its start type to Manual first.".into(),
-        Some(1060) => "This service doesn't exist (any more).".into(),
-        Some(1061) => "It is busy starting or stopping; try again in a moment.".into(),
-        Some(1062) => "It is not running.".into(),
-        Some(1053) => "It didn't respond in time.".into(),
-        _ => output.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("The request failed.").to_owned(),
+        Some(5) => crate::tr!(
+            "Access denied — changing services needs administrator rights. Restart Vigil as administrator.",
+            "Accès refusé — modifier les services exige les droits d'administrateur. Relancez Vigil en tant qu'administrateur."
+        )
+        .into(),
+        Some(1051) => crate::tr!(
+            "Other running services depend on it; stop them first.",
+            "D'autres services en cours d'exécution en dépendent\u{202f}; arrêtez-les d'abord."
+        )
+        .into(),
+        Some(1052) => crate::tr!(
+            "This service doesn't accept that request right now.",
+            "Ce service n'accepte pas cette demande pour le moment."
+        )
+        .into(),
+        Some(1056) => crate::tr!("It is already running.", "Il est déjà en cours d'exécution.").into(),
+        Some(1058) => crate::tr!(
+            "It is disabled. Change its start type to Manual first.",
+            "Il est désactivé. Passez d'abord son type de démarrage sur Manuel."
+        )
+        .into(),
+        Some(1060) => crate::tr!("This service doesn't exist (any more).", "Ce service n'existe pas (ou plus).").into(),
+        Some(1061) => crate::tr!(
+            "It is busy starting or stopping; try again in a moment.",
+            "Il est en train de démarrer ou de s'arrêter\u{202f}; réessayez dans un instant."
+        )
+        .into(),
+        Some(1062) => crate::tr!("It is not running.", "Il n'est pas en cours d'exécution.").into(),
+        Some(1053) => crate::tr!("It didn't respond in time.", "Il n'a pas répondu à temps.").into(),
+        _ => output
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or(crate::tr!("The request failed.", "La demande a échoué."))
+            .to_owned(),
     }
 }
 
@@ -233,7 +447,12 @@ mod platform {
             .args(args)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
-            .map_err(|e| format!("Could not run sc.exe: {e}"))?;
+            .map_err(|e| {
+                crate::tr!(
+                    format!("Could not run sc.exe: {e}"),
+                    format!("Impossible de lancer sc.exe\u{202f}: {e}")
+                )
+            })?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned()
             + &String::from_utf8_lossy(&out.stderr);
         if out.status.success() {
@@ -267,18 +486,18 @@ mod platform {
             ServiceAction::Start => {
                 sc(&["start", name])?;
                 Ok(if wait_for(name, "RUNNING", Duration::from_secs(15)) {
-                    "Started."
+                    crate::tr!("Started.", "Démarré.")
                 } else {
-                    "Starting…"
+                    crate::tr!("Starting…", "Démarrage…")
                 }
                 .into())
             }
             ServiceAction::Stop => {
                 sc(&["stop", name])?;
                 Ok(if wait_for(name, "STOPPED", Duration::from_secs(20)) {
-                    "Stopped."
+                    crate::tr!("Stopped.", "Arrêté.")
                 } else {
-                    "Stopping…"
+                    crate::tr!("Stopping…", "Arrêt en cours…")
                 }
                 .into())
             }
@@ -286,19 +505,27 @@ mod platform {
                 if state_of(name).as_deref() != Some("STOPPED") {
                     sc(&["stop", name])?;
                     if !wait_for(name, "STOPPED", Duration::from_secs(30)) {
-                        return Err("It didn't stop in time, so it wasn't restarted.".into());
+                        return Err(crate::tr!(
+                            "It didn't stop in time, so it wasn't restarted.",
+                            "Il ne s'est pas arrêté à temps, il n'a donc pas été redémarré."
+                        )
+                        .into());
                     }
                 }
                 sc(&["start", name])?;
                 Ok(if wait_for(name, "RUNNING", Duration::from_secs(15)) {
-                    "Restarted."
+                    crate::tr!("Restarted.", "Redémarré.")
                 } else {
-                    "Restarting…"
+                    crate::tr!("Restarting…", "Redémarrage…")
                 }
                 .into())
             }
-            ServiceAction::Pause => sc(&["pause", name]).map(|_| "Paused.".into()),
-            ServiceAction::Resume => sc(&["continue", name]).map(|_| "Resumed.".into()),
+            ServiceAction::Pause => {
+                sc(&["pause", name]).map(|_| crate::tr!("Paused.", "Mis en pause.").into())
+            }
+            ServiceAction::Resume => {
+                sc(&["continue", name]).map(|_| crate::tr!("Resumed.", "Repris.").into())
+            }
         }
     }
 
@@ -405,16 +632,22 @@ mod platform {
 mod platform {
     use super::{ServiceAction, ServiceInfo};
 
-    const UNSUPPORTED: &str = "Services are a Windows feature; this view is available on Windows.";
+    fn unsupported() -> String {
+        crate::tr!(
+            "Services are a Windows feature; this view is available on Windows.",
+            "Les services sont une fonction de Windows\u{202f}; cette vue est disponible sous Windows."
+        )
+        .into()
+    }
 
     pub fn sc(_args: &[&str]) -> Result<String, String> {
-        Err(UNSUPPORTED.into())
+        Err(unsupported())
     }
     pub fn control(_name: &str, _action: ServiceAction) -> Result<String, String> {
-        Err(UNSUPPORTED.into())
+        Err(unsupported())
     }
     pub fn list() -> Result<Vec<ServiceInfo>, String> {
-        Err(UNSUPPORTED.into())
+        Err(unsupported())
     }
     pub fn is_elevated() -> bool {
         false

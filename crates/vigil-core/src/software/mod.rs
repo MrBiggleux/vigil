@@ -211,9 +211,9 @@ pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
             // Note : le profil release compile avec `panic = "abort"`, une
             // panique dans un thread de source abat donc tout le processus et
             // ce repli ne joue qu'en debug et sous `cargo test`.
-            let result = handle
-                .join()
-                .unwrap_or_else(|_| Err("the source crashed".to_string()));
+            let result = handle.join().unwrap_or_else(|_| {
+                Err(crate::tr!("the source crashed", "la source a planté").to_string())
+            });
             per_source.push((id, result));
         }
     });
@@ -237,9 +237,14 @@ pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
             // L'attribuer à winget serait trompeur, surtout si c'est
             // justement winget que l'utilisateur vient de décocher.
             manager: NO_SOURCE.to_string(),
-            message: "No active source: no package manager was found on this \
-                      computer, or all sources are turned off in settings."
-                .to_string(),
+            message: crate::tr!(
+                "No active source: no package manager was found on this \
+                 computer, or all sources are turned off in settings.",
+                "Aucune source active\u{202f}: aucun gestionnaire de paquets n'a été \
+                 trouvé sur cet ordinateur, ou toutes les sources sont désactivées \
+                 dans les réglages."
+            )
+            .to_string(),
         });
     }
 

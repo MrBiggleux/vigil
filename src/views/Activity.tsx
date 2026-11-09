@@ -7,10 +7,8 @@ type Filter = "all" | "alerts" | "resolved" | "updates" | "actions";
 
 const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "actions"];
 
-// Titles of the software actions Vigil records (src-tauri/src/software.rs), in English and French:
-// the journal keeps each event in the language it was written in.
-const SOFTWARE_ACTION =
-  /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer|Mise à jour |Mis à jour |Impossible de mettre à jour |Installation terminée|Programme d'installation|Ouverture du programme d'installation|.+ mis à jour$)/;
+// Older journals: software actions recorded before they carried the "updates" subject.
+const LEGACY_SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
 
 export function Activity() {
   const t = useT();
@@ -30,7 +28,8 @@ export function Activity() {
       if (filter === "alerts") return e.kind === "problem";
       if (filter === "resolved") return e.kind === "resolved" || e.kind === "status";
       // New versions; updates, installs and uninstalls made elsewhere; the ones you ran from Vigil.
-      if (filter === "updates") return e.kind === "updates" || (e.kind === "action" && SOFTWARE_ACTION.test(e.title));
+      if (filter === "updates")
+        return e.kind === "updates" || e.subject === "updates" || (e.kind === "action" && LEGACY_SOFTWARE_ACTION.test(e.title));
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;
     });

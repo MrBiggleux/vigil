@@ -71,24 +71,37 @@ pub async fn service_control(
     let result = tauri::async_runtime::spawn_blocking(move || services::control(&n, action))
         .await
         .map_err(|e| e.to_string())?;
-    let verb = match action {
-        ServiceAction::Start => "Started",
-        ServiceAction::Stop => "Stopped",
-        ServiceAction::Restart => "Restarted",
-        ServiceAction::Pause => "Paused",
-        ServiceAction::Resume => "Resumed",
-    };
+    let title = vigil_core::tr!(
+        {
+            let verb = match action {
+                ServiceAction::Start => "Started",
+                ServiceAction::Stop => "Stopped",
+                ServiceAction::Restart => "Restarted",
+                ServiceAction::Pause => "Paused",
+                ServiceAction::Resume => "Resumed",
+            };
+            format!("{verb} service “{display}”")
+        },
+        {
+            let verb = match action {
+                ServiceAction::Start => "démarré",
+                ServiceAction::Stop => "arrêté",
+                ServiceAction::Restart => "redémarré",
+                ServiceAction::Pause => "mis en pause",
+                ServiceAction::Resume => "repris",
+            };
+            format!("Service «\u{a0}{display}\u{a0}» {verb}")
+        }
+    );
     match &result {
-        Ok(msg) => crate::activity::record_action(
-            &app,
-            EventLevel::Success,
-            format!("{verb} service “{display}”"),
-            msg.clone(),
-        ),
+        Ok(msg) => crate::activity::record_action(&app, EventLevel::Success, title, msg.clone()),
         Err(e) => crate::activity::record_action(
             &app,
             EventLevel::Warning,
-            format!("Couldn't change service “{display}”"),
+            vigil_core::tr!(
+                format!("Couldn't change service “{display}”"),
+                format!("Impossible de modifier le service «\u{a0}{display}\u{a0}»")
+            ),
             e.clone(),
         ),
     }
@@ -115,7 +128,13 @@ pub async fn service_set_start(
     crate::activity::record_action(
         &app,
         level,
-        format!("Service “{display}”: {}", services::start_label(start)),
+        vigil_core::tr!(
+            format!("Service “{display}”: {}", services::start_label(start)),
+            format!(
+                "Service «\u{a0}{display}\u{a0}»\u{202f}: {}",
+                services::start_label(start)
+            )
+        ),
         body,
     );
     result
@@ -150,7 +169,11 @@ pub fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
             )
         };
         if result as isize <= 32 {
-            return Err("Administrator rights were not granted.".into());
+            return Err(vigil_core::tr!(
+                "Administrator rights were not granted.",
+                "Les droits d'administrateur n'ont pas été accordés."
+            )
+            .into());
         }
         app.exit(0);
         Ok(())
@@ -158,6 +181,10 @@ pub fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = app;
-        Err("Only available on Windows.".into())
+        Err(vigil_core::tr!(
+            "Only available on Windows.",
+            "Disponible uniquement sous Windows."
+        )
+        .into())
     }
 }

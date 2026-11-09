@@ -11,6 +11,7 @@ mod windows;
 use serde::Serialize;
 
 use crate::format;
+use crate::tr;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,7 +152,7 @@ pub(crate) fn generic() -> Vec<Section> {
     vec![
         section(
             "hardware",
-            "Hardware",
+            tr!("Hardware", "Matériel"),
             vec![
                 cpu_group(),
                 memory_group(),
@@ -160,27 +161,30 @@ pub(crate) fn generic() -> Vec<Section> {
                 sensors_group(),
             ],
         ),
-        section("software", "Software", vec![os_group()]),
+        section("software", tr!("Software", "Logiciels"), vec![os_group()]),
     ]
 }
 
 pub(crate) fn os_group() -> Group {
     let uptime = sysinfo::System::uptime().unwrap_or_default();
-    Group::new("os", "Operating system")
+    Group::new("os", tr!("Operating system", "Système d'exploitation"))
         .field(
-            "Name",
+            tr!("Name", "Nom"),
             sysinfo::System::long_os_version().unwrap_or_default(),
         )
         .field(
-            "Kernel",
+            tr!("Kernel", "Noyau"),
             sysinfo::System::kernel_version().unwrap_or_default(),
         )
-        .field("Architecture", sysinfo::System::cpu_arch())
+        .field(
+            tr!("Architecture", "Architecture"),
+            sysinfo::System::cpu_arch(),
+        )
         .private(
-            "Computer name",
+            tr!("Computer name", "Nom de l'ordinateur"),
             sysinfo::System::host_name().unwrap_or_default(),
         )
-        .field("Running for", uptime_text(uptime))
+        .field(tr!("Running for", "Allumé depuis"), uptime_text(uptime))
         .summary(uptime_summary(uptime).0, uptime_summary(uptime).1)
 }
 
@@ -188,7 +192,7 @@ pub(crate) fn cpu_group() -> Group {
     let Ok(mut sys) = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_cpu(sysinfo::CpuRefreshKind::everything()),
     ) else {
-        return Group::new("cpu", "Processor");
+        return Group::new("cpu", tr!("Processor", "Processeur"));
     };
     sys.refresh_cpu_frequency();
     let cpus = sys.cpus();
@@ -197,14 +201,17 @@ pub(crate) fn cpu_group() -> Group {
         .map(|c| c.brand().trim().to_owned())
         .unwrap_or_default();
     let physical = sysinfo::System::physical_core_count().ok();
-    Group::new("cpu", "Processor")
-        .field("Model", brand)
-        .field("Cores", physical.map(|p| p.to_string()).unwrap_or_default())
-        .field("Threads", cpus.len().to_string())
+    Group::new("cpu", tr!("Processor", "Processeur"))
+        .field(tr!("Model", "Modèle"), brand)
         .field(
-            "Current speed",
+            tr!("Cores", "Cœurs"),
+            physical.map(|p| p.to_string()).unwrap_or_default(),
+        )
+        .field(tr!("Threads", "Threads"), cpus.len().to_string())
+        .field(
+            tr!("Current speed", "Fréquence actuelle"),
             cpus.first()
-                .map(|c| format!("{:.2} GHz", c.frequency() as f64 / 1000.0))
+                .map(|c| ghz(c.frequency() as f64 / 1000.0))
                 .unwrap_or_default(),
         )
         .summary(
@@ -218,13 +225,16 @@ pub(crate) fn memory_group() -> Group {
     let Ok(sys) = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_memory(sysinfo::MemoryRefreshKind::everything()),
     ) else {
-        return Group::new("memory", "Memory");
+        return Group::new("memory", tr!("Memory", "Mémoire"));
     };
     let total = sys.total_memory();
     let (text, tone) = ram_summary(total);
-    Group::new("memory", "Memory")
-        .field("Installed", format::bytes(total))
-        .field("Swap / page file", format::bytes(sys.total_swap()))
+    Group::new("memory", tr!("Memory", "Mémoire"))
+        .field(tr!("Installed", "Installée"), format::bytes(total))
+        .field(
+            tr!("Swap / page file", "Fichier d'échange"),
+            format::bytes(sys.total_swap()),
+        )
         .summary(text, tone)
 }
 
@@ -242,15 +252,22 @@ pub(crate) fn volumes_group() -> Group {
             ]
         })
         .collect();
-    Group::new("volumes", "Drives").table(
-        &["Drive", "Label", "Type", "File system", "Size", "Free"],
+    Group::new("volumes", tr!("Drives", "Lecteurs")).table(
+        &[
+            tr!("Drive", "Lecteur"),
+            tr!("Label", "Nom"),
+            tr!("Type", "Type"),
+            tr!("File system", "Système de fichiers"),
+            tr!("Size", "Taille"),
+            tr!("Free", "Libre"),
+        ],
         rows,
     )
 }
 
 pub(crate) fn network_group() -> Group {
     let Ok(networks) = sysinfo::Networks::new_with_refreshed_list() else {
-        return Group::new("network", "Network");
+        return Group::new("network", tr!("Network", "Réseau"));
     };
     let mut rows: Vec<Vec<String>> = networks
         .iter()
@@ -266,17 +283,23 @@ pub(crate) fn network_group() -> Group {
         })
         .collect();
     rows.sort();
-    Group::new("network", "Network")
-        .table(&["Interface", "Addresses"], rows)
+    Group::new("network", tr!("Network", "Réseau"))
+        .table(
+            &[tr!("Interface", "Interface"), tr!("Addresses", "Adresses")],
+            rows,
+        )
         .summary(
-            "Addresses are only shown here; they are never sent to the AI assistant.",
+            tr!(
+                "Addresses are only shown here; they are never sent to the AI assistant.",
+                "Les adresses ne sont affichées qu'ici\u{202f}; elles ne sont jamais envoyées à l'assistant IA."
+            ),
             Tone::Neutral,
         )
 }
 
 pub(crate) fn sensors_group() -> Group {
     let Ok(components) = sysinfo::Components::new_with_refreshed_list() else {
-        return Group::new("sensors", "Temperatures");
+        return Group::new("sensors", tr!("Temperatures", "Températures"));
     };
     let rows: Vec<Vec<String>> = components
         .iter()
@@ -295,19 +318,37 @@ pub(crate) fn sensors_group() -> Group {
         .iter()
         .filter_map(|c| c.temperature())
         .fold(f32::MIN, f32::max);
-    let mut group =
-        Group::new("sensors", "Temperatures").table(&["Sensor", "Now", "Critical"], rows);
+    let mut group = Group::new("sensors", tr!("Temperatures", "Températures")).table(
+        &[
+            tr!("Sensor", "Capteur"),
+            tr!("Now", "Actuelle"),
+            tr!("Critical", "Critique"),
+        ],
+        rows,
+    );
     if hottest > f32::MIN {
         group = if hottest >= 90.0 {
-            group.summary(format!("The hottest sensor reads {hottest:.0} °C: the computer is probably slowing itself down to cool off."), Tone::Bad)
+            group.summary(
+                tr!(
+                    format!("The hottest sensor reads {hottest:.0} °C: the computer is probably slowing itself down to cool off."),
+                    format!("Le capteur le plus chaud indique {hottest:.0} °C\u{202f}: l'ordinateur ralentit probablement pour refroidir.")
+                ),
+                Tone::Bad,
+            )
         } else if hottest >= 80.0 {
             group.summary(
-                format!("Running warm ({hottest:.0} °C). Check that the vents are not blocked."),
+                tr!(
+                    format!("Running warm ({hottest:.0} °C). Check that the vents are not blocked."),
+                    format!("Plutôt chaud ({hottest:.0} °C). Vérifiez que les aérations ne sont pas obstruées.")
+                ),
                 Tone::Warning,
             )
         } else {
             group.summary(
-                format!("Temperatures look normal (hottest {hottest:.0} °C)."),
+                tr!(
+                    format!("Temperatures look normal (hottest {hottest:.0} °C)."),
+                    format!("Les températures semblent normales (maximum {hottest:.0} °C).")
+                ),
                 Tone::Good,
             )
         };
@@ -321,17 +362,35 @@ pub(crate) fn ram_summary(total: u64) -> (String, Tone) {
     let gb = total as f64 / (1024.0 * 1024.0 * 1024.0);
     if gb < 7.5 {
         (
-            format!(
-                "{:.0} GB is tight for office work today; browsers and Teams alone can fill it.",
-                gb
+            tr!(
+                format!(
+                    "{:.0} GB is tight for office work today; browsers and Teams alone can fill it.",
+                    gb
+                ),
+                format!(
+                    "{:.0}\u{a0}Go, c'est juste pour la bureautique aujourd'hui\u{202f}; les navigateurs et Teams suffisent à les remplir.",
+                    gb
+                )
             ),
             Tone::Bad,
         )
     } else if gb < 15.0 {
-        (format!("{:.0} GB is fine for office work, but a developer workload (IDE, Docker, browsers) will often fill it.", gb), Tone::Warning)
+        (
+            tr!(
+                format!("{:.0} GB is fine for office work, but a developer workload (IDE, Docker, browsers) will often fill it.", gb),
+                format!("{:.0}\u{a0}Go suffisent pour la bureautique, mais un usage de développeur (IDE, Docker, navigateurs) les remplira souvent.", gb)
+            ),
+            Tone::Warning,
+        )
     } else {
         (
-            format!("{:.0} GB is comfortable for most professional work.", gb),
+            tr!(
+                format!("{:.0} GB is comfortable for most professional work.", gb),
+                format!(
+                    "{:.0}\u{a0}Go, c'est confortable pour la plupart des usages professionnels.",
+                    gb
+                )
+            ),
             Tone::Good,
         )
     }
@@ -339,9 +398,17 @@ pub(crate) fn ram_summary(total: u64) -> (String, Tone) {
 
 pub(crate) fn cores_summary(cores: usize, threads: usize) -> String {
     if threads > cores {
-        format!("{cores} cores that can each run two tasks at once ({threads} threads), so it can juggle many apps in parallel.")
+        tr!(
+            format!("{cores} cores that can each run two tasks at once ({threads} threads), so it can juggle many apps in parallel."),
+            format!("{cores} cœurs pouvant chacun mener deux tâches à la fois ({threads} threads)\u{202f}: il peut faire tourner beaucoup d'applications en parallèle.")
+        )
     } else {
-        format!("{cores} cores: it can work on {cores} things at the very same moment.")
+        tr!(
+            format!("{cores} cores: it can work on {cores} things at the very same moment."),
+            format!(
+                "{cores} cœurs\u{202f}: il peut traiter {cores} choses exactement au même moment."
+            )
+        )
     }
 }
 
@@ -349,7 +416,10 @@ pub(crate) fn uptime_text(secs: u64) -> String {
     let days = secs / 86_400;
     let hours = (secs % 86_400) / 3600;
     if days > 0 {
-        format!("{days} days {hours} h")
+        tr!(
+            format!("{days} days {hours} h"),
+            format!("{days} jours {hours} h")
+        )
     } else {
         format!("{hours} h {} min", (secs % 3600) / 60)
     }
@@ -359,11 +429,27 @@ pub(crate) fn uptime_summary(secs: u64) -> (String, Tone) {
     let days = secs / 86_400;
     if days >= 7 {
         (
-            format!("Not restarted for {days} days. A restart clears leaks and finishes pending updates; \"Shut down\" with Fast Startup does not count as a restart."),
+            tr!(
+                format!("Not restarted for {days} days. A restart clears leaks and finishes pending updates; \"Shut down\" with Fast Startup does not count as a restart."),
+                format!("Pas redémarré depuis {days} jours. Un redémarrage libère la mémoire perdue et termine les mises à jour en attente\u{202f}; «\u{a0}Arrêter\u{a0}» avec le démarrage rapide ne compte pas comme un redémarrage.")
+            ),
             Tone::Warning,
         )
     } else {
-        ("Restarted recently enough.".into(), Tone::Good)
+        (
+            tr!("Restarted recently enough.", "Redémarré assez récemment.").into(),
+            Tone::Good,
+        )
+    }
+}
+
+/// `2.5` → `"2.50 GHz"` (`"2,50 GHz"` in French).
+pub(crate) fn ghz(value: f64) -> String {
+    let text = format!("{value:.2} GHz");
+    if crate::i18n::is_fr() {
+        text.replace('.', ",")
+    } else {
+        text
     }
 }
 
