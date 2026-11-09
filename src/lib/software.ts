@@ -2,6 +2,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getT } from "../i18n";
 import { isDesktop } from "./backend";
 
 export interface SoftwareApp {
@@ -210,11 +211,12 @@ const preview = {
   },
   async details(a: SoftwareApp): Promise<DetailField[]> {
     await new Promise((r) => setTimeout(r, 300));
+    const t = getT().updates.preview;
     return [
-      { label: "Publisher", value: a.publisher ?? "" },
-      { label: "Description", value: `${a.name} — a popular application.` },
-      { label: "Homepage", value: "https://example.com" },
-      { label: "License", value: "Proprietary" },
+      { label: t.publisher, value: a.publisher ?? "" },
+      { label: t.description, value: t.descriptionValue(a.name) },
+      { label: t.homepage, value: "https://example.com" },
+      { label: t.license, value: t.licenseValue },
     ];
   },
   async versions(a: SoftwareApp): Promise<string[]> {
@@ -222,7 +224,7 @@ const preview = {
     return a.available_version ? [a.available_version, a.installed_version ?? ""] : [];
   },
   async upgrade(onLine: (l: string) => void): Promise<boolean> {
-    for (const l of ["Found package", "Downloading 12 %", "Downloading 64 %", "Downloading 100 %", "Starting package install…", "Successfully installed"]) {
+    for (const l of getT().updates.preview.upgradeLines) {
       await new Promise((r) => setTimeout(r, 350));
       onLine(l);
     }

@@ -3,7 +3,9 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getT } from "../i18n";
 import { isDesktop } from "./backend";
+import { bytes } from "./format";
 
 export interface VolumeInfo {
   name: string;
@@ -106,7 +108,7 @@ class TauriStorage implements StorageService {
   volumes = () => invoke<VolumeInfo[]>("disk_volumes");
   async pickFolder() {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const picked = await open({ directory: true, title: "Choose a folder to analyze" });
+    const picked = await open({ directory: true, title: getT().storage.pickFolderTitle });
     return typeof picked === "string" ? picked : null;
   }
   startScan = (path: string) => invoke<void>("disk_scan_start", { path });
@@ -204,15 +206,16 @@ class PreviewStorage implements StorageService {
   private timer = 0;
 
   async volumes(): Promise<VolumeInfo[]> {
+    const t = getT().storage.preview;
     return [
       { name: "Windows", mountPoint: "C:\\", fileSystem: "NTFS", kind: "SSD", removable: false, total: 238 * GB, available: 21.4 * GB,
-        verdict: "Getting full — 21.4 GB free. Keep at least 10–15% free so Windows can update and stay fast." },
+        verdict: t.verdictFull(bytes(21.4 * GB)) },
       { name: "Data", mountPoint: "D:\\", fileSystem: "NTFS", kind: "SSD", removable: false, total: 476 * GB, available: 301 * GB,
-        verdict: "Plenty of room — 301.0 GB free." },
+        verdict: t.verdictRoomy(bytes(301 * GB)) },
     ];
   }
   async pickFolder() {
-    return window.prompt("Folder to analyze (preview)", "C:\\Users\\alex");
+    return window.prompt(getT().storage.preview.pickFolder, "C:\\Users\\alex");
   }
   async startScan() {
     const total = this.nodes[0].view;
@@ -262,21 +265,16 @@ class PreviewStorage implements StorageService {
     ];
   }
   async reveal(path: string) {
-    window.alert(`Would show in Explorer:\n${path}`);
+    window.alert(getT().storage.preview.reveal(path));
   }
   async cleanupTargets(): Promise<CleanupTarget[]> {
+    const t = getT().storage.preview;
     return [
-      { id: "user-temp", name: "Your temporary files", minAgeHours: 24,
-        description: "Leftovers from installers, updates and apps, in your personal Temp folder. Apps are supposed to delete them but often forget.",
-        note: "Files modified in the last 24 hours are kept, in case an app is still using them.",
+      { id: "user-temp", ...t.userTemp, minAgeHours: 24,
         paths: ["C:\\Users\\alex\\AppData\\Local\\Temp"] },
-      { id: "windows-temp", name: "Windows temporary files", minAgeHours: 24,
-        description: "Temporary files created by Windows itself and by services.",
-        note: "Most of these need administrator rights; run Vigil as administrator to include them.",
+      { id: "windows-temp", ...t.windowsTemp, minAgeHours: 24,
         paths: ["C:\\Windows\\Temp"] },
-      { id: "aspnet-temp", name: "Temporary ASP.NET Files", minAgeHours: 0,
-        description: "Compiled copies of ASP.NET web sites. They are rebuilt automatically the next time a site starts, which takes a few extra seconds.",
-        note: "Files used by a running site (IIS, IIS Express, Visual Studio debugging) are locked and skipped. Stop them first to free more.",
+      { id: "aspnet-temp", ...t.aspnetTemp, minAgeHours: 0,
         paths: ["C:\\Users\\alex\\AppData\\Local\\Temp\\Temporary ASP.NET Files", "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\Temporary ASP.NET Files"] },
     ];
   }

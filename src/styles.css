@@ -920,3 +920,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .setting-row .lang-choice button { padding: 5px 12px; white-space: nowrap; }
 .sort-pause { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sort-pause.on { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* French labels are longer: keep segmented choices on one line, let the row wrap. */
+.sw-detail .segmented { flex-wrap: wrap; }
+.sw-detail .segmented button { white-space: nowrap; }
+.ai-launch > span:not(.ai-unseen) { white-space: nowrap; }

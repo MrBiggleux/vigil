@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { DiskTree } from "../components/DiskTree";
 import { InfoTip } from "../components/InfoTip";
-import { bytes, pct, ratio, tone } from "../lib/format";
+import { intlTag, useT } from "../i18n";
+import { bytes, num, pct, ratio, tone } from "../lib/format";
 import { useScan, scanStore } from "../lib/scanStore";
 import { storage, type DirView, type VolumeInfo } from "../lib/storage";
 import { Cleanup } from "./Cleanup";
@@ -10,17 +11,18 @@ import { Cleanup } from "./Cleanup";
 type Tab = "usage" | "cleanup";
 
 export function Storage() {
+  const t = useT().storage;
   const [tab, setTab] = useState<Tab>("usage");
   return (
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Storage</h1>
-          <p className="muted">See what fills your drives, folder by folder, and safely clear disposable files.</p>
+          <h1>{t.title}</h1>
+          <p className="muted">{t.subtitle}</p>
         </div>
         <div className="segmented">
-          <button className={tab === "usage" ? "on" : ""} onClick={() => setTab("usage")}>Space usage</button>
-          <button className={tab === "cleanup" ? "on" : ""} onClick={() => setTab("cleanup")}>Clean up</button>
+          <button className={tab === "usage" ? "on" : ""} onClick={() => setTab("usage")}>{t.tabs.usage}</button>
+          <button className={tab === "cleanup" ? "on" : ""} onClick={() => setTab("cleanup")}>{t.tabs.cleanup}</button>
         </div>
       </header>
       {tab === "usage" ? <SpaceUsage /> : <Cleanup />}
@@ -29,6 +31,7 @@ export function Storage() {
 }
 
 function SpaceUsage() {
+  const t = useT().storage;
   const scan = useScan();
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [focus, setFocus] = useState<DirView | null>(null);
@@ -66,7 +69,7 @@ function SpaceUsage() {
                   <h2>{v.mountPoint} <span className="muted small">{v.name}</span></h2>
                   <p className="muted small">{v.kind} · {v.fileSystem} · {bytes(v.total)}</p>
                 </div>
-                <button className="btn" disabled={scanning} onClick={() => scanStore.start(v.mountPoint)}>Analyze</button>
+                <button className="btn" disabled={scanning} onClick={() => scanStore.start(v.mountPoint)}>{t.analyze}</button>
               </div>
               <div className="volume-bar">
                 <motion.span initial={{ width: 0 }} animate={{ width: `${used}%` }} transition={{ type: "spring", stiffness: 90, damping: 20 }} />
@@ -77,7 +80,7 @@ function SpaceUsage() {
         })}
         <button className="card volume pick" disabled={scanning} onClick={pickFolder}>
           <span className="pick-plus">＋</span>
-          <span>Analyze a folder…</span>
+          <span>{t.analyzeFolder}</span>
         </button>
       </div>
 
@@ -89,15 +92,15 @@ function SpaceUsage() {
             <div className="scan-head">
               <div className="scan-spinner" />
               <div>
-                <h2>Analyzing {scan.path}</h2>
-                <p className="muted small ellipsis scan-current">{scan.progress?.current ?? "Starting…"}</p>
+                <h2>{t.analyzing(scan.path ?? "")}</h2>
+                <p className="muted small ellipsis scan-current">{scan.progress?.current ?? t.starting}</p>
               </div>
-              <button className="btn ghost" onClick={() => scanStore.cancel()}>Stop</button>
+              <button className="btn ghost" onClick={() => scanStore.cancel()}>{t.stop}</button>
             </div>
             <div className="scan-counters">
-              <Counter label="Measured" value={bytes(scan.progress?.bytes ?? 0)} />
-              <Counter label="Files" value={(scan.progress?.files ?? 0).toLocaleString("en")} />
-              <Counter label="Folders" value={(scan.progress?.dirs ?? 0).toLocaleString("en")} />
+              <Counter label={t.measured} value={bytes(scan.progress?.bytes ?? 0)} />
+              <Counter label={t.files} value={(scan.progress?.files ?? 0).toLocaleString(intlTag())} />
+              <Counter label={t.folders} value={(scan.progress?.dirs ?? 0).toLocaleString(intlTag())} />
             </div>
           </motion.section>
         )}
@@ -115,23 +118,22 @@ function SpaceUsage() {
                   ))}
                 </nav>
                 <span className="muted small">
-                  {bytes(focus.size)} · {focus.files.toLocaleString("en")} files · {focus.dirs.toLocaleString("en")} folders
+                  {t.focusSummary(bytes(focus.size), focus.files, focus.dirs)}
                 </span>
               </header>
               <TopBar parent={focus} />
               <p className="muted small scan-meta">
-                {scan.summary.cancelled ? "Scan stopped early — figures are partial. " : ""}
-                Scanned in {(scan.summary.durationMs / 1000).toFixed(1)} s.
-                {scan.summary.inaccessible > 0 &&
-                  ` ${scan.summary.inaccessible.toLocaleString("en")} folders could not be read (run Vigil as administrator to include them).`}
-                {" "}Double-click a folder to zoom in.
+                {scan.summary.cancelled ? t.stoppedEarly : ""}
+                {t.scannedIn(num(scan.summary.durationMs / 1000, 1))}
+                {scan.summary.inaccessible > 0 && t.unreadable(scan.summary.inaccessible)}
+                {t.zoomHint}
               </p>
               <DiskTree key={focus.id} root={focus} onFocus={setFocus} />
             </section>
 
             <section className="card">
               <header className="card-head">
-                <h2>Largest files <InfoTip text="The 100 biggest single files found. Large .vhdx, .iso, .ost or backup files are frequent surprises." /></h2>
+                <h2>{t.largestFiles} <InfoTip text={t.largestFilesTip} /></h2>
               </header>
               <ul className="big-files">
                 {scan.largestFiles.slice(0, 25).map((f) => (
@@ -142,7 +144,7 @@ function SpaceUsage() {
                     </div>
                     <div className="big-file-bottom">
                       <span className="ellipsis muted small" title={f.path}>{folderOf(f.path)}</span>
-                      <button className="mini-btn" onClick={() => storage.reveal(f.path)}>Show</button>
+                      <button className="mini-btn" onClick={() => storage.reveal(f.path)}>{t.show}</button>
                     </div>
                     <div className="mem-track">
                       <span className="mem-phys" style={{ width: `${ratio(f.size, scan.largestFiles[0].size)}%` }} />
@@ -156,11 +158,8 @@ function SpaceUsage() {
 
         {scan.phase === "idle" && !scan.error && (
           <motion.div key="idle" className="card empty-state" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <h2>Where did my disk space go?</h2>
-            <p className="muted">
-              Pick a drive or a folder. Vigil measures every folder (using all processor cores) and ranks them from the
-              biggest to the smallest, like TreeSize. Nothing is changed on your disk.
-            </p>
+            <h2>{t.idleTitle}</h2>
+            <p className="muted">{t.idleBody}</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -181,6 +180,7 @@ const PALETTE = ["var(--accent)", "var(--accent-2)", "var(--cat-communication)",
 
 /** Proportional bar of the biggest sub-folders of the focused folder. */
 function TopBar({ parent }: { parent: DirView }) {
+  const t = useT().storage;
   const [children, setChildren] = useState<DirView[]>([]);
   useEffect(() => {
     storage.children(parent.id).then(setChildren);
@@ -198,7 +198,7 @@ function TopBar({ parent }: { parent: DirView }) {
             initial={{ width: 0 }}
             animate={{ width: `${ratio(c.size, parent.size)}%` }}
             transition={{ type: "spring", stiffness: 110, damping: 22 }}
-            title={`${c.name}: ${bytes(c.size)}`}
+            title={t.segment(c.name, bytes(c.size))}
           />
         ))}
         {rest > 0 && <span className="seg seg-other" style={{ width: `${ratio(rest, parent.size)}%` }} />}

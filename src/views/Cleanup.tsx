@@ -1,11 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
+import { useT } from "../i18n";
 import { bytes } from "../lib/format";
 import { storage, type CleanupEstimate, type CleanupResult, type CleanupTarget } from "../lib/storage";
 
 type Phase = "ready" | "confirm" | "cleaning" | "done";
 
 export function Cleanup() {
+  const m = useT();
+  const c = m.storage.cleanup;
   const [targets, setTargets] = useState<CleanupTarget[]>([]);
   const [estimates, setEstimates] = useState<Record<string, CleanupEstimate | undefined>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set(["user-temp", "aspnet-temp"]));
@@ -68,14 +71,14 @@ export function Cleanup() {
                 <div className="cleanup-top">
                   <h2>{t.name}</h2>
                   <span className="cleanup-size">
-                    {est ? (est.bytes > 0 ? bytes(est.bytes) : "Nothing to clean") : <span className="shimmer">Measuring…</span>}
+                    {est ? (est.bytes > 0 ? bytes(est.bytes) : c.nothing) : <span className="shimmer">{c.measuring}</span>}
                   </span>
                 </div>
                 <p className="muted">{t.description}</p>
                 {est && est.files > 0 && (
                   <p className="small muted">
-                    {est.files.toLocaleString("en")} files
-                    {est.recentFiles > 0 && ` · ${est.recentFiles.toLocaleString("en")} recent files (${bytes(est.recentBytes)}) will be kept`}
+                    {c.fileCount(est.files)}
+                    {est.recentFiles > 0 && c.recentKept(est.recentFiles, bytes(est.recentBytes))}
                   </p>
                 )}
                 {t.note && <p className="tip small">💡 {t.note}</p>}
@@ -86,10 +89,10 @@ export function Cleanup() {
                 </div>
                 {res && (
                   <p className="cleanup-result">
-                    ✓ Freed {bytes(res.freedBytes)} ({res.deletedFiles.toLocaleString("en")} files)
-                    {res.inUse > 0 && ` · ${res.inUse} in use, skipped`}
-                    {res.denied > 0 && ` · ${res.denied} need administrator rights`}
-                    {res.failed > 0 && ` · ${res.failed} could not be deleted`}
+                    {c.freedLine(bytes(res.freedBytes), res.deletedFiles)}
+                    {res.inUse > 0 && c.inUse(res.inUse)}
+                    {res.denied > 0 && c.denied(res.denied)}
+                    {res.failed > 0 && c.failed(res.failed)}
                   </p>
                 )}
               </div>
@@ -102,22 +105,20 @@ export function Cleanup() {
         <div>
           {phase === "done" ? (
             <>
-              <strong className="freed">{bytes(freed)} freed</strong>
+              <strong className="freed">{c.freedTotal(bytes(freed))}</strong>
               <p className="muted small">
-                {skipped > 0
-                  ? `${skipped.toLocaleString("en")} files were skipped because they are in use or protected — that is expected.`
-                  : "Everything selected was cleaned."}
+                {skipped > 0 ? c.skipped(skipped) : c.allCleaned}
               </p>
             </>
           ) : (
             <>
-              <strong>{measuring && totalBytes === 0 ? "Measuring…" : `${bytes(totalBytes)} can be freed`}</strong>
-              <p className="muted small">{totalFiles.toLocaleString("en")} files in {chosen.length} selected location(s). Files in use are never forced.</p>
+              <strong>{measuring && totalBytes === 0 ? c.measuring : c.canBeFreed(bytes(totalBytes))}</strong>
+              <p className="muted small">{c.footerHint(totalFiles, chosen.length)}</p>
             </>
           )}
         </div>
         <button className="btn primary" disabled={phase === "cleaning" || totalFiles === 0} onClick={() => setPhase("confirm")}>
-          {phase === "cleaning" ? "Cleaning…" : "Clean up"}
+          {phase === "cleaning" ? c.cleaning : c.cleanUp}
         </button>
       </div>
 
@@ -131,14 +132,11 @@ export function Cleanup() {
               exit={{ scale: 0.96, y: 10 }}
               onClick={(e) => e.stopPropagation()}
             >
-              <h2>Delete {totalFiles.toLocaleString("en")} files?</h2>
-              <p className="muted">
-                About {bytes(totalBytes)} from: {chosen.map((t) => t.name).join(", ")}. Deleted files do not go to the
-                Recycle Bin and cannot be restored. Files that are in use will be left alone.
-              </p>
+              <h2>{c.confirmTitle(totalFiles)}</h2>
+              <p className="muted">{c.confirmBody(bytes(totalBytes), chosen.map((x) => x.name).join(", "))}</p>
               <div className="modal-actions">
-                <button className="btn ghost" onClick={() => setPhase("ready")}>Cancel</button>
-                <button className="btn danger" onClick={run}>Delete files</button>
+                <button className="btn ghost" onClick={() => setPhase("ready")}>{m.common.cancel}</button>
+                <button className="btn danger" onClick={run}>{c.deleteFiles}</button>
               </div>
             </motion.div>
           </motion.div>

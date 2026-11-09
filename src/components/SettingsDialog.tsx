@@ -6,6 +6,7 @@ import { softwareApi } from "../lib/software";
 import { AiSettingsForm } from "./AiSettingsForm";
 import { SettingsIcon, SlidersIcon, SparkleIcon, UpdateIcon } from "./Icons";
 import { Modal } from "./Modal";
+import { num } from "../lib/format";
 import { i18n, useT, usePreference, type Preference } from "../i18n";
 import { UpdateSettings } from "./UpdateSettings";
 
@@ -136,7 +137,7 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
         <div className="segmented small">
           {INTERVALS.map((ms) => (
             <button key={ms} className={interval === ms ? "on" : ""} onClick={() => onIntervalChange(ms)}>
-              {ms / 1000}s
+              {num(ms / 1000, ms % 1000 ? 1 : 0)}{"\u202f"}s
             </button>
           ))}
         </div>

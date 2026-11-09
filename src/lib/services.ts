@@ -1,6 +1,7 @@
 // Windows services (src-tauri/src/services.rs → vigil-core/src/services.rs).
 
 import { invoke } from "@tauri-apps/api/core";
+import { getT, type Messages } from "../i18n";
 import { isDesktop } from "./backend";
 
 export type StartType = "automatic" | "automaticDelayed" | "manual" | "disabled" | "system";
@@ -30,13 +31,8 @@ export interface ServicesView {
   elevated: boolean;
 }
 
-export const START_LABELS: Record<StartType, string> = {
-  automatic: "Automatic",
-  automaticDelayed: "Automatic (delayed)",
-  manual: "Manual",
-  disabled: "Disabled",
-  system: "System",
-};
+/** A Windows state ("Running", "Stopped"…) in the current language; unknown ones as is. */
+export const stateLabel = (t: Messages, state: string) => t.services.states[state] ?? state;
 
 export const servicesApi = {
   list: (): Promise<ServicesView> => (isDesktop ? invoke("services_list") : preview.list()),
@@ -45,10 +41,12 @@ export const servicesApi = {
   setStart: (s: ServiceRow, start: StartType): Promise<string> =>
     isDesktop ? invoke("service_set_start", { name: s.name, display: s.displayName, start }) : preview.setStart(s, start),
   relaunchAsAdmin: (): Promise<void> =>
-    isDesktop ? invoke("relaunch_as_admin") : Promise.resolve(void window.alert("Preview: Windows would ask for administrator consent.")),
+    isDesktop ? invoke("relaunch_as_admin") : Promise.resolve(void window.alert(getT().services.preview.adminAlert)),
 };
 
 // ---------- Preview ----------
+
+type AdviceKey = keyof Messages["services"]["preview"]["advice"];
 
 const MB = 1024 * 1024;
 const svc = (
@@ -81,47 +79,36 @@ const data: ServiceRow[] = [
     description: "Provides storage, processing and controlled access of data, and rapid transaction processing.",
     binaryPath: '"C:\\Program Files\\Microsoft SQL Server\\MSSQL16.MSSQLSERVER\\MSSQL\\Binn\\sqlservr.exe" -sMSSQLSERVER',
     account: "NT Service\\MSSQLSERVER", sharedProcess: false, thirdParty: true, memory: 1.9 * 1024 * MB, cpu: 0.4,
-    advice: { risk: "onDemand", summary: "A database server. It reserves memory even when you are not using it.", tip: "On a workstation, set it to Manual and start it when you need it — that frees memory the rest of the time." },
   }),
   svc("com.docker.service", "Docker Desktop Service", "Running", "automatic", {
     binaryPath: '"C:\\Program Files\\Docker\\Docker\\com.docker.service"', sharedProcess: false, thirdParty: true, memory: 48 * MB,
-    advice: { risk: "onDemand", summary: "Docker Desktop's background service.", tip: "Set to Manual if you don't use containers every day." },
   }),
   svc("WSearch", "Windows Search", "Running", "automaticDelayed", {
     description: "Provides content indexing, property caching, and search results for files, e-mail, and other content.",
     binaryPath: "C:\\Windows\\system32\\SearchIndexer.exe /Embedding", sharedProcess: false, memory: 62 * MB, cpu: 1.2,
-    advice: { risk: "safe", summary: "Windows Search indexer: makes searching files fast, and is busy after many files change.", tip: "If you never search your files from Start or Explorer, setting it to Manual saves processor and disk activity." },
   }),
   svc("SysMain", "SysMain", "Running", "automatic", {
     description: "Maintains and improves system performance over time.", memory: 34 * MB,
-    advice: { risk: "safe", summary: "SysMain (formerly Superfetch) preloads the apps you use most into memory.", tip: "Useful on hard drives; on a fast SSD it brings little. Set to Manual if you see heavy disk use from it." },
   }),
   svc("Spooler", "Print Spooler", "Running", "automatic", {
     description: "This service spools print jobs and handles interaction with the printer.", binaryPath: "C:\\Windows\\System32\\spoolsv.exe", sharedProcess: false, memory: 9 * MB,
-    advice: { risk: "safe", summary: "Print Spooler: manages printing.", tip: "If you never print, Disabled is fine — and it closes a common attack path." },
   }),
   svc("DiagTrack", "Connected User Experiences and Telemetry", "Running", "automatic", {
     memory: 21 * MB,
-    advice: { risk: "safe", summary: "Sends diagnostic and usage data to Microsoft (telemetry).", tip: "Can be disabled on a personal PC. On a work PC, IT may manage it." },
   }),
   svc("gupdate", "Google Update Service (gupdate)", "Stopped", "automaticDelayed", {
     binaryPath: '"C:\\Program Files (x86)\\Google\\Update\\GoogleUpdate.exe" /svc', thirdParty: true, sharedProcess: false,
-    advice: { risk: "safe", summary: "Keeps an app up to date in the background.", tip: "Manual is fine: the app still updates itself when you open it." },
   }),
   svc("wuauserv", "Windows Update", "Running", "manual", {
     description: "Enables the detection, download, and installation of updates for Windows and other programs.", memory: 27 * MB,
-    advice: { risk: "careful", summary: "Windows Update: downloads and installs updates.", tip: "Keep it on Manual (Windows' default). Disabling it stops security updates." },
   }),
   svc("AudioSrv", "Windows Audio", "Running", "automatic", {
     memory: 12 * MB,
-    advice: { risk: "careful", summary: "Windows audio.", tip: "Stopping it cuts all sound; restarting it often fixes audio glitches." },
   }),
   svc("RpcSs", "Remote Procedure Call (RPC)", "Running", "automatic", {
     canStop: false, memory: 14 * MB,
-    advice: { risk: "essential", summary: "A core part of Windows (security, networking, sign-in or the system itself).", tip: "Leave it as it is. Vigil won't stop or disable it." },
   }),
   svc("XblGameSave", "Xbox Live Game Save", "Stopped", "manual", {
-    advice: { risk: "safe", summary: "Xbox services for games and controllers.", tip: "Disable them on a work PC with no games." },
   }),
   svc("CorporateAgentSvc", "Contoso Endpoint Agent", "Running", "automatic", {
     binaryPath: '"C:\\Program Files\\Contoso\\Agent\\agentsvc.exe"', thirdParty: true, sharedProcess: false, memory: 140 * MB, cpu: 0.8,
@@ -129,19 +116,39 @@ const data: ServiceRow[] = [
   }),
 ];
 
+const ADVICE: Record<string, [Risk, AdviceKey]> = {
+  MSSQLSERVER: ["onDemand", "sql"],
+  "com.docker.service": ["onDemand", "docker"],
+  WSearch: ["safe", "search"],
+  SysMain: ["safe", "sysmain"],
+  Spooler: ["safe", "spooler"],
+  DiagTrack: ["safe", "telemetry"],
+  gupdate: ["safe", "updater"],
+  wuauserv: ["careful", "windowsUpdate"],
+  AudioSrv: ["careful", "audio"],
+  RpcSs: ["essential", "core"],
+  XblGameSave: ["safe", "xbox"],
+};
+
 const preview = {
   async list(): Promise<ServicesView> {
     await new Promise((r) => setTimeout(r, 300));
-    return { services: data.map((s) => ({ ...s })), elevated: false };
+    const t = getT().services.preview.advice;
+    const services = data.map((s): ServiceRow => {
+      const a = ADVICE[s.name];
+      return { ...s, advice: a ? { risk: a[0], ...t[a[1]] } : null };
+    });
+    return { services, elevated: false };
   },
   async control(s: ServiceRow, action: ServiceAction): Promise<string> {
     await new Promise((r) => setTimeout(r, 600));
     const row = data.find((d) => d.name === s.name)!;
     row.state = action === "stop" ? "Stopped" : action === "pause" ? "Paused" : "Running";
-    return action === "stop" ? "Stopped." : "Started.";
+    return action === "stop" ? getT().services.preview.stopped : getT().services.preview.started;
   },
   async setStart(s: ServiceRow, start: StartType): Promise<string> {
     data.find((d) => d.name === s.name)!.startType = start;
-    return `Start type set to ${START_LABELS[start]}.`;
+    const t = getT().services;
+    return t.preview.startTypeSet(t.start[start]);
   },
 };

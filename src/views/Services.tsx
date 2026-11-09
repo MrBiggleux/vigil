@@ -2,26 +2,20 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { RequestAi } from "../App";
 import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
+import { useT } from "../i18n";
 import { bytes } from "../lib/format";
-import { START_LABELS, servicesApi, type Risk, type ServiceAction, type ServiceRow, type StartType } from "../lib/services";
+import { servicesApi, stateLabel, type Risk, type ServiceAction, type ServiceRow, type StartType } from "../lib/services";
 import { setServicesSnapshot } from "../lib/servicesStore";
 
 type Filter = "all" | "running" | "stopped" | "thirdParty" | "auto" | "advice";
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "running", label: "Running" },
-  { id: "stopped", label: "Stopped" },
-  { id: "auto", label: "Start with Windows" },
-  { id: "thirdParty", label: "Not from Microsoft" },
-  { id: "advice", label: "Worth reviewing" },
-];
+const FILTERS: Filter[] = ["all", "running", "stopped", "auto", "thirdParty", "advice"];
 
-const RISK: Record<Risk, { label: string; cls: string }> = {
-  essential: { label: "Essential", cls: "risk-essential" },
-  careful: { label: "Be careful", cls: "risk-careful" },
-  safe: { label: "Safe to change", cls: "risk-safe" },
-  onDemand: { label: "Start when needed", cls: "risk-ondemand" },
+const RISK_CLASS: Record<Risk, string> = {
+  essential: "risk-essential",
+  careful: "risk-careful",
+  safe: "risk-safe",
+  onDemand: "risk-ondemand",
 };
 
 const SETTABLE: StartType[] = ["automatic", "automaticDelayed", "manual", "disabled"];
@@ -34,6 +28,8 @@ interface Pending {
 }
 
 export function Services({ onAskAi }: { onAskAi: RequestAi }) {
+  const all = useT();
+  const t = all.services;
   const [rows, setRows] = useState<ServiceRow[] | null>(null);
   const [elevated, setElevated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,10 +95,10 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
     if (action === "stop" || action === "restart") {
       setPending({
         service: s,
-        title: `${action === "stop" ? "Stop" : "Restart"} “${s.displayName}”?`,
+        title: action === "stop" ? t.confirm.stop(s.displayName) : t.confirm.restart(s.displayName),
         detail:
           (s.advice?.risk === "careful" ? `${s.advice.tip} ` : "") +
-          (s.sharedProcess ? "It shares a process with other Windows services; only this service is affected." : ""),
+          (s.sharedProcess ? t.confirm.sharedProcess : ""),
         run,
       });
     } else {
@@ -115,8 +111,8 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
     if (start === "disabled") {
       setPending({
         service: s,
-        title: `Disable “${s.displayName}”?`,
-        detail: `It won't be able to start at all, even when something needs it. ${s.advice?.tip ?? "You can set it back to Manual at any time."}`,
+        title: t.confirm.disable(s.displayName),
+        detail: t.confirm.disableDetail(s.advice?.tip ?? null),
         run,
       });
     } else {
@@ -128,14 +124,14 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Services</h1>
+          <h1>{t.title}</h1>
           <p className="muted">
-            Programs that run in the background without a window — some from Windows, some installed by other software.
-            {rows && ` ${rows.length} services, ${running} running, ${third} not from Microsoft.`}
+            {t.subtitle}
+            {rows && t.counts(rows.length, running, third)}
           </p>
         </div>
         <button className="btn ai-cta" onClick={() => onAskAi({})}>
-          <SparkleIcon width={15} height={15} /> Which can I turn off?
+          <SparkleIcon width={15} height={15} /> {t.askAi}
         </button>
       </header>
 
@@ -143,11 +139,11 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
         <div className="admin-banner">
           <span>🛡</span>
           <div>
-            <strong>Changing services needs administrator rights.</strong>
-            <p className="muted small">You can browse everything now. To start, stop or reconfigure services, restart Vigil as administrator.</p>
+            <strong>{t.adminTitle}</strong>
+            <p className="muted small">{t.adminHint}</p>
           </div>
           <button className="btn" onClick={() => servicesApi.relaunchAsAdmin().catch((e) => setError(String(e)))}>
-            Restart as administrator
+            {t.restartAsAdmin}
           </button>
         </div>
       )}
@@ -156,12 +152,12 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
       <div className="toolbar">
         <label className="search">
           <SearchIcon />
-          <input placeholder="Find a service…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder={t.search} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="chips left">
           {FILTERS.map((f) => (
-            <button key={f.id} className={`chip ${filter === f.id ? "selected" : ""}`} onClick={() => setFilter(f.id)}>
-              {f.label}
+            <button key={f} className={`chip ${filter === f ? "selected" : ""}`} onClick={() => setFilter(f)}>
+              {t.filters[f]}
             </button>
           ))}
         </div>
@@ -169,13 +165,13 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
 
       <div className="card table services-table">
         <div className="svc-row svc-header">
-          <span>Service</span>
-          <span>Status</span>
-          <span>Starts</span>
-          <span className="num">Memory</span>
+          <span>{t.columns.service}</span>
+          <span>{t.columns.status}</span>
+          <span>{t.columns.starts}</span>
+          <span className="num">{t.columns.memory}</span>
         </div>
-        {!rows && !error && <p className="empty">Reading services…</p>}
-        {rows && shown.length === 0 && <p className="empty">No service matches.</p>}
+        {!rows && !error && <p className="empty">{t.reading}</p>}
+        {rows && shown.length === 0 && <p className="empty">{t.noMatch}</p>}
         {shown.map((s) => {
           const isOpen = open === s.name;
           const msg = messages[s.name];
@@ -188,12 +184,12 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                   <span className={`state-dot st-${s.state.replace(/\s/g, "").toLowerCase()}`} />
                   <span className="name-text">
                     {s.displayName}
-                    {s.thirdParty && <span className="count">3rd party</span>}
-                    {s.advice && <span className={`risk ${RISK[s.advice.risk].cls}`}>{RISK[s.advice.risk].label}</span>}
+                    {s.thirdParty && <span className="count">{t.thirdParty}</span>}
+                    {s.advice && <span className={`risk ${RISK_CLASS[s.advice.risk]}`}>{t.risk[s.advice.risk]}</span>}
                   </span>
                 </span>
-                <span className="muted">{s.state}</span>
-                <span className="muted">{START_LABELS[s.startType]}</span>
+                <span className="muted">{stateLabel(all, s.state)}</span>
+                <span className="muted">{t.start[s.startType]}</span>
                 <span className="num">{s.memory > 0 ? (s.sharedProcess ? `${bytes(s.memory)}*` : bytes(s.memory)) : "—"}</span>
               </button>
               <AnimatePresence initial={false}>
@@ -207,51 +203,51 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                   >
                     <div className="app-detail-inner">
                       {s.advice && (
-                        <div className={`svc-advice ${RISK[s.advice.risk].cls}`}>
+                        <div className={`svc-advice ${RISK_CLASS[s.advice.risk]}`}>
                           <strong>{s.advice.summary}</strong>
                           <span>{s.advice.tip}</span>
                         </div>
                       )}
                       {s.description && <p className="muted">{s.description}</p>}
                       <dl className="facts svc-facts">
-                        <div><dt>Name</dt><dd className="mono">{s.name}</dd></div>
-                        <div><dt>Runs as</dt><dd>{s.account || "—"}</dd></div>
-                        <div><dt>Process</dt><dd>{s.pid ? `PID ${s.pid}${s.sharedProcess ? " · shared with other services" : ""}` : "Not running"}</dd></div>
-                        <div className="wide"><dt>Program</dt><dd className="mono">{s.binaryPath || "—"}</dd></div>
+                        <div><dt>{t.facts.name}</dt><dd className="mono">{s.name}</dd></div>
+                        <div><dt>{t.facts.runsAs}</dt><dd>{s.account || "—"}</dd></div>
+                        <div><dt>{t.facts.process}</dt><dd>{s.pid ? `PID ${s.pid}${s.sharedProcess ? t.facts.shared : ""}` : t.facts.notRunning}</dd></div>
+                        <div className="wide"><dt>{t.facts.program}</dt><dd className="mono">{s.binaryPath || "—"}</dd></div>
                       </dl>
                       {s.sharedProcess && s.memory > 0 && (
-                        <p className="muted small">* Memory of the shared host process, not of this service alone.</p>
+                        <p className="muted small">{t.sharedMemoryNote}</p>
                       )}
                       <div className="svc-actions">
                         {s.state !== "Running" && s.state !== "Paused" && (
                           <button className="btn primary" disabled={busy === s.name || s.startType === "disabled"} onClick={() => act(s, "start")}>
-                            Start
+                            {t.actions.start}
                           </button>
                         )}
-                        {s.state === "Paused" && <button className="btn" disabled={busy === s.name} onClick={() => act(s, "resume")}>Resume</button>}
+                        {s.state === "Paused" && <button className="btn" disabled={busy === s.name} onClick={() => act(s, "resume")}>{t.actions.resume}</button>}
                         {s.state === "Running" && (
                           <>
-                            <button className="btn" disabled={busy === s.name || !s.canStop || essential} onClick={() => act(s, "restart")}>Restart</button>
-                            <button className="btn danger-ghost" disabled={busy === s.name || !s.canStop || essential} onClick={() => act(s, "stop")}>Stop</button>
-                            {s.canPause && <button className="btn" disabled={busy === s.name} onClick={() => act(s, "pause")}>Pause</button>}
+                            <button className="btn" disabled={busy === s.name || !s.canStop || essential} onClick={() => act(s, "restart")}>{t.actions.restart}</button>
+                            <button className="btn danger-ghost" disabled={busy === s.name || !s.canStop || essential} onClick={() => act(s, "stop")}>{t.actions.stop}</button>
+                            {s.canPause && <button className="btn" disabled={busy === s.name} onClick={() => act(s, "pause")}>{t.actions.pause}</button>}
                           </>
                         )}
                         <span className="svc-start">
-                          <span className="footer-label">Starts</span>
+                          <span className="footer-label">{t.starts}</span>
                           <div className="segmented small">
-                            {SETTABLE.map((t) => (
+                            {SETTABLE.map((st) => (
                               <button
-                                key={t}
-                                className={s.startType === t ? "on" : ""}
-                                disabled={busy === s.name || s.startType === "system" || (essential && t === "disabled")}
-                                onClick={() => s.startType !== t && setStart(s, t)}
+                                key={st}
+                                className={s.startType === st ? "on" : ""}
+                                disabled={busy === s.name || s.startType === "system" || (essential && st === "disabled")}
+                                onClick={() => s.startType !== st && setStart(s, st)}
                               >
-                                {START_LABELS[t]}
+                                {t.start[st]}
                               </button>
                             ))}
                           </div>
                         </span>
-                        {busy === s.name && <span className="muted small">Working…</span>}
+                        {busy === s.name && <span className="muted small">{t.working}</span>}
                       </div>
                       {msg && <p className={`small status-line ${msg.ok ? "ok" : "error"}`}>{msg.text}</p>}
                     </div>
@@ -268,9 +264,9 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
           <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPending(null)}>
             <motion.div className="modal" initial={{ scale: 0.96, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 10 }} onClick={(e) => e.stopPropagation()}>
               <h2>{pending.title}</h2>
-              <p className="muted">{pending.detail || "Apps relying on it may stop working until it runs again."}</p>
+              <p className="muted">{pending.detail || t.confirm.defaultDetail}</p>
               <div className="modal-actions">
-                <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
+                <button className="btn ghost" onClick={() => setPending(null)}>{all.common.cancel}</button>
                 <button
                   className="btn danger"
                   onClick={() => {
@@ -279,7 +275,7 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                     execute(p.service, p.run);
                   }}
                 >
-                  Confirm
+                  {t.confirm.confirm}
                 </button>
               </div>
             </motion.div>
