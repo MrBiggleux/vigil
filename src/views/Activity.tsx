@@ -2,14 +2,17 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { activity, useActivity, type ActivityEvent, type EventLevel, type NotifySettings } from "../lib/activity";
 
-type Filter = "all" | "alerts" | "resolved" | "actions";
+type Filter = "all" | "alerts" | "resolved" | "updates" | "actions";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Everything" },
   { id: "alerts", label: "Problems" },
   { id: "resolved", label: "Back to normal" },
+  { id: "updates", label: "App updates" },
   { id: "actions", label: "Your actions & AI" },
 ];
+
+const SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished updating |Opened (the|a downloaded) installer)/;
 
 export function Activity() {
   const { events, unread } = useActivity();
@@ -26,6 +29,8 @@ export function Activity() {
     const list = [...events].reverse().filter((e) => {
       if (filter === "alerts") return e.kind === "problem";
       if (filter === "resolved") return e.kind === "resolved" || e.kind === "status";
+      // New versions, updates made elsewhere, and the ones you ran from Vigil.
+      if (filter === "updates") return e.kind === "updates" || (e.kind === "action" && SOFTWARE_ACTION.test(e.title));
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;
     });
@@ -172,6 +177,7 @@ function icon(e: ActivityEvent) {
   if (e.kind === "resolved" || e.kind === "status") return "✓";
   if (e.kind === "action") return "↳";
   if (e.kind === "ai") return "✦";
+  if (e.kind === "updates") return "↑";
   return e.level === "critical" ? "!" : "•";
 }
 

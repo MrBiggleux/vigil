@@ -11,6 +11,7 @@
 //! Volontairement sans dépendance à Tauri (le suivi de progression passe par
 //! une closure) : tout ce module se teste avec un simple `cargo test`.
 
+pub mod changes;
 pub mod choco;
 pub mod policy;
 pub mod proc;

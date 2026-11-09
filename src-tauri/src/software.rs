@@ -17,7 +17,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::journal::{EventKind, EventLevel};
 use vigil_core::software::policy::{self, Policies, Policy};
-use vigil_core::software::{self, proc, DetailField, ScannedApp, SourceError, SourceInfo};
+use vigil_core::software::{self, changes, proc, DetailField, ScannedApp, SourceError, SourceInfo};
 
 const SETTINGS_FILE: &str = "software.json";
 const CACHE_FILE: &str = "software-scan.json";
@@ -25,6 +25,12 @@ const NOTIFIED_FILE: &str = "software-notified.json";
 /// Let the session settle before the first background check.
 const STARTUP_DELAY: Duration = Duration::from_secs(120);
 const IDLE: Duration = Duration::from_secs(60 * 60 * 24 * 365);
+/// Packages whose installer Vigil opened (id → when), so the version change
+/// that follows isn't reported as made outside Vigil.
+const OPENED_FILE: &str = "opened-installers.json";
+/// An installer opened longer ago than this no longer explains a change.
+const OPENED_FOR_MS: u64 = 7 * 24 * 3600 * 1000;
+
 const INSTALLER_EXTENSIONS: &[&str] = &["exe", "msi", "msix", "msixbundle", "appx", "appxbundle"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -81,6 +87,7 @@ pub struct SoftwareState {
     scanning: Mutex<bool>,
     icons: Mutex<Option<Vec<IconEntry>>>,
     tx: Mutex<Option<Sender<Msg>>>,
+    opened: Mutex<BTreeMap<String, u64>>,
     /// Updates worth offering (rules applied), for the tray tooltip.
     pub update_count: AtomicU32,
 }
@@ -101,6 +108,9 @@ impl SoftwareState {
             .as_ref()
             .map(|c| count_updates(&c.apps, &settings.policies))
             .unwrap_or(0);
+        let opened: BTreeMap<String, u64> = read(OPENED_FILE)
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
         Self {
             dir,
             settings: Mutex::new(settings),
@@ -108,8 +118,31 @@ impl SoftwareState {
             scanning: Mutex::new(false),
             icons: Mutex::new(None),
             tx: Mutex::new(None),
+            opened: Mutex::new(opened),
             update_count: AtomicU32::new(count),
         }
+    }
+
+    /// Remembers that Vigil opened this package's installer.
+    fn note_opened(&self, id: &str) {
+        if let Ok(mut opened) = self.opened.lock() {
+            let now = now_ms();
+            opened.retain(|_, at| now.saturating_sub(*at) < OPENED_FOR_MS);
+            opened.insert(id.to_owned(), now);
+            self.write(OPENED_FILE, &*opened);
+        }
+    }
+
+    /// Was this package's installer opened by Vigil lately? Forgets it.
+    fn take_opened(&self, id: &str) -> bool {
+        let Ok(mut opened) = self.opened.lock() else {
+            return false;
+        };
+        let recent = opened
+            .remove(id)
+            .is_some_and(|at| now_ms().saturating_sub(at) < OPENED_FOR_MS);
+        self.write(OPENED_FILE, &*opened);
+        recent
     }
 
     fn write(&self, name: &str, value: &impl Serialize) {
@@ -221,8 +254,13 @@ fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
         count_updates(&scan.apps, &settings.policies),
         Ordering::Relaxed,
     );
-    if let Ok(mut c) = state.cache.lock() {
-        *c = Some(scan.clone());
+    let previous = state
+        .cache
+        .lock()
+        .ok()
+        .and_then(|mut c| c.replace(scan.clone()));
+    if let Some(previous) = previous {
+        report_version_changes(app, &previous.apps, &scan.apps);
     }
     let _ = app.emit("software-scan", &scan);
     if announce && settings.background.notify {
@@ -269,6 +307,84 @@ fn mark_updated(app: &AppHandle, manager: &str, id: &str, version: Option<&str>)
         Ordering::Relaxed,
     );
     let _ = app.emit("software-scan", &scan);
+}
+
+/// Puts in Activity the apps whose version changed since the last check.
+/// Vigil's own updates are already in the stored scan, so what is left was
+/// done elsewhere — except installers Vigil opened, which the user finished.
+fn report_version_changes(app: &AppHandle, before: &[ScannedApp], after: &[ScannedApp]) {
+    let state = app.state::<SoftwareState>();
+    let changes = changes::version_changes(before, after);
+    let (finished, outside): (Vec<_>, Vec<_>) =
+        changes.into_iter().partition(|c| state.take_opened(&c.id));
+
+    for c in &finished {
+        crate::activity::record_action(
+            app,
+            EventLevel::Success,
+            format!("Finished updating {}", c.name),
+            format!(
+                "{} → {}, with the installer opened from Vigil.",
+                c.from, c.to
+            ),
+        );
+    }
+    if outside.is_empty() {
+        return;
+    }
+    let line = |c: &changes::VersionChange| {
+        format!(
+            "{}: {} → {}{}",
+            c.name,
+            c.from,
+            c.to,
+            if c.newer { "" } else { " (older version)" }
+        )
+    };
+    let why = "Updated without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator or another tool.";
+    let (title, body) = if outside.len() == 1 {
+        let c = &outside[0];
+        (
+            if c.newer {
+                format!("{} was updated to {}", c.name, c.to)
+            } else {
+                format!("{} went back to version {}", c.name, c.to)
+            },
+            format!("Was {}.\n\n{why}", c.from),
+        )
+    } else {
+        let mut lines: Vec<String> = outside.iter().take(12).map(line).collect();
+        if outside.len() > 12 {
+            lines.push(format!("…and {} more", outside.len() - 12));
+        }
+        (
+            format!("{} apps were updated", outside.len()),
+            format!(
+                "{}\n\n{}\n\n{why}",
+                outside
+                    .iter()
+                    .take(3)
+                    .map(|c| c.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+                    + if outside.len() > 3 { "…" } else { "" },
+                lines.join("\n")
+            ),
+        )
+    };
+    crate::activity::record(
+        app,
+        vigil_core::journal::Event {
+            id: 0,
+            at_ms: now_ms(),
+            kind: EventKind::Updates,
+            level: EventLevel::Info,
+            title,
+            body,
+            subject: Some("updates".into()),
+            read: false,
+        },
+    );
 }
 
 /// Adds an Activity event (and so a notification) for updates not seen before.
@@ -608,6 +724,7 @@ pub async fn software_install_interactive(
     })
     .await
     .map_err(|e| e.to_string())??;
+    app.state::<SoftwareState>().note_opened(&id);
     let label = name.unwrap_or(id);
     crate::activity::record_action(
         &app,
@@ -720,6 +837,17 @@ pub fn software_run_installer(path: String, app: AppHandle) -> Result<(), String
         return Err("Vigil only opens installers from its download folder.".into());
     }
     open_installer(&file)?;
+    // `<download folder>/<package id>/…`: remember which package it updates.
+    if let Some(id) = file
+        .strip_prefix(&base)
+        .ok()
+        .filter(|rest| rest.components().count() > 1)
+        .and_then(|rest| rest.components().next())
+    {
+        let id = id.as_os_str().to_string_lossy();
+        app.state::<SoftwareState>()
+            .note_opened(id.trim_end_matches("-interactive"));
+    }
     crate::activity::record_action(
         &app,
         EventLevel::Info,
