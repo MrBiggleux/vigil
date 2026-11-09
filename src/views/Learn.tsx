@@ -1,21 +1,24 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
-import { GLOSSARY } from "../lib/glossary";
+import { useMemo, useState } from "react";
+import { glossary, type GlossaryId } from "../lib/glossary";
+import { useT } from "../i18n";
 
 export function Learn() {
-  const [open, setOpen] = useState<string | null>(GLOSSARY[0].id);
+  const t = useT();
+  const l = t.insights.learn;
+  // React tip: rebuilt only when the language changes (t is a new object then).
+  const entries = useMemo(() => glossary(t), [t]);
+  const [open, setOpen] = useState<GlossaryId | null>("cpu");
   return (
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Learn</h1>
-          <p className="muted">
-            The words Task Manager, Process Explorer and RAMMap use — explained without jargon.
-          </p>
+          <h1>{l.title}</h1>
+          <p className="muted">{l.intro}</p>
         </div>
       </header>
       <div className="glossary">
-        {GLOSSARY.map((g) => {
+        {entries.map((g) => {
           const isOpen = open === g.id;
           return (
             <motion.article layout key={g.id} className={`card gloss ${isOpen ? "open" : ""}`} transition={{ duration: 0.2 }}>
@@ -39,10 +42,10 @@ export function Learn() {
                       <p key={p}>{p}</p>
                     ))}
                     <p className="gloss-meta">
-                      <span>Also called</span> {g.aka}
+                      <span>{l.aka}</span> {g.aka}
                     </p>
                     <p className="gloss-meta">
-                      <span>Where to find it</span> {g.seenIn}
+                      <span>{l.seenIn}</span> {g.seenIn}
                     </p>
                   </motion.div>
                 )}

@@ -11,6 +11,7 @@ import { bytes, pct, rate, ratio, tone } from "../lib/format";
 import type { AppGroup, Insight, Report } from "../lib/types";
 import type { RequestAi } from "../App";
 import { SparkleIcon } from "../components/Icons";
+import { useT } from "../i18n";
 
 interface Props {
   report: Report;
@@ -21,6 +22,8 @@ interface Props {
 }
 
 export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }: Props) {
+  const t = useT();
+  const o = t.overview;
   const { cpu, memory, machine } = report;
   const memPct = ratio(memory.used, memory.total);
   const commit = memory.commit;
@@ -41,44 +44,40 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
       <div className="hero-row">
         <HealthHero report={report} />
         <button className="btn ai-cta" onClick={() => onAskAi({})}>
-          <SparkleIcon width={16} height={16} /> Analyze with AI
+          <SparkleIcon width={16} height={16} /> {o.analyzeWithAi}
         </button>
       </div>
 
       <div className="metric-grid">
         <MetricCard
-          title="Processor"
+          title={o.cpu.title}
           color="var(--m-cpu)"
-          tip="How hard the processor is working right now. Sustained values above 80% make everything feel slow."
+          tip={o.cpu.tip}
           value={cpu.usage}
           big={pct(cpu.usage)}
           spark={history.map((h) => h.cpu)}
           lines={[
             busyCores === 0
-              ? `All ${machine.logicalCores} cores have spare capacity.`
-              : `${busyCores} of ${machine.logicalCores} cores are more than half busy.`,
+              ? o.cpu.allCoresFree(machine.logicalCores)
+              : o.cpu.busyCores(busyCores, machine.logicalCores),
           ]}
         />
         <MetricCard
-          title="Physical memory"
+          title={o.memory.title}
           color="var(--m-memory)"
-          tip="RAM: the fast memory apps use for what they are working on. Above ~85%, Windows starts pushing data to the disk."
+          tip={o.memory.tip}
           value={memPct}
           busyAt={75}
           hotAt={90}
           big={pct(memPct)}
           spark={history.map((h) => h.memory)}
-          lines={[`${bytes(memory.used)} of ${bytes(memory.total)} in use`, `${bytes(memory.available)} available`]}
+          lines={[o.memory.inUse(bytes(memory.used), bytes(memory.total)), o.memory.available(bytes(memory.available))]}
         />
         <MetricCard
-          title={commit ? "Virtual memory" : "Swap"}
+          title={commit ? o.virtual.title : o.virtual.swapTitle}
           color="var(--m-memory)"
           dashed
-          tip={
-            commit
-              ? "Memory apps have reserved (RAM + page file). If it reaches the limit, apps crash or refuse to open."
-              : "Memory pushed out to disk because RAM was short."
-          }
+          tip={commit ? o.virtual.tip : o.virtual.swapTip}
           value={virtPct}
           busyAt={75}
           hotAt={90}
@@ -86,19 +85,19 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
           spark={history.map((h) => h.commit ?? 0)}
           lines={
             commit
-              ? [`${bytes(commit.total)} reserved`, `limit ${bytes(commit.limit)}`]
-              : [`${bytes(memory.swapUsed)} of ${bytes(memory.swapTotal)} used`]
+              ? [o.virtual.reserved(bytes(commit.total)), o.virtual.limit(bytes(commit.limit))]
+              : [o.virtual.swapUsed(bytes(memory.swapUsed), bytes(memory.swapTotal))]
           }
         />
         <MetricCard
-          title="Disk activity"
+          title={o.disk.title}
           color="var(--m-disk)"
-          tip="Data apps read from and write to your drives each second. Long bursts make apps slow to open and save."
+          tip={o.disk.tip}
           big={rate(diskRead + diskWrite)}
           spark={history.map((h) => (h.disk / diskPeak) * 100)}
           lines={[
-            `${rate(diskRead)} read · ${rate(diskWrite)} written`,
-            diskTop && diskTop.diskRead + diskTop.diskWrite > 0 ? `Busiest: ${diskTop.displayName}` : "Nothing is using the disk much.",
+            o.disk.readWritten(rate(diskRead), rate(diskWrite)),
+            diskTop && diskTop.diskRead + diskTop.diskWrite > 0 ? o.disk.busiest(diskTop.displayName) : o.disk.quiet,
           ]}
         />
       </div>
@@ -106,12 +105,12 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
       <div className="two-col">
         <section className="card">
           <header className="card-head">
-            <h2>Who is using what</h2>
+            <h2>{o.consumers.title}</h2>
             <span className="mini-legend">
-              <span><span className="metric-dot" style={{ background: "var(--m-memory)" }} />Memory</span>
-              <span><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />Processor</span>
+              <span><span className="metric-dot" style={{ background: "var(--m-memory)" }} />{o.consumers.memory}</span>
+              <span><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />{o.consumers.processor}</span>
             </span>
-            <button className="link" onClick={() => onNavigate("apps")}>All apps →</button>
+            <button className="link" onClick={() => onNavigate("apps")}>{o.consumers.allApps}</button>
           </header>
           <ul className="consumer-list">
             <AnimatePresence initial={false}>
@@ -121,7 +120,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
                     <span className={`cat-dot cat-${app.category}`} />
                     <strong>{app.displayName}</strong>
                     <span className="consumer-figures">
-                      {bytes(app.memory)} · {pct(app.cpu)} CPU
+                      {bytes(app.memory)} · {pct(app.cpu)} {o.consumers.cpu}
                     </span>
                   </div>
                   <div className="dual-bar">
@@ -137,14 +136,14 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
 
         <section className="card">
           <header className="card-head">
-            <h2>What Vigil noticed</h2>
-            <button className="link" onClick={() => onNavigate("insights")}>All insights →</button>
+            <h2>{o.noticed.title}</h2>
+            <button className="link" onClick={() => onNavigate("insights")}>{o.noticed.allInsights}</button>
           </header>
           <div className="insight-stack">
             <AnimatePresence initial={false} mode="popLayout">
               {alerts.length === 0 ? (
                 <motion.p key="none" className="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  Nothing worth worrying about right now.
+                  {o.noticed.none}
                 </motion.p>
               ) : (
                 alerts.map((i) => <InsightCard key={i.id} insight={i} compact onAsk={onAskInsight} />)
@@ -173,9 +172,8 @@ interface MetricCardProps {
   hotAt?: number;
 }
 
-const STATUS: Record<string, string> = { busy: "Busy", hot: "Very high" };
-
 function MetricCard({ title, tip, color, dashed, value, big, spark, lines, busyAt, hotAt }: MetricCardProps) {
+  const status = useT().overview.status;
   const state = value === undefined ? "calm" : tone(value, busyAt, hotAt);
   return (
     // React tip: a CSS variable set in `style` flows to every child, so the gauge
@@ -186,9 +184,9 @@ function MetricCard({ title, tip, color, dashed, value, big, spark, lines, busyA
           <span className={`metric-dot ${dashed ? "hollow" : ""}`} />
           {title} <InfoTip text={tip} />
         </h2>
-        {STATUS[state] && (
+        {state !== "calm" && (
           <span className={`status-chip tone-${state}`}>
-            <span aria-hidden>{state === "hot" ? "▲" : "●"}</span> {STATUS[state]}
+            <span aria-hidden>{state === "hot" ? "▲" : "●"}</span> {status[state]}
           </span>
         )}
       </header>

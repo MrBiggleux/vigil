@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { isDesktop } from "./backend";
+import { getT } from "../i18n";
 
 export interface EndReport {
   ended: string[];
@@ -16,10 +17,10 @@ export async function endProcesses(pids: number[], tree: boolean): Promise<EndRe
 }
 
 export function describeReport(r: EndReport): string {
+  const t = getT().apps.endResult;
   const parts: string[] = [];
-  if (r.ended.length) parts.push(`Ended ${r.ended.length} process${r.ended.length > 1 ? "es" : ""}.`);
-  if (r.failed.length)
-    parts.push(`${r.failed.length} could not be ended (they may run as administrator — start Vigil as administrator to end them).`);
-  if (r.refused.length) parts.push(`${r.refused.length} protected Windows process(es) were left alone.`);
-  return parts.join(" ") || "Nothing to end.";
+  if (r.ended.length) parts.push(t.ended(r.ended.length));
+  if (r.failed.length) parts.push(t.failed(r.failed.length));
+  if (r.refused.length) parts.push(t.refused(r.refused.length));
+  return parts.join(" ") || t.nothing;
 }

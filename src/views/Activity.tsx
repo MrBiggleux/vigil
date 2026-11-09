@@ -1,20 +1,20 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { activity, useActivity, type ActivityEvent, type EventLevel, type NotifySettings } from "../lib/activity";
+import { getT, intlTag, useT } from "../i18n";
 
 type Filter = "all" | "alerts" | "resolved" | "updates" | "actions";
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "Everything" },
-  { id: "alerts", label: "Problems" },
-  { id: "resolved", label: "Back to normal" },
-  { id: "updates", label: "Installed apps" },
-  { id: "actions", label: "Your actions & AI" },
-];
+const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "actions"];
 
-const SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
+// Titles of the software actions Vigil records (src-tauri/src/software.rs), in English and French:
+// the journal keeps each event in the language it was written in.
+const SOFTWARE_ACTION =
+  /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer|Mise à jour |Mis à jour |Impossible de mettre à jour |Installation terminée|Programme d'installation|Ouverture du programme d'installation|.+ mis à jour$)/;
 
 export function Activity() {
+  const t = useT();
+  const a = t.activity;
   const { events, unread } = useActivity();
   const [filter, setFilter] = useState<Filter>("all");
   // Remember which events were new when the view opened, then mark them read.
@@ -36,39 +36,36 @@ export function Activity() {
     });
     const days = new Map<string, ActivityEvent[]>();
     for (const e of list) {
-      const key = dayLabel(e.atMs);
+      const key = dayLabel(e.atMs, t.common.time);
       days.set(key, [...(days.get(key) ?? []), e]);
     }
     return [...days.entries()];
-  }, [events, filter]);
+  }, [events, filter, t]);
 
   return (
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Activity</h1>
-          <p className="muted">
-            What happened on your PC — problems, when they went away, and what you did about them. Vigil keeps
-            watching from the tray, so nothing is missed while you are away.
-          </p>
+          <h1>{a.title}</h1>
+          <p className="muted">{a.intro}</p>
         </div>
-        <button className="btn ghost" onClick={() => activity.clear()} disabled={events.length === 0}>Clear history</button>
+        <button className="btn ghost" onClick={() => activity.clear()} disabled={events.length === 0}>{a.clear}</button>
       </header>
 
       <div className="activity-layout">
         <section className="card">
           <div className="chips left">
             {FILTERS.map((f) => (
-              <button key={f.id} className={`chip ${filter === f.id ? "selected" : ""}`} onClick={() => setFilter(f.id)}>
-                {f.label}
+              <button key={f} className={`chip ${filter === f ? "selected" : ""}`} onClick={() => setFilter(f)}>
+                {a.filters[f]}
               </button>
             ))}
           </div>
 
           {shown.length === 0 && (
             <div className="empty-state">
-              <h2>Nothing to report</h2>
-              <p className="muted">Vigil records an event when something lasts long enough to matter.</p>
+              <h2>{a.empty}</h2>
+              <p className="muted">{a.emptyText}</p>
             </div>
           )}
 
@@ -110,6 +107,7 @@ export function Activity() {
 }
 
 function NotificationSettings() {
+  const n = useT().activity.notify;
   const [s, setS] = useState<NotifySettings | null>(null);
   useEffect(() => {
     activity.settings().then(setS);
@@ -122,24 +120,24 @@ function NotificationSettings() {
     activity.saveSettings(next);
   };
   const levels: { id: EventLevel; label: string }[] = [
-    { id: "critical", label: "Only serious problems" },
-    { id: "warning", label: "Problems" },
-    { id: "info", label: "Everything" },
+    { id: "critical", label: n.levels.critical },
+    { id: "warning", label: n.levels.warning },
+    { id: "info", label: n.levels.info },
   ];
 
   return (
     <section className="card notify-settings">
-      <h2>Notifications</h2>
+      <h2>{n.title}</h2>
       <label className="toggle">
         <input type="checkbox" checked={s.system} onChange={(e) => update({ system: e.target.checked })} />
         <span className="toggle-track" />
         <div>
-          <strong>Windows notifications</strong>
-          <small>Pop up in the corner of the screen and stay in the notification centre.</small>
+          <strong>{n.system}</strong>
+          <small>{n.systemHint}</small>
         </div>
       </label>
       <div className={`notify-group ${s.system ? "" : "disabled"}`}>
-        <span className="footer-label">Notify me about</span>
+        <span className="footer-label">{n.about}</span>
         <div className="segmented small">
           {levels.map((l) => (
             <button key={l.id} className={s.minLevel === l.id ? "on" : ""} onClick={() => update({ minLevel: l.id })} disabled={!s.system}>
@@ -151,24 +149,21 @@ function NotificationSettings() {
           <input type="checkbox" checked={s.resolved} onChange={(e) => update({ resolved: e.target.checked })} disabled={!s.system} />
           <span className="toggle-track" />
           <div>
-            <strong>When things go back to normal</strong>
-            <small>So you know you can stop worrying.</small>
+            <strong>{n.resolved}</strong>
+            <small>{n.resolvedHint}</small>
           </div>
         </label>
         <label className="toggle">
           <input type="checkbox" checked={s.onlyInBackground} onChange={(e) => update({ onlyInBackground: e.target.checked })} disabled={!s.system} />
           <span className="toggle-track" />
           <div>
-            <strong>Only when Vigil is in the background</strong>
-            <small>While you are looking at Vigil, alerts appear inside the app instead.</small>
+            <strong>{n.background}</strong>
+            <small>{n.backgroundHint}</small>
           </div>
         </label>
-        <button className="btn" onClick={() => activity.test()} disabled={!s.system}>Send a test notification</button>
+        <button className="btn" onClick={() => activity.test()} disabled={!s.system}>{n.test}</button>
       </div>
-      <p className="muted small">
-        Vigil waits until a problem lasts at least 10 seconds before telling you, and won't repeat the same alert within
-        15 minutes.
-      </p>
+      <p className="muted small">{n.footer}</p>
     </section>
   );
 }
@@ -181,23 +176,26 @@ function icon(e: ActivityEvent) {
   return e.level === "critical" ? "!" : "•";
 }
 
-function dayLabel(ms: number) {
+function dayLabel(ms: number, time: { today: string; yesterday: string }) {
   const d = new Date(ms);
   const today = new Date();
   const yesterday = new Date(Date.now() - 86_400_000);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  if (d.toDateString() === today.toDateString()) return time.today;
+  if (d.toDateString() === yesterday.toDateString()) return time.yesterday;
+  const label = d.toLocaleDateString(intlTag(), { weekday: "long", day: "numeric", month: "long" });
+  return label.charAt(0).toUpperCase() + label.slice(1); // "lundi 9 novembre" → "Lundi 9 novembre"
 }
 
 export function timeLabel(ms: number) {
-  return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString(intlTag(), { hour: "2-digit", minute: "2-digit" });
 }
 
+/** "5 min ago" / "il y a 5 min", in the current language. */
 export function agoLabel(ms: number) {
+  const t = getT();
   const m = Math.round((Date.now() - ms) / 60_000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
+  if (m < 1) return t.activity.ago.justNow;
+  if (m < 60) return t.common.time.minutesAgo(m);
   const h = Math.round(m / 60);
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+  return h < 24 ? t.activity.ago.hours(h) : t.activity.ago.days(Math.round(h / 24));
 }

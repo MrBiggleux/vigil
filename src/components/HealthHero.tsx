@@ -1,8 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { Report } from "../lib/types";
 import { duration } from "../lib/format";
+import { useT } from "../i18n";
 
 export function HealthHero({ report }: { report: Report }) {
+  const t = useT();
   const { health, machine } = report;
   return (
     <section className={`hero status-${health.status}`}>
@@ -25,7 +27,7 @@ export function HealthHero({ report }: { report: Report }) {
         </AnimatePresence>
         <p className="hero-sub">{health.subline}</p>
         <p className="hero-meta">
-          {machine.hostName} · {machine.osName} · {machine.cpuBrand} · on for {duration(report.uptimeSecs)}
+          {machine.hostName} · {machine.osName} · {machine.cpuBrand} · {t.overview.hero.uptime(duration(report.uptimeSecs))}
         </p>
       </div>
     </section>

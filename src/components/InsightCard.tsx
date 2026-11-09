@@ -1,8 +1,7 @@
 import { motion } from "motion/react";
 import type { Insight } from "../lib/types";
 import { BulbIcon, SparkleIcon } from "./Icons";
-
-const LABEL = { critical: "Needs attention", warning: "Worth a look", info: "Good to know" } as const;
+import { useT } from "../i18n";
 
 interface Props {
   insight: Insight;
@@ -11,6 +10,7 @@ interface Props {
 }
 
 export function InsightCard({ insight, compact = false, onAsk }: Props) {
+  const t = useT().overview.insightCard;
   return (
     <motion.article
       layout
@@ -21,11 +21,11 @@ export function InsightCard({ insight, compact = false, onAsk }: Props) {
       className={`insight sev-${insight.severity}`}
     >
       <div className="insight-head">
-        <span className="sev-pill">{LABEL[insight.severity]}</span>
+        <span className="sev-pill">{t.severity[insight.severity]}</span>
         <h3>{insight.title}</h3>
         {onAsk && (
-          <button className="ask-ai" onClick={() => onAsk(insight)} title="Ask the AI about this">
-            <SparkleIcon width={13} height={13} /> Ask AI
+          <button className="ask-ai" onClick={() => onAsk(insight)} title={t.askTitle}>
+            <SparkleIcon width={13} height={13} /> {t.ask}
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { activity, useActivity, type ActivityEvent } from "../lib/activity";
+import { useT } from "../i18n";
 
 /** In-app notifications, bottom-right. Click one to open Activity. */
 export function Toasts({ onOpen, suppressed }: { onOpen: () => void; suppressed: boolean }) {
@@ -16,6 +17,7 @@ export function Toasts({ onOpen, suppressed }: { onOpen: () => void; suppressed:
 }
 
 function Toast({ event, onOpen }: { event: ActivityEvent; onOpen: () => void }) {
+  const dismiss = useT().overview.toast.dismiss;
   useEffect(() => {
     const t = window.setTimeout(() => activity.dismissToast(event.id), event.level === "critical" ? 12000 : 7000);
     return () => window.clearTimeout(t);
@@ -44,7 +46,7 @@ function Toast({ event, onOpen }: { event: ActivityEvent; onOpen: () => void }) 
           e.stopPropagation();
           activity.dismissToast(event.id);
         }}
-        aria-label="Dismiss"
+        aria-label={dismiss}
       >
         ✕
       </button>

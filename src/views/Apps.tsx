@@ -8,15 +8,11 @@ import { describeReport, endProcesses } from "../lib/control";
 import { InfoTip } from "../components/InfoTip";
 import { bytes, pct, rate, ratio } from "../lib/format";
 import type { AppGroup, Report } from "../lib/types";
+import { useT } from "../i18n";
 
 type SortKey = "memory" | "cpu" | "virtualMemory" | "disk";
 
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: "memory", label: "Memory" },
-  { key: "cpu", label: "Processor" },
-  { key: "virtualMemory", label: "Virtual memory" },
-  { key: "disk", label: "Disk" },
-];
+const SORTS: SortKey[] = ["memory", "cpu", "virtualMemory", "disk"];
 
 const metric = (a: AppGroup, key: SortKey) => (key === "disk" ? a.diskRead + a.diskWrite : a[key]);
 
@@ -27,12 +23,6 @@ const FORMAT: Record<SortKey, (v: number) => string> = {
   memory: (v) => bytes(v),
   virtualMemory: (v) => bytes(v),
   disk: (v) => rate(v),
-};
-const CHART_TITLE: Record<SortKey, string> = {
-  cpu: "Processor use",
-  memory: "Memory use",
-  virtualMemory: "Virtual memory",
-  disk: "Disk activity",
 };
 const SLOTS = 4;
 
@@ -78,6 +68,8 @@ function useStableSlots(keys: string[]): Map<string, number> {
 }
 
 export function Apps({ report, history, onAskAi }: { report: Report; history: HistoryPoint[]; onAskAi: RequestAi }) {
+  const t = useT();
+  const m = t.apps;
   const [sort, setSort] = useState<SortKey>("memory");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -116,30 +108,27 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Apps</h1>
-          <p className="muted">
-            {report.apps.length} apps running as {report.apps.reduce((n, a) => n + a.processCount, 0)} processes.
-            Click a row to see what it is and the processes behind it.
-          </p>
+          <h1>{m.title}</h1>
+          <p className="muted">{m.intro(report.apps.length, report.apps.reduce((n, app) => n + app.processCount, 0))}</p>
         </div>
       </header>
 
       <div className="toolbar">
         <label className="search">
           <SearchIcon />
-          <input placeholder="Find an app…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder={m.search} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="segmented">
-          {SORTS.map((s) => (
+          {SORTS.map((key) => (
             <button
-              key={s.key}
-              className={sort === s.key ? "on" : ""}
+              key={key}
+              className={sort === key ? "on" : ""}
               onClick={() => {
-                setSort(s.key);
+                setSort(key);
                 setResorts((n) => n + 1);
               }}
             >
-              {s.label}
+              {m.sorts[key]}
             </button>
           ))}
         </div>
@@ -147,9 +136,9 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
           className={`btn sort-pause ${paused ? "on" : ""}`}
           aria-pressed={paused}
           onClick={() => setPaused((p) => !p)}
-          title={paused ? "Rows keep their place. Click to sort live again." : "Keep rows in place while you read (they still update)."}
+          title={paused ? m.resumeTip : m.pauseTip}
         >
-          {paused ? "▶ Resume sorting" : "❚❚ Pause sorting"}
+          {paused ? m.resume : m.pause}
         </button>
       </div>
 
@@ -157,18 +146,18 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
 
       <div className="table card">
         <div className="table-row table-header">
-          <span>App</span>
+          <span>{m.columns.app}</span>
           <span className="num">
-            <span className="metric-dot" style={{ "--metric": "var(--m-cpu)", background: "var(--m-cpu)" } as React.CSSProperties} /> Processor <InfoTip text="Share of the whole processor this app uses right now." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-cpu)", background: "var(--m-cpu)" } as React.CSSProperties} /> {m.columns.processor} <InfoTip text={m.columns.processorTip} />
           </span>
           <span className="num">
-            <span className="metric-dot" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> Memory <InfoTip text="RAM used by the app and the helper processes it started (private working set) — the same figure as Task Manager." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> {m.columns.memory} <InfoTip text={m.columns.memoryTip} />
           </span>
           <span className="num">
-            <span className="metric-dot hollow" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> Virtual <InfoTip text="Memory the app has reserved. It counts against the commit limit even when not in RAM." />
+            <span className="metric-dot hollow" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> {m.columns.virtual} <InfoTip text={m.columns.virtualTip} />
           </span>
           <span className="num">
-            <span className="metric-dot" style={{ "--metric": "var(--m-disk)", background: "var(--m-disk)" } as React.CSSProperties} /> Disk <InfoTip text="Data read from and written to the drive each second." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-disk)", background: "var(--m-disk)" } as React.CSSProperties} /> {m.columns.disk} <InfoTip text={m.columns.diskTip} />
           </span>
         </div>
 
@@ -183,7 +172,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                     <span className={`cat-dot cat-${app.category}`} />
                     <span className="name-text">
                       {slots.has(app.key) && (
-                        <span className="series-swatch" style={{ background: `var(--series-${slots.get(app.key)})` }} title="Shown in the chart above" />
+                        <span className="series-swatch" style={{ background: `var(--series-${slots.get(app.key)})` }} title={m.inChart} />
                       )}
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
@@ -209,13 +198,13 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                         <div className="app-summary-row">
                           <p className="app-summary">{app.summary}</p>
                           <button className="ask-ai" onClick={() => onAskAi({ appKey: app.key })}>
-                            <SparkleIcon width={13} height={13} /> Ask AI about {app.displayName}
+                            <SparkleIcon width={13} height={13} /> {m.askAbout(app.displayName)}
                           </button>
                         </div>
                         {app.description && <p className="muted">{app.description}</p>}
                         {app.tip && <p className="tip">💡 {app.tip}</p>}
                         <p className="muted small">
-                          {pct(ratio(app.memory, total), 1)} of your RAM · category: {app.category}
+                          {m.ramShare(pct(ratio(app.memory, total), 1), m.categories[app.category])}
                         </p>
                         <AppOverTime app={app} history={history} />
                         <ProcessTable app={app} />
@@ -227,7 +216,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
             );
           })}
         </AnimatePresence>
-        {apps.length === 0 && <p className="empty">No app matches “{query}”.</p>}
+        {apps.length === 0 && <p className="empty">{m.noMatch(query)}</p>}
       </div>
     </div>
   );
@@ -240,6 +229,7 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
   slots: Map<string, number>;
   sort: SortKey;
 }) {
+  const t = useT();
   const idx = SAMPLE_INDEX[sort];
   const series: Series[] = useMemo(
     () =>
@@ -251,26 +241,23 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
       })).concat({
         // The overall figure, in neutral grey so the apps keep the colours.
         id: "__total",
-        label: sort === "virtualMemory" ? "All apps" : "Whole PC",
+        label: sort === "virtualMemory" ? t.common.chart.allApps : t.common.chart.wholePc,
         color: "var(--series-total)",
         values: history.map((h) => wholePc(h, sort)),
       }),
-    [keys, slots, history, idx, apps, sort],
+    [keys, slots, history, idx, apps, sort, t],
   );
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0;
   return (
     <section className="card apps-chart">
       <header className="card-head">
         <div>
-          <h2>{CHART_TITLE[sort]} over time</h2>
-          <p className="muted small">
-            The whole PC and the {keys.length} biggest apps by {SORTS.find((s) => s.key === sort)?.label.toLowerCase()}
-            {minutes > 0 ? `, over the last ${minutes} min` : ""} — since Vigil opened, up to 10 minutes. Hover to compare.
-          </p>
+          <h2>{t.apps.chart.titles[sort]}</h2>
+          <p className="muted small">{t.apps.chart.intro(keys.length, t.apps.sortsInline[sort], minutes)}</p>
         </div>
       </header>
       {history.length < 3 || series.length === 0 ? (
-        <p className="empty">Collecting a few measurements…</p>
+        <p className="empty">{t.apps.chart.collecting}</p>
       ) : (
         <LineChart
           series={series}
@@ -278,7 +265,7 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
           format={FORMAT[sort]}
           binary={sort === "memory" || sort === "virtualMemory"}
           height={200}
-          label={`${CHART_TITLE[sort]} over time for ${series.map((s) => s.label).join(", ")}`}
+          label={t.apps.chart.label(t.apps.chart.titles[sort], series.map((s) => s.label).join(", "))}
         />
       )}
     </section>
@@ -287,36 +274,37 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
 
 /** One app's processor and memory over time, in the measure colours. */
 function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] }) {
+  const t = useT();
   const times = history.map((h) => h.t);
   if (history.length < 3) return null;
   const pick = (i: number) => history.map((h) => h.apps[app.key]?.[i] ?? null);
   return (
     <div className="app-charts">
       <div>
-        <h4><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />Processor</h4>
+        <h4><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />{t.apps.chart.processor}</h4>
         <LineChart
           series={[
             { id: "cpu", label: app.displayName, color: "var(--m-cpu)", values: pick(0) },
-            { id: "total", label: "Whole PC", color: "var(--series-total)", values: history.map((h) => h.cpu) },
+            { id: "total", label: t.common.chart.wholePc, color: "var(--series-total)", values: history.map((h) => h.cpu) },
           ]}
           times={times}
           format={FORMAT.cpu}
           height={120}
-          label={`${app.displayName}: processor use over time`}
+          label={t.apps.chart.appCpuLabel(app.displayName)}
         />
       </div>
       <div>
-        <h4><span className="metric-dot" style={{ background: "var(--m-memory)" }} />Memory</h4>
+        <h4><span className="metric-dot" style={{ background: "var(--m-memory)" }} />{t.apps.chart.memory}</h4>
         <LineChart
           series={[
             { id: "memory", label: app.displayName, color: "var(--m-memory)", values: pick(1) },
-            { id: "total", label: "Whole PC", color: "var(--series-total)", values: history.map((h) => h.memoryUsed) },
+            { id: "total", label: t.common.chart.wholePc, color: "var(--series-total)", values: history.map((h) => h.memoryUsed) },
           ]}
           times={times}
           format={FORMAT.memory}
           binary
           height={120}
-          label={`${app.displayName}: memory use over time`}
+          label={t.apps.chart.appMemoryLabel(app.displayName)}
         />
       </div>
     </div>
@@ -331,6 +319,8 @@ interface PendingEnd {
 }
 
 function ProcessTable({ app }: { app: AppGroup }) {
+  const t = useT();
+  const pr = t.apps.proc;
   const [showAll, setShowAll] = useState(false);
   const [pending, setPending] = useState<PendingEnd | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -357,22 +347,22 @@ function ProcessTable({ app }: { app: AppGroup }) {
             setPending({
               pids: roots,
               tree: true,
-              title: `End ${app.displayName}?`,
-              detail: `All ${app.processCount} of its processes will be closed. Unsaved work in ${app.displayName} will be lost.`,
+              title: pr.endAppTitle(app.displayName),
+              detail: pr.endAppDetail(app.displayName, app.processCount),
             })
           }
         >
-          End task
+          {pr.endTask}
         </button>
         {result && <span className="muted small">{result}</span>}
       </div>
       <div className="proc-table">
         <div className="proc-row proc-header">
-          <span>Process</span>
-          <span className="num">PID</span>
-          <span className="num">CPU</span>
-          <span className="num">Memory</span>
-          <span>Command line</span>
+          <span>{pr.process}</span>
+          <span className="num">{pr.pid}</span>
+          <span className="num">{pr.cpu}</span>
+          <span className="num">{pr.memory}</span>
+          <span>{pr.commandLine}</span>
           <span />
         </div>
         {rows.map((p) => (
@@ -386,7 +376,7 @@ function ProcessTable({ app }: { app: AppGroup }) {
             <span className="num">{bytes(p.memory)}</span>
             <span
               className="ellipsis mono cmdline"
-              title={p.commandLine ? `${p.commandLine}\n\nClick to copy` : "Not available (protected process)"}
+              title={p.commandLine ? `${p.commandLine}\n\n${pr.clickToCopy}` : pr.notAvailable}
               onClick={() => p.commandLine && navigator.clipboard.writeText(p.commandLine)}
             >
               {p.commandLine || "—"}
@@ -395,10 +385,10 @@ function ProcessTable({ app }: { app: AppGroup }) {
               <button
                 className="mini-btn danger"
                 onClick={() =>
-                  setPending({ pids: [p.pid], tree: false, title: `End ${p.name}?`, detail: `Process ${p.pid} will be closed immediately.` })
+                  setPending({ pids: [p.pid], tree: false, title: pr.endOneTitle(p.name), detail: pr.endOneDetail(p.pid) })
                 }
               >
-                End
+                {pr.end}
               </button>
               {hasChildren(p.pid) && (
                 <button
@@ -407,12 +397,12 @@ function ProcessTable({ app }: { app: AppGroup }) {
                     setPending({
                       pids: [p.pid],
                       tree: true,
-                      title: `End ${p.name} and everything it started?`,
-                      detail: `Process ${p.pid} and all its child processes will be closed immediately.`,
+                      title: pr.endTreeTitle(p.name),
+                      detail: pr.endTreeDetail(p.pid),
                     })
                   }
                 >
-                  End tree
+                  {pr.endTree}
                 </button>
               )}
             </span>
@@ -420,7 +410,7 @@ function ProcessTable({ app }: { app: AppGroup }) {
         ))}
         {app.processes.length > rows.length && (
           <button className="link small more-procs" onClick={() => setShowAll(true)}>
-            Show {app.processes.length - rows.length} more processes
+            {pr.showMore(app.processes.length - rows.length)}
           </button>
         )}
       </div>
@@ -430,10 +420,10 @@ function ProcessTable({ app }: { app: AppGroup }) {
           <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPending(null)}>
             <motion.div className="modal" initial={{ scale: 0.96, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 10 }} onClick={(e) => e.stopPropagation()}>
               <h2>{pending.title}</h2>
-              <p className="muted">{pending.detail} Protected Windows processes are never ended.</p>
+              <p className="muted">{pending.detail} {pr.protectedNote}</p>
               <div className="modal-actions">
-                <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
-                <button className="btn danger" disabled={busy} onClick={confirm}>{busy ? "Ending…" : "End"}</button>
+                <button className="btn ghost" onClick={() => setPending(null)}>{t.common.cancel}</button>
+                <button className="btn danger" disabled={busy} onClick={confirm}>{busy ? pr.ending : pr.end}</button>
               </div>
             </motion.div>
           </motion.div>

@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { InfoTip } from "../components/InfoTip";
 import { bytes, pct, ratio, share } from "../lib/format";
 import type { Report } from "../lib/types";
+import { intlTag, useT } from "../i18n";
 
 interface Segment {
   id: string;
@@ -12,6 +13,8 @@ interface Segment {
 
 /** A simplified, friendly take on RAMMap: where does the memory go? */
 export function Memory({ report }: { report: Report }) {
+  const t = useT().memory;
+  const sg = t.segments;
   const m = report.memory;
   const c = m.commit;
   const kernel = c ? c.kernelPaged + c.kernelNonpaged : 0;
@@ -19,10 +22,10 @@ export function Memory({ report }: { report: Report }) {
   const other = Math.max(0, m.used - apps - kernel);
 
   const segments: Segment[] = [
-    { id: "apps", label: "Apps", value: apps, explain: "Memory your apps are actively using (their working sets)." },
-    ...(c ? [{ id: "kernel", label: "Windows & drivers", value: kernel, explain: "Memory used by Windows itself and hardware drivers." }] : []),
-    { id: "other", label: "Other in use", value: other, explain: "Shared memory, compressed memory and system bookkeeping." },
-    { id: "free", label: "Available", value: m.available, explain: "Ready for new work. Part of it may hold cached files, handed back instantly when needed." },
+    { id: "apps", value: apps, ...sg.apps },
+    ...(c ? [{ id: "kernel", value: kernel, ...sg.kernel }] : []),
+    { id: "other", value: other, ...sg.other },
+    { id: "free", value: m.available, ...sg.free },
   ];
 
   const commitPct = c ? ratio(c.total, c.limit) : 0;
@@ -33,17 +36,15 @@ export function Memory({ report }: { report: Report }) {
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Memory</h1>
-          <p className="muted">
-            You have {bytes(m.total)} of RAM. {pct(ratio(m.used, m.total))} is in use — {share(ratio(m.used, m.total))} of it.
-          </p>
+          <h1>{t.title}</h1>
+          <p className="muted">{t.intro(bytes(m.total), pct(ratio(m.used, m.total)), share(ratio(m.used, m.total)))}</p>
         </div>
       </header>
 
       <section className="card">
         <header className="card-head">
           <h2>
-            Where your RAM goes <InfoTip text="Physical memory, split by who is using it. Similar to RAMMap's 'Use Counts' view, simplified." />
+            {t.whereTitle} <InfoTip text={t.whereTip} />
           </h2>
         </header>
         <div className="stack-bar">
@@ -78,38 +79,37 @@ export function Memory({ report }: { report: Report }) {
           <section className="card">
             <header className="card-head">
               <h2>
-                Virtual memory (commit) <InfoTip text="Total memory apps have reserved. Windows must be able to back every reservation with RAM or the page file." />
+                {t.commit.title} <InfoTip text={t.commit.tip} />
               </h2>
             </header>
             <div className="commit-bar">
               <motion.span className="commit-fill" animate={{ width: `${commitPct}%` }} transition={{ type: "spring", stiffness: 120, damping: 24 }} />
-              <span className="commit-marker" style={{ left: `${ratio(m.total, c.limit)}%` }} title="Size of your RAM" />
+              <span className="commit-marker" style={{ left: `${ratio(m.total, c.limit)}%` }} title={t.commit.ramMarker} />
             </div>
             <div className="commit-legend">
-              <span>{bytes(c.total)} reserved</span>
-              <span className="muted">RAM {bytes(m.total)} + page file {bytes(Math.max(0, c.limit - m.total))} = limit {bytes(c.limit)}</span>
+              <span>{t.commit.reserved(bytes(c.total))}</span>
+              <span className="muted">{t.commit.formula(bytes(m.total), bytes(Math.max(0, c.limit - m.total)), bytes(c.limit))}</span>
             </div>
             <p className="explain">
               {commitPct < 70
-                ? "Plenty of headroom: apps can reserve more memory without trouble."
+                ? t.commit.plenty
                 : commitPct < 90
-                  ? "Getting close to the limit. If it fills up, apps may fail to open or crash with 'out of memory' errors."
-                  : "Almost at the limit. Close apps now to avoid crashes."}{" "}
-              The marker shows the size of your RAM: anything reserved beyond it can only live in the page file.
+                  ? t.commit.close
+                  : t.commit.almost}{" "}
+              {t.commit.marker}
             </p>
             <dl className="facts">
-              <div><dt>Peak since start-up</dt><dd>{bytes(c.peak)}</dd></div>
-              <div><dt>File cache</dt><dd>{bytes(c.systemCache)}</dd></div>
-              <div><dt>Threads</dt><dd>{c.threadCount.toLocaleString("en")}</dd></div>
-              <div><dt>Handles</dt><dd>{c.handleCount.toLocaleString("en")}</dd></div>
+              <div><dt>{t.commit.peak}</dt><dd>{bytes(c.peak)}</dd></div>
+              <div><dt>{t.commit.fileCache}</dt><dd>{bytes(c.systemCache)}</dd></div>
+              <div><dt>{t.commit.threads}</dt><dd>{c.threadCount.toLocaleString(intlTag())}</dd></div>
+              <div><dt>{t.commit.handles}</dt><dd>{c.handleCount.toLocaleString(intlTag())}</dd></div>
             </dl>
           </section>
         ) : (
           <section className="card">
-            <header className="card-head"><h2>Swap</h2></header>
+            <header className="card-head"><h2>{t.swap.title}</h2></header>
             <p className="explain">
-              {bytes(m.swapUsed)} of {bytes(m.swapTotal)} of swap is in use. Swap is disk space used as overflow when RAM runs short.
-              Detailed virtual memory figures are available on Windows.
+              {t.swap.text(bytes(m.swapUsed), bytes(m.swapTotal))}
             </p>
           </section>
         )}
@@ -117,7 +117,7 @@ export function Memory({ report }: { report: Report }) {
         <section className="card">
           <header className="card-head">
             <h2>
-              Biggest memory users <InfoTip text="Solid bar: physical memory (RAM) in use. Light bar: memory reserved (virtual)." />
+              {t.biggest.title} <InfoTip text={t.biggest.tip} />
             </h2>
           </header>
           <ul className="mem-list">

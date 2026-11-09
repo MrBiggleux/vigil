@@ -1,18 +1,17 @@
 import { AnimatePresence } from "motion/react";
 import { InsightCard } from "../components/InsightCard";
 import type { Insight, Report } from "../lib/types";
+import { useT } from "../i18n";
 
 export function Insights({ report, onAskInsight }: { report: Report; onAskInsight: (i: Insight) => void }) {
+  const t = useT().insights;
   const { insights } = report;
   return (
     <div className="view">
       <header className="view-head">
         <div>
-          <h1>Insights</h1>
-          <p className="muted">
-            What Vigil has noticed, in plain words. Processor observations are based on the last minute, so a short
-            spike will not raise an alarm.
-          </p>
+          <h1>{t.title}</h1>
+          <p className="muted">{t.intro}</p>
         </div>
       </header>
       <div className="insight-stack">
@@ -23,8 +22,8 @@ export function Insights({ report, onAskInsight }: { report: Report; onAskInsigh
         </AnimatePresence>
         {insights.length === 0 && (
           <div className="card empty-state">
-            <h2>All quiet</h2>
-            <p className="muted">Nothing is using an unusual amount of resources right now.</p>
+            <h2>{t.allQuiet}</h2>
+            <p className="muted">{t.allQuietText}</p>
           </div>
         )}
       </div>
