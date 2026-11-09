@@ -7,7 +7,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use glide_core::format;
-use glide_core::listing::{self, Entry, SortKey};
+use glide_core::listing::{self, Entry, SortKey, Visibility};
 use slint::{Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{Crumb, FileRow, PaneState};
@@ -50,6 +50,8 @@ pub struct Pane {
     pub select_after_load: Vec<PathBuf>,
     pub rename_after_load: bool,
     pub rows: Rc<VecModel<FileRow>>,
+    /// Which hidden / protected items are shown (filtered here, no reload).
+    pub visibility: Visibility,
 }
 
 impl Pane {
@@ -75,6 +77,10 @@ impl Pane {
             select_after_load: Vec::new(),
             rename_after_load: false,
             rows: Rc::new(VecModel::default()),
+            visibility: Visibility {
+                hidden: false,
+                protected: false,
+            },
         }
     }
 
@@ -146,7 +152,9 @@ impl Pane {
         let needle = self.filter.to_lowercase();
         self.view = (0..self.items.len())
             .filter(|&i| {
-                needle.is_empty() || self.items[i].entry.name.to_lowercase().contains(&needle)
+                let e = &self.items[i].entry;
+                self.visibility.shows(e)
+                    && (needle.is_empty() || e.name.to_lowercase().contains(&needle))
             })
             .collect();
         let rows: Vec<FileRow> = self
@@ -164,7 +172,9 @@ impl Pane {
         let needle = self.filter.to_lowercase();
         for item in items {
             let idx = self.items.len();
-            if needle.is_empty() || item.entry.name.to_lowercase().contains(&needle) {
+            if self.visibility.shows(&item.entry)
+                && (needle.is_empty() || item.entry.name.to_lowercase().contains(&needle))
+            {
                 self.view.push(idx);
                 self.rows.push(self.row(&item));
             }
@@ -317,6 +327,14 @@ impl Pane {
             if bytes > 0 {
                 s.push_str(&format!(" ({})", format::size(bytes)));
             }
+        }
+        let concealed = self
+            .items
+            .iter()
+            .filter(|it| !self.visibility.shows(&it.entry))
+            .count();
+        if concealed > 0 && self.search.is_none() {
+            s.push_str(&format!("  ·  {concealed} hidden (Ctrl+H to show)"));
         }
         s
     }

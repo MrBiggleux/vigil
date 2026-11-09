@@ -81,3 +81,26 @@ pub fn drives() -> Vec<Drive> {
 pub fn start_folder() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" }))
 }
+
+/// Explorer's "Show hidden files" and "Hide protected operating system files"
+/// settings, so Glide matches what the user already chose in Windows.
+#[cfg(windows)]
+pub fn system_visibility() -> crate::listing::Visibility {
+    use winreg::enums::HKEY_CURRENT_USER;
+    let key = winreg::RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced")
+        .ok();
+    let read = |name: &str| key.as_ref().and_then(|k| k.get_value::<u32, _>(name).ok());
+    crate::listing::Visibility {
+        hidden: read("Hidden") == Some(1),
+        protected: read("ShowSuperHidden") == Some(1),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn system_visibility() -> crate::listing::Visibility {
+    crate::listing::Visibility {
+        hidden: false,
+        protected: false,
+    }
+}

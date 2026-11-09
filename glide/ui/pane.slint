@@ -274,12 +274,19 @@ export component FilePane inherits Rectangle {
 
         VerticalLayout {
             if show-path: Rectangle {
-                height: 34px;
-                background: active ? Theme.selected : Theme.surface-2;
-                animate background { duration: 150ms; }
+                height: 36px;
+                Rectangle {
+                    x: 14px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: active ? Theme.accent : Theme.border-strong;
+                    animate background { duration: 150ms; }
+                }
+                Rectangle { y: parent.height - 1px; x: 10px; width: parent.width - 20px; height: 1px; background: Theme.border; }
                 Text {
-                    x: 12px;
-                    width: parent.width - 24px;
+                    x: 30px;
+                    width: parent.width - 44px;
                     text: state.crumbs.length > 0 ? state.crumbs[state.crumbs.length - 1].label : state.path;
                     color: active ? Theme.text : Theme.text-2;
                     font-size: 12px;
@@ -291,11 +298,17 @@ export component FilePane inherits Rectangle {
             }
 
             if state.search-mode: Rectangle {
-                height: 44px;
-                background: Theme.accent.with-alpha(0.08);
+                height: 52px;
+                Rectangle {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 16px;
+                height: parent.height - 8px;
+                border-radius: 9px;
+                background: Theme.accent.with-alpha(0.09);
                 HorizontalLayout {
-                    padding-left: 14px;
-                    padding-right: 8px;
+                    padding-left: 12px;
+                    padding-right: 6px;
                     spacing: 10px;
                     Glyph { name: "search"; y: (parent.height - 18px) / 2; tint: Theme.accent; }
                     Text {
@@ -317,6 +330,7 @@ export component FilePane inherits Rectangle {
                         Glyph { name: "close"; width: 14px; height: 14px; }
                         close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-search(root.index); } }
                     }
+                }
                 }
             }
 
@@ -356,7 +370,7 @@ export component FilePane inherits Rectangle {
                         clicked => { root.sort(root.index, 3); }
                     }
                 }
-                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                Rectangle { y: parent.height - 1px; x: 10px; width: parent.width - 20px; height: 1px; background: Theme.border; }
             }
 
             Rectangle {
@@ -467,8 +481,8 @@ export component FilePane inherits Rectangle {
             }
 
             Rectangle {
-                height: 28px;
-                background: Theme.surface-2;
+                height: 30px;
+                Rectangle { y: 0; x: 10px; width: parent.width - 20px; height: 1px; background: Theme.border; }
                 Text {
                     x: 14px;
                     width: parent.width - 28px;

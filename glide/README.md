@@ -25,7 +25,9 @@ few dozen milliseconds, without a browser engine behind it.
 - **Right-click menu** with all of the above, plus "Open in new tab" and "Open with default app".
 - **Keyboard first**: arrows, Home/End, Page Up/Down, Enter, Backspace (up), Alt+←/→/↑, type a letter to jump to
   the next item starting with it, Esc to clear the selection or close search results.
-- Hidden files toggle (Ctrl+H), light and dark themes, a sidebar with your usual folders and drives (with free space).
+- **Hidden files** follow your Windows setting (Explorer's "Show hidden files" and "Hide protected operating system
+  files") at startup; Ctrl+H or the eye button toggles them instantly (no reload), and the status bar tells you how
+  many items are hidden. Light and dark themes, a sidebar with your usual folders and drives (with free space).
 
 Open a specific folder from the command line: `glide C:\Projects`.
 

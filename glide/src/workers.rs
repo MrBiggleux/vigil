@@ -30,9 +30,18 @@ fn to_ui(f: impl FnOnce() + Send + 'static) {
     let _ = slint::invoke_from_event_loop(f);
 }
 
-pub fn list(target: PaneRef, generation: u64, path: PathBuf, show_hidden: bool) {
+/// Lists everything (hidden included): panes filter on their side, so
+/// showing hidden files is instant.
+pub fn list(target: PaneRef, generation: u64, path: PathBuf) {
     thread::spawn(move || {
-        let result = listing::list_dir(&path, show_hidden).map_err(|e| match e.kind() {
+        let result = listing::list_dir_with(
+            &path,
+            listing::Visibility {
+                hidden: true,
+                protected: true,
+            },
+        )
+        .map_err(|e| match e.kind() {
             std::io::ErrorKind::PermissionDenied => {
                 "You don't have permission to open this folder.".to_owned()
             }

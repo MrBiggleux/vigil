@@ -20,6 +20,8 @@ pub struct Entry {
     /// Lower-case extension without the dot ("" for folders).
     pub ext: String,
     pub hidden: bool,
+    /// Protected operating system file (hidden + system on Windows).
+    pub system: bool,
     pub description: String,
 }
 
@@ -44,8 +46,10 @@ impl Entry {
                 .unwrap_or_default()
         };
         let kind = if is_dir { Kind::Folder } else { classify(&ext) };
+        let (hidden, system) = hidden_flags(&name, meta);
         Entry {
-            hidden: is_hidden(&name, meta),
+            hidden,
+            system,
             description: describe(kind, &ext),
             size: if is_dir { 0 } else { meta.len() },
             modified: meta.modified().ok(),
@@ -60,21 +64,48 @@ impl Entry {
 }
 
 #[cfg(windows)]
-fn is_hidden(_name: &str, meta: &fs::Metadata) -> bool {
+fn hidden_flags(_name: &str, meta: &fs::Metadata) -> (bool, bool) {
     use std::os::windows::fs::MetadataExt;
     const HIDDEN: u32 = 0x2;
     const SYSTEM: u32 = 0x4;
-    meta.file_attributes() & (HIDDEN | SYSTEM) != 0
+    let attrs = meta.file_attributes();
+    let hidden = attrs & HIDDEN != 0;
+    (hidden, hidden && attrs & SYSTEM != 0)
 }
 
 #[cfg(not(windows))]
-fn is_hidden(name: &str, _meta: &fs::Metadata) -> bool {
-    name.starts_with('.')
+fn hidden_flags(name: &str, _meta: &fs::Metadata) -> (bool, bool) {
+    (name.starts_with('.'), false)
+}
+
+/// What to show, following Explorer's two settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Visibility {
+    pub hidden: bool,
+    pub protected: bool,
+}
+
+impl Visibility {
+    pub fn shows(&self, e: &Entry) -> bool {
+        (!e.hidden || self.hidden) && (!e.system || self.protected)
+    }
 }
 
 /// Lists a folder. Symbolic links are followed for their target's metadata,
 /// like Explorer does; unreadable entries are skipped.
 pub fn list_dir(dir: &Path, show_hidden: bool) -> io::Result<Vec<Entry>> {
+    list_dir_with(
+        dir,
+        Visibility {
+            hidden: show_hidden,
+            protected: show_hidden,
+        },
+    )
+}
+
+/// Lists everything `visibility` allows. Pass both flags `true` to get every
+/// entry and filter later (instant show/hide toggling).
+pub fn list_dir_with(dir: &Path, visibility: Visibility) -> io::Result<Vec<Entry>> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir)? {
         let Ok(entry) = entry else { continue };
@@ -88,7 +119,7 @@ pub fn list_dir(dir: &Path, show_hidden: bool) -> io::Result<Vec<Entry>> {
             path,
             &meta,
         );
-        if show_hidden || !e.hidden {
+        if visibility.shows(&e) {
             out.push(e);
         }
     }

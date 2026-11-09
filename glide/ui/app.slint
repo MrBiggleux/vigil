@@ -296,6 +296,7 @@ export component AppWindow inherits Window {
             // Sidebar
             ScrollView {
                 width: 210px;
+                content-width: self.visible-width;
                 VerticalLayout {
                     spacing: 2px;
                     alignment: start;
@@ -370,6 +371,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
                 if preview.visible: ScrollView {
+                    content-width: self.visible-width;
                     VerticalLayout {
                         padding: 18px;
                         spacing: 14px;

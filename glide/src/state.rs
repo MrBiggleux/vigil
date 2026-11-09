@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use glide_core::format;
 use glide_core::kind::Kind;
-use glide_core::listing::{Entry, SortKey};
+use glide_core::listing::{Entry, SortKey, Visibility};
 use glide_core::ops::{self, Progress, Transfer, TransferReport};
 use glide_core::places::{self, Drive, Place};
 use glide_core::preview::{self, Rgba};
@@ -36,7 +36,9 @@ pub struct App {
     active_tab: usize,
     next_tab_id: u64,
     dual: bool,
-    show_hidden: bool,
+    visibility: Visibility,
+    /// The Windows setting for protected OS files, reused when toggling.
+    system_visibility: Visibility,
     show_preview: bool,
     clipboard: Option<(Transfer, Vec<PathBuf>)>,
     thumbs: HashMap<(PathBuf, u32), Image>,
@@ -78,7 +80,8 @@ pub fn install(ui: &AppWindow, start: PathBuf) {
         active_tab: 0,
         next_tab_id: 1,
         dual: false,
-        show_hidden: false,
+        visibility: places::system_visibility(),
+        system_visibility: places::system_visibility(),
         show_preview: true,
         clipboard: None,
         thumbs: HashMap::new(),
@@ -341,12 +344,13 @@ impl App {
     // ----- navigation -----
 
     fn load(&mut self, p: usize) {
-        let show_hidden = self.show_hidden;
         let target = self.pane_ref(p);
+        let visibility = self.visibility;
         let pane = self.pane(p);
+        pane.visibility = visibility;
         pane.generation += 1;
         pane.loading = true;
-        workers::list(target, pane.generation, pane.path.clone(), show_hidden);
+        workers::list(target, pane.generation, pane.path.clone());
     }
 
     fn reload(&mut self, p: usize) {
@@ -360,7 +364,6 @@ impl App {
 
     /// Reloads every pane (in every tab) showing one of `dirs`.
     fn reload_showing(&mut self, dirs: &[PathBuf], select_in: Option<(&PathBuf, Vec<PathBuf>)>) {
-        let show_hidden = self.show_hidden;
         for tab in &mut self.tabs {
             for (i, pane) in tab.panes.iter_mut().enumerate() {
                 if pane.search.is_none() && dirs.iter().any(|d| d == &pane.path) {
@@ -377,7 +380,6 @@ impl App {
                         },
                         pane.generation,
                         pane.path.clone(),
-                        show_hidden,
                     );
                 }
             }
@@ -642,7 +644,7 @@ impl App {
             .upgrade()
             .map(|ui| ui.get_search_contents())
             .unwrap_or(false);
-        let include_hidden = self.show_hidden;
+        let include_hidden = self.visibility.hidden;
         let target = self.pane_ref(p);
         let pane = self.pane(p);
         if let Some(old) = pane.search.take() {
@@ -729,16 +731,34 @@ impl App {
     }
 
     fn toggle_hidden(&mut self) {
-        self.show_hidden = !self.show_hidden;
-        self.toast(if self.show_hidden {
+        // Turning on shows hidden files, and protected system files only if
+        // Windows is set to show them; turning off hides both.
+        self.visibility = if self.visibility.hidden {
+            Visibility {
+                hidden: false,
+                protected: false,
+            }
+        } else {
+            Visibility {
+                hidden: true,
+                protected: self.system_visibility.protected,
+            }
+        };
+        self.toast(if self.visibility.hidden {
             "Showing hidden files"
         } else {
             "Hiding hidden files"
         });
-        for p in 0..2 {
-            self.reload(p);
+        let visibility = self.visibility;
+        for tab in &mut self.tabs {
+            for pane in &mut tab.panes {
+                pane.visibility = visibility;
+                pane.rebuild();
+                pane.refresh_selection_flags();
+            }
         }
         self.sync();
+        self.request_thumbnails();
     }
 
     // ----- file operations -----
@@ -1336,7 +1356,7 @@ impl App {
         ui.set_active_pane(active as i32);
         ui.set_dual(self.dual);
         ui.set_show_preview(self.show_preview);
-        ui.set_show_hidden(self.show_hidden);
+        ui.set_show_hidden(self.visibility.hidden);
         ui.set_has_clipboard(self.clipboard.is_some());
         ui.set_current_path(tab.panes[active].path.to_string_lossy().as_ref().into());
         ui.set_preview(preview);
