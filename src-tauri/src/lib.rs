@@ -11,6 +11,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 mod ai;
+mod storage;
 use vigil_core::{Monitor, Report};
 
 const MAIN_WINDOW: &str = "main";
@@ -50,7 +51,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app)
         }))
+        .plugin(tauri_plugin_dialog::init())
         .manage(state.clone())
+        .manage(Arc::new(storage::StorageState::default()))
         .setup(move |app| {
             app.manage(ai::AiState::load(app.handle()));
             build_tray(app.handle())?;
@@ -75,7 +78,17 @@ pub fn run() {
             ai::ai_set_api_key,
             ai::ai_list_models,
             ai::ai_chat,
-            ai::ai_cancel
+            ai::ai_cancel,
+            storage::disk_volumes,
+            storage::disk_scan_start,
+            storage::disk_scan_cancel,
+            storage::disk_children,
+            storage::disk_ancestors,
+            storage::disk_largest_files,
+            storage::reveal_path,
+            storage::cleanup_targets,
+            storage::cleanup_estimate,
+            storage::cleanup_run
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");

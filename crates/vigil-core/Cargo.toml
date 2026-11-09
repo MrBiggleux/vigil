@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 sysinfo = "0.40"
+rayon = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }

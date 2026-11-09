@@ -9,6 +9,7 @@ import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
 import { bytes, duration, pct, ratio, rate } from "./format";
 import type { AppGroup, Report } from "./types";
+import { scanStore } from "./scanStore";
 
 export interface AiFocus {
   view: View;
@@ -27,7 +28,7 @@ How to answer:
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, insights: 10, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, insights: 10, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -96,6 +97,11 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push(`Vigil's own observations: none, nothing unusual.`);
   }
 
+  if (focus.view === "storage") {
+    push();
+    lines.push(...storageLines());
+  }
+
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
     push();
@@ -125,6 +131,7 @@ export const SUGGESTIONS: Record<View, string[]> = {
   overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
   apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
   memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
   insights: ["Which of these matters most?", "Explain these observations simply"],
   learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
 };
@@ -133,6 +140,7 @@ const VIEW_LABEL: Record<View, string> = {
   overview: "the overview (health, gauges, top consumers)",
   apps: "the list of apps and their processes",
   memory: "the memory breakdown",
+  storage: "disk space usage (folder sizes, largest files)",
   insights: "Vigil's observations",
   learn: "the glossary",
 };
@@ -141,6 +149,8 @@ const INSTRUCTIONS: Record<View, string> = {
   overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
   apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
   memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  storage:
+    "Look at what fills my disk. Which folders or files are worth cleaning, which must not be touched, and how (built-in tools first)?",
   insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
   learn: "Based on my current numbers, explain the most important concepts to understand my computer's performance.",
 };
@@ -164,4 +174,25 @@ function trend(history: HistoryPoint[], pick: (h: HistoryPoint) => number): stri
   const max = Math.max(...values);
   const minutes = Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000));
   return `; over the last ${minutes} min: average ${pct(avg)}, peak ${pct(max)}`;
+}
+
+/** Disk scan results, with the user's profile folder masked. */
+function storageLines(): string[] {
+  const scan = scanStore.get();
+  if (scan.phase !== "done" || !scan.summary) return ["Disk scan: none has been run yet."];
+  const root = scan.summary.root;
+  const out = [
+    `Disk scan of ${mask(root.path)}: ${bytes(root.size)}, ${root.files} files, ${root.dirs} folders` +
+      (scan.summary.inaccessible ? ` (${scan.summary.inaccessible} folders unreadable without admin rights)` : ""),
+    `Biggest folders inside it:`,
+    ...scan.topFolders.slice(0, 15).map((d) => `- ${mask(d.path)} | ${bytes(d.size)} | ${d.files} files`),
+    `Largest files:`,
+    ...scan.largestFiles.slice(0, 15).map((f) => `- ${mask(f.path)} | ${bytes(f.size)}`),
+  ];
+  return out;
+}
+
+/** Replaces C:\Users\name or /home/name with a placeholder. */
+function mask(path: string): string {
+  return path.replace(/^([A-Za-z]:\\Users\\)[^\\]+/, "%USERPROFILE%").replace(/^\/(home|Users)\/[^/]+/, "~");
 }

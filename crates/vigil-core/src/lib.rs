@@ -3,6 +3,8 @@
 //! reused (tray app, CLI, background service…).
 
 pub mod catalog;
+pub mod cleanup;
+pub mod disk;
 pub mod format;
 pub mod insights;
 pub mod model;

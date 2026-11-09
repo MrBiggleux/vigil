@@ -17,11 +17,32 @@ apply optimizations automatically.
 | **Apps** | Processes grouped by app (40 `chrome.exe` become one "Google Chrome" row), sortable by processor, memory, virtual memory or disk. Expanding a row explains what the app is, offers a tip, and lists its processes. |
 | **Memory** | A simplified RAMMap: where RAM goes (apps, Windows & drivers, other, available), how close you are to the commit limit, and the biggest memory users (physical vs. reserved). |
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
+| **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
 | **Learn** | A glossary of the jargon (working set, commit, page file, standby…) and where to find each figure in Task Manager or Sysinternals tools. |
 
 Closing the window hides it to the tray; sampling continues. Hovering the tray icon shows a one-line status.
 While the window is hidden, Vigil skips sending data to the UI so that it stays light itself.
+
+## Storage
+
+**Space usage** lists your drives with a plain-English verdict ("Getting full — keep 10–15% free…"). *Analyze*
+scans a drive or any folder using every processor core, then shows a tree ranked from biggest to smallest, a bar
+of the main sub-folders, and the 100 largest files. Double-click (or *Zoom*) to drill into a folder; *Show* opens
+it in Explorer. Links and junctions are not followed, and OneDrive "online-only" files count as zero because they
+take no room on the disk. Folders that need administrator rights are reported, not silently ignored.
+
+**Clean up** removes disposable files from fixed, well-known locations only:
+
+| Target | Location | Safety rule |
+| --- | --- | --- |
+| Your temporary files | `%TEMP%` | Files changed in the last 24 h are kept |
+| Windows temporary files | `%WINDIR%\Temp` | Same; mostly needs administrator rights |
+| Temporary ASP.NET Files | `%TEMP%\Temporary ASP.NET Files` and `%WINDIR%\Microsoft.NET\Framework(64)\v4.0.30319` / `v2.0.50727` | Locked files (a running IIS, IIS Express or debug session) are skipped |
+
+Vigil measures first, asks for confirmation, then deletes. Files in use are never forced; they are counted and
+reported. The target folders themselves are never removed, and a guard refuses any root such as a drive, the user
+profile or `C:\Windows`.
 
 ## AI assistant
 
