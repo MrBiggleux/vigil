@@ -40,6 +40,43 @@ pub struct CommitStats {
     pub thread_count: u32,
 }
 
+/// Network use of a process or an app: bytes per second and open connections.
+/// Per-process throughput needs Windows' network tracing (see `NetworkStats::per_app`);
+/// without it only `connections` is filled in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetUsage {
+    pub received: u64,
+    pub sent: u64,
+    /// Open TCP connections and UDP endpoints.
+    pub connections: u32,
+}
+
+impl NetUsage {
+    pub fn total(&self) -> u64 {
+        self.received + self.sent
+    }
+}
+
+impl std::ops::AddAssign for NetUsage {
+    fn add_assign(&mut self, o: Self) {
+        self.received += o.received;
+        self.sent += o.sent;
+        self.connections += o.connections;
+    }
+}
+
+/// Whole-PC network traffic, from the network adapters' counters (bytes/s).
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkStats {
+    pub received: u64,
+    pub sent: u64,
+    /// True when per-app throughput is measured (`NetUsage::received` / `sent`);
+    /// false when only connections per app are known.
+    pub per_app: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryStats {
@@ -90,6 +127,7 @@ pub struct ProcessInfo {
     pub run_time_secs: u64,
     /// Unix time the process started (used to detect recycled parent PIDs).
     pub started_at: u64,
+    pub net: NetUsage,
     /// Full command line. Shown locally only; never sent to the AI assistant.
     /// Like `exe`, left out of the live report: often kilobytes per process.
     #[serde(skip_serializing)]
@@ -127,6 +165,7 @@ pub struct AppGroup {
     pub virtual_memory: u64,
     pub disk_read: u64,
     pub disk_write: u64,
+    pub net: NetUsage,
     pub process_count: usize,
     /// One plain-English sentence describing the app's footprint.
     pub summary: String,
@@ -142,6 +181,7 @@ pub struct Snapshot {
     pub machine: MachineInfo,
     pub cpu: CpuStats,
     pub memory: MemoryStats,
+    pub network: NetworkStats,
     pub apps: Vec<AppGroup>,
 }
 

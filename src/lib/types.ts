@@ -51,6 +51,7 @@ export interface ProcessInfo {
   startedAt: number;
   /** Not in the live report, like `exe`. */
   commandLine?: string;
+  net: NetUsage;
   depth: number;
 }
 
@@ -76,6 +77,7 @@ export interface AppGroup {
   virtualMemory: number;
   diskRead: number;
   diskWrite: number;
+  net: NetUsage;
   processCount: number;
   summary: string;
   processes: ProcessInfo[];
@@ -100,12 +102,27 @@ export interface Health {
   subline: string;
 }
 
+/** Network use: bytes/s and open connections (see vigil-core `NetUsage`). */
+export interface NetUsage {
+  received: number;
+  sent: number;
+  connections: number;
+}
+
+/** Whole-PC traffic. `perApp` is false when only connections per app are known. */
+export interface NetworkStats {
+  received: number;
+  sent: number;
+  perApp: boolean;
+}
+
 export interface Report {
   timestampMs: number;
   uptimeSecs: number;
   machine: MachineInfo;
   cpu: CpuStats;
   memory: MemoryStats;
+  network: NetworkStats;
   apps: AppGroup[];
   insights: Insight[];
   health: Health;

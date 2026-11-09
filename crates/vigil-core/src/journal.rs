@@ -314,6 +314,7 @@ mod tests {
                     used_by_apps: 0,
                     commit: None,
                 },
+                network: NetworkStats::default(),
                 apps: vec![],
             },
             insights: insights

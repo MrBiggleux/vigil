@@ -492,6 +492,7 @@ mod tests {
             working_set: memory,
             disk_read: 0,
             disk_write: 0,
+            net: Default::default(),
             run_time_secs: 60,
             started_at: 0,
             command_line: String::new(),
@@ -524,6 +525,7 @@ mod tests {
                 used_by_apps: procs.iter().map(|p| p.memory).sum(),
                 commit: None,
             },
+            network: crate::model::NetworkStats::default(),
             apps: group_by_app(procs, total),
         }
     }

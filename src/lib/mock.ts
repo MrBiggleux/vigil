@@ -21,6 +21,8 @@ interface Seed {
   /** Where its texts are in overview.mock.apps (read at each report, so they follow the language). */
   texts?: keyof MockApps;
   disk?: number;
+  /** Network bytes/s (received + sent). */
+  net?: number;
 }
 
 /** A seed's name, description and tip in the current language. */
@@ -30,9 +32,9 @@ function textsOf(seed: Seed): { name: string; description: string | null; tip: s
 }
 
 const SEEDS: Seed[] = [
-  { key: "chrome", name: "Google Chrome", category: "browser", processes: 34, memory: 2.6 * GB, cpu: 6, texts: "chrome" },
+  { key: "chrome", name: "Google Chrome", category: "browser", processes: 34, memory: 2.6 * GB, cpu: 6, texts: "chrome", net: 900_000 },
   { key: "vmmem", name: "Virtual machines (WSL / Docker)", category: "development", processes: 1, memory: 3.1 * GB, cpu: 4, texts: "vmmem" },
-  { key: "ms-teams", name: "Microsoft Teams", category: "communication", processes: 9, memory: 1.7 * GB, cpu: 3, texts: "teams" },
+  { key: "ms-teams", name: "Microsoft Teams", category: "communication", processes: 9, memory: 1.7 * GB, cpu: 3, texts: "teams", net: 350_000 },
   { key: "devenv", name: "Visual Studio", category: "development", processes: 1, memory: 1.4 * GB, cpu: 2, texts: "devenv" },
   { key: "msmpeng", name: "Microsoft Defender Antivirus", category: "security", processes: 1, memory: 380 * MB, cpu: 24, disk: 40 * MB, texts: "defender" },
   { key: "node", name: "Node.js", category: "development", processes: 4, memory: 900 * MB, cpu: 5, texts: "node" },
@@ -42,9 +44,9 @@ const SEEDS: Seed[] = [
   { key: "svchost", name: "Windows services", category: "system", processes: 82, memory: 760 * MB, cpu: 1.5, texts: "svchost" },
   { key: "dwm", name: "Desktop Window Manager", category: "system", processes: 1, memory: 140 * MB, cpu: 2, texts: "dwm" },
   { key: "explorer", name: "Windows Explorer", category: "system", processes: 1, memory: 210 * MB, cpu: 0.4, texts: "explorer" },
-  { key: "onedrive", name: "Microsoft OneDrive", category: "background", processes: 1, memory: 120 * MB, cpu: 0.2, texts: "onedrive" },
+  { key: "onedrive", name: "Microsoft OneDrive", category: "background", processes: 1, memory: 120 * MB, cpu: 0.2, texts: "onedrive", net: 1_400_000 },
   { key: "searchindexer", name: "Windows Search indexer", category: "background", processes: 1, memory: 60 * MB, cpu: 0.6, texts: "search" },
-  { key: "spotify", name: "Spotify", category: "media", processes: 6, memory: 330 * MB, cpu: 0.5, texts: "spotify" },
+  { key: "spotify", name: "Spotify", category: "media", processes: 6, memory: 330 * MB, cpu: 0.5, texts: "spotify", net: 40_000 },
   { key: "corporateagent", name: "CorporateAgent", category: "other", processes: 2, memory: 95 * MB, cpu: 0.8 },
 ];
 
@@ -78,10 +80,16 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
       virtualMemory: m * 1.6,
       diskRead: 0,
       diskWrite: 0,
+      net: { received: 0, sent: 0, connections: i === 0 ? (seed.net ? 6 : 1) : 0 },
       runTimeSecs: 3600 + i * 120,
     };
   });
   const disk = seed.disk ? jitter(seed.disk, 1) : 0;
+  const netRate = seed.net ? jitter(seed.net, 1.2) : 0;
+  if (netRate) {
+    processes[0].net.received = netRate * 0.85;
+    processes[0].net.sent = netRate * 0.15;
+  }
   const memPct = (memory / TOTAL) * 100;
   const texts = textsOf(seed);
   return {
@@ -95,6 +103,7 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
     virtualMemory: memory * 1.6,
     diskRead: disk * 0.8,
     diskWrite: disk * 0.2,
+    net: { received: netRate * 0.85, sent: netRate * 0.15, connections: seed.net ? 6 : 1 },
     processCount: seed.processes,
     summary: getT().overview.mock.summary(bytes(memory), share(memPct), cpu >= 1 ? pct(cpu) : null, seed.processes),
     processes,
@@ -148,6 +157,11 @@ function buildReport(): Report {
   const commitTotal = jitter(18.6 * GB, 0.02);
   return {
     timestampMs: Date.now(),
+    network: {
+      received: apps.reduce((s, a) => s + a.net.received, 0) + jitter(20_000, 1),
+      sent: apps.reduce((s, a) => s + a.net.sent, 0) + jitter(5_000, 1),
+      perApp: true,
+    },
     uptimeSecs: 4 * 86400 + 3 * 3600 + 1200,
     machine: {
       hostName: "WORK-LAPTOP",

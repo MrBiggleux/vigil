@@ -4,19 +4,21 @@ use std::collections::HashMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sysinfo::{
-    CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System,
-    UpdateKind,
+    CpuRefreshKind, MemoryRefreshKind, Networks, ProcessRefreshKind, ProcessesToUpdate,
+    RefreshKind, System, UpdateKind,
 };
 
 use crate::catalog;
 use crate::format;
 use crate::model::{
-    percent, AppGroup, Category, CpuStats, MachineInfo, MemoryStats, ProcessInfo, Snapshot,
+    percent, AppGroup, Category, CpuStats, MachineInfo, MemoryStats, NetUsage, NetworkStats,
+    ProcessInfo, Snapshot,
 };
 use crate::platform;
 
 pub struct Sampler {
     sys: System,
+    networks: Networks,
     machine: MachineInfo,
     last_refresh: Instant,
 }
@@ -49,6 +51,7 @@ impl Sampler {
 
         Ok(Self {
             sys,
+            networks: Networks::new_with_refreshed_list()?,
             machine,
             last_refresh: Instant::now(),
         })
@@ -62,6 +65,8 @@ impl Sampler {
 
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
+        self.networks.refresh(true);
+        let network = adapters_traffic(&self.networks, elapsed);
         self.sys
             .refresh_processes_specifics(ProcessesToUpdate::All, true, process_refresh_kind());
 
@@ -90,6 +95,7 @@ impl Sampler {
                     virtual_memory,
                     disk_read: (disk.read_bytes as f64 / elapsed) as u64,
                     disk_write: (disk.written_bytes as f64 / elapsed) as u64,
+                    net: NetUsage::default(),
                     run_time_secs: p.run_time(),
                     started_at: p.start_time(),
                     command_line: join_command_line(p.cmd()),
@@ -122,8 +128,34 @@ impl Sampler {
                 used_by_apps,
                 commit: platform::commit_stats(),
             },
+            network,
             apps,
         }
+    }
+}
+
+/// Whole-PC traffic in bytes/s since the previous refresh. Loopback and virtual
+/// switches (WSL, Hyper-V) are left out: their traffic also crosses the real
+/// adapter, so it would be counted twice.
+fn adapters_traffic(networks: &Networks, elapsed: f64) -> NetworkStats {
+    let (mut received, mut sent) = (0u64, 0u64);
+    for (name, data) in networks.iter() {
+        let n = name.to_string_lossy().to_lowercase();
+        if n == "lo"
+            || n.contains("loopback")
+            || n.starts_with("vethernet")
+            || n.starts_with("veth")
+            || n.starts_with("docker")
+        {
+            continue;
+        }
+        received += data.received();
+        sent += data.transmitted();
+    }
+    NetworkStats {
+        received: (received as f64 / elapsed) as u64,
+        sent: (sent as f64 / elapsed) as u64,
+        per_app: false,
     }
 }
 
@@ -261,6 +293,10 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
             let virtual_memory = procs.iter().map(|p| p.virtual_memory).sum();
             let disk_read = procs.iter().map(|p| p.disk_read).sum();
             let disk_write = procs.iter().map(|p| p.disk_write).sum();
+            let mut net = NetUsage::default();
+            for p in &procs {
+                net += p.net;
+            }
 
             AppGroup {
                 summary: summarize(memory, total_memory, cpu, procs.len()),
@@ -274,6 +310,7 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
                 virtual_memory,
                 disk_read,
                 disk_write,
+                net,
                 process_count: procs.len(),
                 processes: procs,
             }
@@ -383,6 +420,7 @@ mod tests {
             working_set: memory,
             disk_read: 0,
             disk_write: 0,
+            net: NetUsage::default(),
             run_time_secs: 10,
             started_at: 1000 + pid as u64,
             command_line: String::new(),
