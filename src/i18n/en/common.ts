@@ -10,6 +10,7 @@ export const common = {
     system: "System info",
     insights: "Insights",
     activity: "Activity",
+    timeline: "Timeline",
     learn: "Learn",
   },
   askAi: "Ask AI",

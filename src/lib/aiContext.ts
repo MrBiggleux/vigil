@@ -15,6 +15,7 @@ import { cachedHealth, healthLines } from "./health";
 import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
 import { softwareSnapshot } from "./softwareStore";
+import { timelineSnapshot } from "./history";
 import { getT } from "../i18n";
 
 export interface AiFocus {
@@ -45,7 +46,7 @@ export function systemPrompt(): string {
   return language ? `${BASE_PROMPT}\n\n${language}` : BASE_PROMPT;
 }
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, services: 5, updates: 5, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, timeline: 8, services: 5, updates: 5, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -146,6 +147,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...servicesLines());
   }
+  if (focus.view === "timeline") {
+    push();
+    lines.push(...timelineLines());
+  }
   if (focus.view === "activity") {
     push();
     lines.push(...activityLines());
@@ -194,6 +199,7 @@ const VIEW_LABEL: Record<View, string> = {
   updates: "installed software and available updates",
   insights: "Vigil's observations",
   learn: "the glossary",
+  timeline: "the timeline of the past hours/days (load over time, slowdowns and their causes)",
 };
 
 function appLine(a: AppGroup): string {
@@ -311,4 +317,30 @@ function softwareLines(): string[] {
       return `- ${a.name} | ${a.installed_version ?? "?"} → ${a.available_version ?? "?"} | ${a.manager} | ${rule}`;
     }),
   ];
+}
+
+/** The period shown in the Timeline view, and the slowdowns found in it. */
+function timelineLines(): string[] {
+  const tl = timelineSnapshot();
+  if (!tl) return ["Timeline: not loaded yet."];
+  const at = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const hours = Math.round((tl.to - tl.from) / 3600_000);
+  const missing = tl.gaps.reduce((s, g) => s + (Math.min(g.to, tl.to) - Math.max(g.from, tl.from)), 0);
+  const measured = tl.points.filter((p) => p.cpu !== null);
+  const avg = (f: (p: (typeof measured)[number]) => number | null) =>
+    measured.length ? measured.reduce((s, p) => s + (f(p) ?? 0), 0) / measured.length : 0;
+  const out = [
+    `Timeline of the last ${hours} h (local time), measured ${Math.round((tl.to - tl.from - missing) / 60_000)} min of it:`,
+    `Averages: CPU ${pct(avg((p) => p.cpu))}, memory ${pct(avg((p) => p.memory))}, peak CPU ${pct(Math.max(0, ...measured.map((p) => p.cpu ?? 0)))}`,
+  ];
+  if (!tl.episodes.length) {
+    out.push("Slowdowns: none (the PC was never strained for a minute or more).");
+    return out;
+  }
+  out.push(`Slowdowns (${tl.episodes.length}), oldest first:`);
+  tl.episodes.slice(-15).forEach((e) => {
+    const who = e.culprits.map((c) => `${c.name} (CPU ${pct(c.cpu)}, ${bytes(c.memory)})`).join("; ");
+    out.push(`- ${at(e.from)}, ${Math.max(1, Math.round((e.to - e.from) / 60_000))} min, ${e.strains.join("+")}: ${who || "no single app"}`);
+  });
+  return out;
 }

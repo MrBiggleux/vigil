@@ -34,6 +34,7 @@ struct Tick {
 #[derive(Default)]
 pub struct InsightEngine {
     history: VecDeque<Tick>,
+    leaks: crate::leaks::LeakWatch,
 }
 
 impl InsightEngine {
@@ -49,6 +50,8 @@ impl InsightEngine {
         self.cpu_rules(snap, &mut insights);
         app_memory_rules(snap, &mut insights);
         app_activity_rules(snap, &mut insights);
+        self.leaks.observe(snap);
+        insights.extend(self.leaks.insights());
         self.network_rules(snap, &mut insights);
 
         // Most severe first; stable sort keeps rule order within a severity.

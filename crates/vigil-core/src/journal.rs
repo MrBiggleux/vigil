@@ -19,6 +19,8 @@ const PERSIST_MS: u64 = 10_000;
 const RESOLVE_MS: u64 = 30_000;
 /// Minimum delay between two events for the same problem.
 const COOLDOWN_MS: u64 = 15 * 60_000;
+/// A memory leak lasts until the app restarts: say it once, not every 15 min.
+const LEAK_COOLDOWN_MS: u64 = 12 * 3_600_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,9 +119,14 @@ impl Detector {
             t.last_seen = now;
             let escalated =
                 t.announced_at.is_some() && t.level.is_some_and(|l| insight.severity > l);
+            let cooldown = if insight.id.starts_with("app-leak:") {
+                LEAK_COOLDOWN_MS
+            } else {
+                COOLDOWN_MS
+            };
             let due = now.saturating_sub(t.first_seen) >= PERSIST_MS
                 && t.announced_at
-                    .is_none_or(|a| now.saturating_sub(a) >= COOLDOWN_MS);
+                    .is_none_or(|a| now.saturating_sub(a) >= cooldown);
             if due || escalated {
                 t.announced_at = Some(now);
                 t.level = Some(insight.severity);

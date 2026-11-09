@@ -64,3 +64,6 @@ export const SettingsIcon = (p: P) => (
 export const SlidersIcon = (p: P) => (
   <svg {...base} {...p}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
 );
+export const TimelineIcon = (p: P) => (
+  <svg {...base} {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /><path d="M3.5 12H2M22 12h-1.5" /></svg>
+);

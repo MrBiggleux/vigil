@@ -9,5 +9,6 @@ import { system } from "./system";
 import { insights } from "./insights";
 import { activity } from "./activity";
 import { ai } from "./ai";
+import { timeline } from "./timeline";
 
-export const en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai };
+export const en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai, timeline };

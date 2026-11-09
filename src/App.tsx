@@ -20,6 +20,7 @@ import { Updates } from "./views/Updates";
 import { Toasts } from "./components/Toasts";
 import { activity, useActivity } from "./lib/activity";
 import { SystemInfo } from "./views/SystemInfo";
+import { Timeline } from "./views/Timeline";
 
 const SEVERITY_RANK: Record<HealthStatus, number> = { good: 0, busy: 1, strained: 2 };
 const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
@@ -156,6 +157,7 @@ export default function App() {
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
               {view === "activity" && <Activity />}
+              {view === "timeline" && <Timeline onAskAi={requestAi} />}
               {view === "learn" && <Learn />}
             </motion.div>
           </AnimatePresence>

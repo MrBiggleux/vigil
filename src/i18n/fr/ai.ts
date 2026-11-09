@@ -135,6 +135,8 @@ export const ai: typeof en = {
       "Regardez ce qui remplit mon disque. Quels dossiers ou fichiers vaut-il la peine de nettoyer, auxquels ne faut-il pas toucher, et comment (outils intégrés d'abord) ?",
     insights:
       "Passez en revue les constats de Vigil : lesquels comptent, lesquels puis-je ignorer, et que dois-je faire ?",
+    timeline:
+      "Regardez les ralentissements de cette période. Quand mon PC a-t-il peiné, quelles applications en étaient la cause, y a-t-il une régularité (heure de la journée, même application), et que devrais-je changer ?",
     learn:
       "À partir de mes chiffres actuels, expliquez les notions les plus importantes pour comprendre les performances de mon ordinateur.",
   },
@@ -165,6 +167,7 @@ export const ai: typeof en = {
       "Quelque chose ici ralentit-il mon PC ?",
     ],
     activity: ["Résumez ce qui s'est passé pendant mon absence", "Ces problèmes suivent-ils un schéma ?"],
+    timeline: ["Pourquoi mon PC a-t-il ramé cet après-midi ?", "Quelle application cause le plus de ralentissements ?", "Ces ralentissements suivent-ils un schéma ?"],
     system: [
       "Cet ordinateur est-il suffisant pour mon travail ?",
       "Qu'est-ce qui le rendrait plus rapide ?",

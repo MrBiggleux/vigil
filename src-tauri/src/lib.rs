@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 mod activity;
 mod ai;
 mod health;
+mod history;
 mod language;
 mod services;
 mod software;
@@ -136,6 +137,7 @@ pub fn run() {
             language::init(app.handle());
             app.manage(ai::AiState::load(app.handle()));
             app.manage(activity::ActivityState::load(app.handle()));
+            app.manage(history::HistoryState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
@@ -189,6 +191,8 @@ pub fn run() {
             health::health_check,
             storage::end_processes,
             activity::activity_list,
+            history::history_timeline,
+            history::history_moment,
             activity::activity_mark_read,
             activity::activity_clear,
             activity::activity_settings,
@@ -248,6 +252,7 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                 ));
                 let report = monitor.tick();
                 activity::observe(&app, &report);
+                history::observe(&app, &report);
 
                 if let Some(tray) = app.tray_by_id(TRAY_ID) {
                     let unread = app.state::<activity::ActivityState>().unread();

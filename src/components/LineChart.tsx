@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { getT, useT } from "../i18n";
+import { getT, intlTag, useT } from "../i18n";
 
 export interface Series {
   id: string;
@@ -25,6 +25,29 @@ interface Props {
   legend?: boolean;
   /** Values are bytes: round the scale to binary steps (1, 2, 4… GB). */
   binary?: boolean;
+  /** Shaded periods (timestamps in ms), e.g. slowdowns or time without measurements. */
+  bands?: ChartBand[];
+  /** "ago" (default): "2 min ago … now". "clock": times of day (and days for long periods). */
+  axis?: "ago" | "clock";
+  /** Called with the index of the point clicked. */
+  onPick?: (index: number) => void;
+  /** Index of a point to mark with a vertical line. */
+  selected?: number | null;
+}
+
+export interface ChartBand {
+  from: number;
+  to: number;
+  /** A CSS class: chart-band-<kind>. */
+  kind: string;
+}
+
+/** "14:32", or "Tue 14:32" when the period spans several days. */
+function clock(ms: number, withDay: boolean): string {
+  const tag = intlTag();
+  const time = new Date(ms).toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit" });
+  if (!withDay) return time;
+  return `${new Date(ms).toLocaleDateString(tag, { weekday: "short" })} ${time}`;
 }
 
 const PAD = { top: 10, right: 12, bottom: 22, left: 52 };
@@ -63,7 +86,7 @@ function ago(ms: number): string {
  * React tip: measuring the element in useLayoutEffect (before the browser paints)
  * gives the real pixel width, so text and strokes stay crisp at any size.
  */
-export function LineChart({ series, times, format, max, height = 200, label, legend = true, binary = false }: Props) {
+export function LineChart({ series, times, format, max, height = 200, label, legend = true, binary = false, bands = [], axis = "ago", onPick, selected = null }: Props) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
@@ -120,6 +143,12 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * top);
   const span = n > 1 ? times[n - 1] - times[0] : 0;
+  // Times are evenly spaced: a timestamp maps linearly onto the x axis.
+  const xAt = (ms: number) =>
+    span > 0 ? PAD.left + Math.max(0, Math.min(1, (ms - times[0]) / span)) * plotW : PAD.left;
+  const multiDay = span > 20 * 3600_000;
+  const clockTicks =
+    axis === "clock" && span > 0 ? [0, 0.25, 0.5, 0.75, 1].map((f) => times[0] + f * span) : [];
 
   const onMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (n < 2) return;
@@ -156,6 +185,8 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
         aria-label={label}
         onPointerMove={onMove}
         onPointerLeave={() => setHover(null)}
+        onClick={() => onPick && hover !== null && onPick(hover)}
+        style={onPick ? { cursor: "pointer" } : undefined}
       >
         {ticks.map((t, i) => (
           <g key={i}>
@@ -165,7 +196,24 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
             </text>
           </g>
         ))}
-        {span > 0 && (
+        {bands.map((b, i) => {
+          const x1 = xAt(b.from);
+          // Short periods stay visible on long charts.
+          const x2 = Math.max(x1 + 4, xAt(b.to));
+          return <rect key={i} className={`chart-band chart-band-${b.kind}`} x={x1} y={PAD.top} width={x2 - x1} height={plotH} />;
+        })}
+        {clockTicks.map((ms, i) => (
+          <text
+            key={i}
+            className="chart-tick"
+            x={xAt(ms)}
+            y={height - 6}
+            textAnchor={i === 0 ? "start" : i === clockTicks.length - 1 ? "end" : "middle"}
+          >
+            {clock(ms, multiDay)}
+          </text>
+        ))}
+        {axis === "ago" && span > 0 && (
           <>
             <text className="chart-tick" x={PAD.left} y={height - 6}>{ago(span)}</text>
             <text className="chart-tick" x={width - PAD.right} y={height - 6} textAnchor="end">{t.common.time.now}</text>
@@ -182,6 +230,9 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
           />
         ))}
 
+        {selected !== null && selected < n && (
+          <line className="chart-selected" x1={x(selected)} x2={x(selected)} y1={PAD.top} y2={PAD.top + plotH} />
+        )}
         {hover !== null && (
           <g>
             <line className="chart-crosshair" x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH} />
@@ -214,7 +265,7 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
             top: PAD.top,
           }}
         >
-          <div className="chart-tooltip-time">{ago(times[n - 1] - times[hover])}</div>
+          <div className="chart-tooltip-time">{axis === "clock" ? clock(times[hover], multiDay) : ago(times[n - 1] - times[hover])}</div>
           {hovered.map(({ s, v }) => (
             <div key={s.id} className="chart-tooltip-row">
               <span className={`legend-swatch ${s.dashed ? "dashed" : ""}`} style={{ color: s.color }} />
