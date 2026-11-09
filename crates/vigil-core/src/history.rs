@@ -24,7 +24,7 @@ use crate::model::Snapshot;
 /// One line every 15 s.
 pub const SAMPLE_EVERY_MS: u64 = 15_000;
 /// Days of history kept on disk.
-pub const KEEP_DAYS: u64 = 8;
+pub const KEEP_DAYS: u64 = 10;
 /// No sample for longer than this: Vigil was not measuring.
 pub const GAP_MS: u64 = 60_000;
 
@@ -345,7 +345,7 @@ pub struct Stored {
 }
 
 impl Stored {
-    fn name(&self, key: &str) -> String {
+    pub fn name(&self, key: &str) -> String {
         self.names
             .get(key)
             .cloned()
@@ -399,7 +399,7 @@ pub struct Span {
     pub to: u64,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Strain {
     Cpu,

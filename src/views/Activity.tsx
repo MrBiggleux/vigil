@@ -10,7 +10,7 @@ const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "actions"];
 // Older journals: software actions recorded before they carried the "updates" subject.
 const LEGACY_SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
 
-export function Activity() {
+export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) => void }) {
   const t = useT();
   const a = t.activity;
   const { events, unread } = useActivity();
@@ -26,7 +26,7 @@ export function Activity() {
   const shown = useMemo(() => {
     const list = [...events].reverse().filter((e) => {
       if (filter === "alerts") return e.kind === "problem";
-      if (filter === "resolved") return e.kind === "resolved" || e.kind === "status";
+      if (filter === "resolved") return e.kind === "resolved" || e.kind === "status" || e.kind === "report";
       // New versions; updates, installs and uninstalls made elsewhere; the ones you ran from Vigil.
       if (filter === "updates")
         return e.kind === "updates" || e.subject === "updates" || (e.kind === "action" && LEGACY_SOFTWARE_ACTION.test(e.title));
@@ -90,6 +90,11 @@ export function Activity() {
                         {e.body.split("\n\n").map((para, i) => (
                           <p key={i} className={i === 0 ? "muted" : "tl-tip"}>{para}</p>
                         ))}
+                        {e.kind === "report" && (
+                          <button className="link" onClick={() => onOpenReport(e.subject?.replace(/^weekly:/, "") ?? null)}>
+                            {t.weekly.activityOpen} →
+                          </button>
+                        )}
                       </div>
                     </motion.li>
                   ))}
@@ -172,6 +177,7 @@ function icon(e: ActivityEvent) {
   if (e.kind === "action") return "↳";
   if (e.kind === "ai") return "✦";
   if (e.kind === "updates") return "↑";
+  if (e.kind === "report") return "▤";
   return e.level === "critical" ? "!" : "•";
 }
 

@@ -33,5 +33,7 @@ reqwest = { version = "0.12", features = ["json", "stream"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["process", "io-util", "macros", "rt", "time"] }
 open = "5"
+# Local time for the weekly report (which day, which midnight).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # API keys live in the OS vault (Windows Credential Manager, macOS Keychain…).
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }

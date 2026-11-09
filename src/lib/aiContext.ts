@@ -16,6 +16,7 @@ import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
 import { softwareSnapshot } from "./softwareStore";
 import { timelineSnapshot } from "./history";
+import { shownReport } from "./weekly";
 import { getT } from "../i18n";
 
 export interface AiFocus {
@@ -46,7 +47,7 @@ export function systemPrompt(): string {
   return language ? `${BASE_PROMPT}\n\n${language}` : BASE_PROMPT;
 }
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, timeline: 8, services: 5, updates: 5, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, timeline: 8, weekly: 8, services: 5, updates: 5, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -151,6 +152,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...timelineLines());
   }
+  if (focus.view === "weekly") {
+    push();
+    lines.push(...weeklyLines());
+  }
   if (focus.view === "activity") {
     push();
     lines.push(...activityLines());
@@ -200,6 +205,7 @@ const VIEW_LABEL: Record<View, string> = {
   insights: "Vigil's observations",
   learn: "the glossary",
   timeline: "the timeline of the past hours/days (load over time, slowdowns and their causes)",
+  weekly: "the weekly report (the past week summarised, with recommendations)",
 };
 
 function appLine(a: AppGroup): string {
@@ -342,5 +348,29 @@ function timelineLines(): string[] {
     const who = e.culprits.map((c) => `${c.name} (CPU ${pct(c.cpu)}, ${bytes(c.memory)})`).join("; ");
     out.push(`- ${at(e.from)}, ${Math.max(1, Math.round((e.to - e.from) / 60_000))} min, ${e.strains.join("+")}: ${who || "no single app"}`);
   });
+  return out;
+}
+
+/** The weekly report on screen: figures, culprits, health, updates, advice. */
+function weeklyLines(): string[] {
+  const r = shownReport();
+  if (!r) return ["Weekly report: none yet."];
+  const s = r.stats;
+  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const h = (ms: number) => `${(ms / 3_600_000).toFixed(1)} h`;
+  const out = [
+    `Weekly report ${day(r.from)} to ${day(r.to - 1)}${r.manual ? " (made on request, last 7 days)" : ""}: verdict ${r.verdict}.`,
+    `Measured ${h(s.measuredMs)}; ${s.slowdowns} slowdowns (${h(s.slowdownMs)}); average CPU ${s.avgCpu === null ? "?" : pct(s.avgCpu)}, memory ${s.avgMemory === null ? "?" : pct(s.avgMemory)}; network ${bytes(s.network)}; problems announced ${s.problems}; memory leaks ${s.leaks}.`,
+  ];
+  if (r.previous) out.push(`Previous week: ${r.previous.slowdowns} slowdowns (${h(r.previous.slowdownMs)}), measured ${h(r.previous.measuredMs)}.`);
+  out.push(`Per day (measured / slowed down): ${r.days.map((d) => `${day(d.start)} ${h(d.measuredMs)}/${Math.round(d.slowdownMs / 60_000)} min`).join("; ")}`);
+  if (r.culprits.length) out.push(`Most often involved in slowdowns: ${r.culprits.map((c) => `${c.name} (${c.slowdowns}×)`).join(", ")}`);
+  if (r.topCpu.length) out.push(`Top CPU (week average): ${r.topCpu.map((a) => `${a.name} ${pct(a.cpu, 1)}`).join(", ")}`);
+  if (r.topMemory.length) out.push(`Top memory (average while running): ${r.topMemory.map((a) => `${a.name} ${bytes(a.memory)}`).join(", ")}`);
+  if (r.leaks.length) out.push(`Memory leaks: ${r.leaks.map((l) => l.name).join(", ")}`);
+  r.health.forEach((x) => out.push(`Health ${x.status}${x.anticipate ? " (to plan)" : ""}: ${x.title} — ${x.summary}`));
+  if (r.updates.length) out.push(`Pending updates (${r.updates.length}): ${r.updates.slice(0, 10).map((u) => `${u.name}${u.important ? " [important]" : ""}`).join(", ")}`);
+  if (r.drive) out.push(`System drive: ${bytes(r.drive.free)} free of ${bytes(r.drive.total)}${r.drive.change !== null ? `, ${r.drive.change < 0 ? "lost" : "gained"} ${bytes(Math.abs(r.drive.change))} this week` : ""}.`);
+  r.recommendations.forEach((x, i) => out.push(`Recommendation ${i + 1}: ${x.title} — ${x.detail}`));
   return out;
 }

@@ -12,6 +12,7 @@ export const common: typeof en = {
     insights: "Constats",
     activity: "Activité",
     timeline: "Chronologie",
+    weekly: "Bilan",
     learn: "Comprendre",
   },
   askAi: "Demander à l'IA",

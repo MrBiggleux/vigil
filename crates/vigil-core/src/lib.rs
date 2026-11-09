@@ -20,6 +20,7 @@ mod platform;
 pub mod sampler;
 pub mod services;
 pub mod software;
+pub mod weekly;
 
 pub use insights::InsightEngine;
 pub use model::*;

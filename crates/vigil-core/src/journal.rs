@@ -37,6 +37,8 @@ pub enum EventKind {
     Ai,
     /// New software updates are available.
     Updates,
+    /// The weekly report is ready.
+    Report,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -143,7 +145,13 @@ impl Detector {
                     level: insight.severity.into(),
                     title: insight.title.clone(),
                     body,
-                    subject: insight.app_key.clone().or_else(|| Some(insight.id.clone())),
+                    // Leaks keep their insight id ("app-leak:<app>"): the weekly
+                    // report counts them from the journal.
+                    subject: if insight.id.starts_with("app-leak:") {
+                        Some(insight.id.clone())
+                    } else {
+                        insight.app_key.clone().or_else(|| Some(insight.id.clone()))
+                    },
                     read: false,
                 });
             }

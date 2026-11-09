@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import { isDesktop } from "./backend";
 import { getT } from "../i18n";
 
-export type EventKind = "problem" | "resolved" | "status" | "action" | "ai" | "updates";
+export type EventKind = "problem" | "resolved" | "status" | "action" | "ai" | "updates" | "report";
 export type EventLevel = "info" | "success" | "warning" | "critical";
 
 export interface ActivityEvent {

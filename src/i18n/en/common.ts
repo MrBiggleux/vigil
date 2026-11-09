@@ -11,6 +11,7 @@ export const common = {
     insights: "Insights",
     activity: "Activity",
     timeline: "Timeline",
+    weekly: "Weekly report",
     learn: "Learn",
   },
   askAi: "Ask AI",

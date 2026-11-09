@@ -1,9 +1,9 @@
 import { motion } from "motion/react";
 import type { ComponentType, SVGProps } from "react";
 import { useT } from "../i18n";
-import { SettingsIcon, AppsIcon, BellIcon, ChipIcon, GearIcon, UpdateIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon, TimelineIcon } from "./Icons";
+import { SettingsIcon, AppsIcon, BellIcon, ChipIcon, GearIcon, UpdateIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, ReportIcon, SparkleIcon, TimelineIcon } from "./Icons";
 
-export type View = "overview" | "apps" | "memory" | "storage" | "updates" | "services" | "system" | "insights" | "activity" | "timeline" | "learn";
+export type View = "overview" | "apps" | "memory" | "storage" | "updates" | "services" | "system" | "insights" | "activity" | "timeline" | "weekly" | "learn";
 
 const NAV: { id: View; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "overview", icon: OverviewIcon },
@@ -16,6 +16,7 @@ const NAV: { id: View; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "insights", icon: InsightIcon },
   { id: "activity", icon: BellIcon },
   { id: "timeline", icon: TimelineIcon },
+  { id: "weekly", icon: ReportIcon },
   { id: "learn", icon: LearnIcon },
 ];
 

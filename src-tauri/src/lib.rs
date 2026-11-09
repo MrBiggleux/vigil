@@ -18,6 +18,7 @@ mod language;
 mod services;
 mod software;
 mod storage;
+mod weekly;
 use vigil_core::{Monitor, Report};
 
 const MAIN_WINDOW: &str = "main";
@@ -138,9 +139,11 @@ pub fn run() {
             app.manage(ai::AiState::load(app.handle()));
             app.manage(activity::ActivityState::load(app.handle()));
             app.manage(history::HistoryState::load(app.handle()));
+            app.manage(weekly::WeeklyState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
+            weekly::start_scheduler(app.handle());
             build_tray(app.handle())?;
             if std::env::args().any(|a| a == MINIMIZED_ARG) {
                 // Started with Windows: stay quietly in the tray.
@@ -189,6 +192,11 @@ pub fn run() {
             storage::cleanup_run,
             storage::system_inventory,
             health::health_check,
+            weekly::weekly_list,
+            weekly::weekly_get,
+            weekly::weekly_generate,
+            weekly::weekly_settings,
+            weekly::weekly_set_settings,
             storage::end_processes,
             activity::activity_list,
             history::history_timeline,

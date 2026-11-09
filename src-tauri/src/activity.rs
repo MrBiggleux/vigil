@@ -195,6 +195,8 @@ pub fn record(app: &AppHandle, event: Event) {
         .unwrap_or(false);
     let wanted = match event.kind {
         EventKind::Resolved | EventKind::Status => settings.resolved,
+        // Asked for in Settings (weekly report on), so always worth a notification.
+        EventKind::Report => true,
         _ => event.level >= settings.min_level,
     };
     if settings.system && wanted && !(settings.only_in_background && in_front) {
@@ -206,6 +208,15 @@ pub fn record(app: &AppHandle, event: Event) {
             .body(body)
             .show();
     }
+}
+
+/// The journal's events, oldest first (for the weekly report).
+pub fn events(app: &AppHandle) -> Vec<Event> {
+    app.state::<ActivityState>()
+        .journal
+        .lock()
+        .map(|j| j.events.clone())
+        .unwrap_or_default()
 }
 
 /// Records something the user did through Vigil.

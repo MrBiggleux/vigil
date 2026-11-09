@@ -1,0 +1,100 @@
+/* Weekly report. Colours come from the theme tokens of styles.css; bars grow
+   with transforms only (no width/height animation). */
+
+.weekly-view .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.wk-body { display: flex; flex-direction: column; gap: 20px; }
+.wk-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px; }
+.wk-empty p { max-width: 620px; }
+
+/* ---------- Verdict ---------- */
+.wk-hero { display: flex; align-items: center; gap: 22px; padding: 22px 24px; border-left: 4px solid var(--tone); }
+.wk-orb { position: relative; width: 54px; height: 54px; flex: none; }
+.wk-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--tone) 16%, transparent); animation: wk-pulse 3.2s ease-in-out infinite; }
+.wk-orb span { position: absolute; inset: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tone) 55%, white), var(--tone) 65%); box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 45%, transparent); }
+@keyframes wk-pulse { 50% { transform: scale(1.12); opacity: 0.6; } }
+.wk-hero-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wk-hero-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wk-period { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); }
+.wk-hero h2 { font-size: 22px; letter-spacing: -0.01em; }
+.wk-hero p { color: var(--text-2); font-size: 14px; }
+.wk-compare { color: var(--text); font-weight: 600; }
+.wk-thin { font-size: 12.5px; color: var(--busy) !important; }
+
+/* ---------- Figures ---------- */
+.wk-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.wk-figure { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.wk-figure-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+.wk-figure strong { font: 600 22px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wk-delta { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wk-delta.better { color: var(--calm); }
+.wk-delta.worse { color: var(--hot); }
+.wk-delta.flat { color: var(--text-3); font-weight: 500; }
+
+/* ---------- Layout ---------- */
+.wk-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.wk-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wk-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+@media (max-width: 1150px) {
+  .wk-grid, .wk-grid.three { grid-template-columns: minmax(0, 1fr); }
+}
+.wk-sub { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); font-weight: 600; }
+
+/* ---------- Day by day ---------- */
+.wk-dot-measured { background: color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+.wk-dot-slow { background: var(--busy) !important; }
+.wk-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.wk-bar { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.wk-bar-value { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; min-height: 15px; white-space: nowrap; }
+.wk-bar-track { position: relative; width: 100%; max-width: 44px; height: 150px; border-radius: 8px; background: var(--surface-hover); overflow: hidden; }
+.wk-bar-track span { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: bottom; transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.wk-bar-measured { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, transparent), color-mix(in srgb, var(--accent) 30%, transparent)); border-radius: 8px; }
+.wk-bar-slow { background: var(--busy); border-radius: 0 0 8px 8px; }
+.wk-bar-day { font-size: 12px; color: var(--text-2); text-transform: capitalize; }
+.wk-bar-note { font-size: 11px; color: var(--calm); font-weight: 600; }
+.wk-bar-note.warn { color: var(--busy); }
+
+/* ---------- Recommendations ---------- */
+.wk-recs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.wk-recs li { display: flex; gap: 12px; }
+.wk-rec-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.wk-recs strong { display: block; font-size: 14px; }
+.wk-recs p { margin: 3px 0 4px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.wk-recs .link { font-size: 12.5px; }
+
+/* ---------- Lists ---------- */
+.wk-worst { display: flex; flex-direction: column; gap: 4px; }
+.wk-worst strong { font-size: 15px; }
+.wk-worst .link { align-self: flex-start; margin-top: 4px; font-size: 12.5px; }
+.wk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wk-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; min-width: 0; }
+.wk-list li.stack { flex-direction: column; gap: 2px; }
+.wk-badge { flex: none; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--text); background: color-mix(in srgb, var(--busy) 18%, transparent); }
+.wk-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wk-points li { padding-left: 10px; border-left: 2px solid var(--tone); }
+.wk-point-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wk-points p { font-size: 12.5px; margin-top: 3px; line-height: 1.5; }
+
+/* ---------- Apps ---------- */
+.wk-tabs { margin-bottom: 14px; }
+.wk-apps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wk-app-top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; min-width: 0; }
+.wk-app-top .small { flex: none; }
+.wk-app-track { position: relative; height: 5px; margin-top: 5px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.wk-app-track span { position: absolute; inset: 0; border-radius: 5px; background: var(--bar); transform-origin: left; transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* ---------- Drive ---------- */
+.wk-drive { display: flex; flex-direction: column; gap: 8px; }
+.wk-drive-bar { position: relative; height: 10px; border-radius: 6px; background: color-mix(in srgb, var(--calm) 22%, transparent); overflow: hidden; }
+.wk-drive-bar span { position: absolute; inset: 0; border-radius: 6px; background: var(--accent); transform-origin: left; transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* ---------- Overview teaser ---------- */
+.wk-teaser {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; text-align: left;
+  border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone) 7%, var(--surface)); transition: background 0.15s;
+}
+.wk-teaser:hover { background: color-mix(in srgb, var(--tone) 12%, var(--surface)); }
+.wk-teaser-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 20%, transparent); }
+.wk-teaser-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 13px; }
+.wk-teaser-text strong { font-size: 14px; }
+.wk-teaser .link { flex: none; }

@@ -21,6 +21,7 @@ import { Toasts } from "./components/Toasts";
 import { activity, useActivity } from "./lib/activity";
 import { SystemInfo } from "./views/SystemInfo";
 import { Timeline } from "./views/Timeline";
+import { Weekly } from "./views/Weekly";
 
 const SEVERITY_RANK: Record<HealthStatus, number> = { good: 0, busy: 1, strained: 2 };
 const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
@@ -32,6 +33,8 @@ export default function App() {
   const t = useT();
   const { report, history } = useReport();
   const [view, setView] = useState<View>("overview");
+  /** The weekly report to open (from an Activity event); the latest otherwise. */
+  const [reportId, setReportId] = useState<string | null>(null);
   const [interval, setIntervalMs] = useState(1500);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiUnseen, setAiUnseen] = useState(false);
@@ -156,8 +159,16 @@ export default function App() {
               {view === "services" && <Services onAskAi={requestAi} />}
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
-              {view === "activity" && <Activity />}
+              {view === "activity" && (
+                <Activity
+                  onOpenReport={(id) => {
+                    setReportId(id);
+                    setView("weekly");
+                  }}
+                />
+              )}
               {view === "timeline" && <Timeline onAskAi={requestAi} />}
+              {view === "weekly" && <Weekly onNavigate={setView} onAskAi={requestAi} openId={reportId} />}
               {view === "learn" && <Learn />}
             </motion.div>
           </AnimatePresence>

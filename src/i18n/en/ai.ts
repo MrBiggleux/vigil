@@ -131,6 +131,8 @@ export const ai = {
     insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
     timeline:
       "Look at the slowdowns of this period. When did my PC struggle, which apps were behind it, is there a pattern (time of day, same app), and what should I change?",
+    weekly:
+      "Go through my weekly report: was it a good week for my PC, what caused the slowdowns, what should I do first, and is anything worth telling IT about?",
     learn: "Based on my current numbers, explain the most important concepts to understand my computer's performance.",
   },
   /** Suggestion chips in the empty panel, per view. */
@@ -145,6 +147,7 @@ export const ai = {
     system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
     storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
     insights: ["Which of these matters most?", "Explain these observations simply"],
+    weekly: ["What should I do first this week?", "Why was my PC slow this week?", "Is this worth reporting to IT?"],
     learn: ["Explain virtual memory with an analogy", "What is the difference between RAM and commit?"],
   },
   preview: {

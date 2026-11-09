@@ -137,6 +137,8 @@ export const ai: typeof en = {
       "Passez en revue les constats de Vigil : lesquels comptent, lesquels puis-je ignorer, et que dois-je faire ?",
     timeline:
       "Regardez les ralentissements de cette période. Quand mon PC a-t-il peiné, quelles applications en étaient la cause, y a-t-il une régularité (heure de la journée, même application), et que devrais-je changer ?",
+    weekly:
+      "Passez en revue mon bilan de la semaine : était-ce une bonne semaine pour mon PC, qu'est-ce qui a causé les ralentissements, par quoi commencer, et y a-t-il quelque chose à signaler au service informatique ?",
     learn:
       "À partir de mes chiffres actuels, expliquez les notions les plus importantes pour comprendre les performances de mon ordinateur.",
   },
@@ -179,6 +181,7 @@ export const ai: typeof en = {
       "Vaut-il la peine de nettoyer mes fichiers temporaires ?",
     ],
     insights: ["Lequel de ces constats compte le plus ?", "Expliquez-moi ces constats simplement"],
+    weekly: ["Par quoi commencer cette semaine ?", "Pourquoi mon PC a-t-il ramé cette semaine ?", "Faut-il le signaler au service informatique ?"],
     learn: [
       "Expliquez la mémoire virtuelle avec une image",
       "Quelle différence entre la mémoire vive et la mémoire engagée ?",

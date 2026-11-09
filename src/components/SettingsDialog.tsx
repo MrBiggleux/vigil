@@ -10,6 +10,7 @@ import { num } from "../lib/format";
 import { i18n, LANGUAGES, systemLocale, useT, usePreference, type Preference } from "../i18n";
 import { Select, type SelectOption } from "./Select";
 import { UpdateSettings } from "./UpdateSettings";
+import { weekdayName, weeklyApi, type WeeklySettings } from "../lib/weekly";
 
 export type SettingsTab = "general" | "ai" | "updates";
 
@@ -137,8 +138,42 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
         </div>
       </div>
 
+      <WeeklySetting />
+
       <h3>{s.window}</h3>
       <p className="muted small">{s.windowHint}</p>
     </section>
+  );
+}
+
+/** Weekly report: on/off and the day it is made. */
+function WeeklySetting() {
+  const w = useT().weekly.settings;
+  const [v, setV] = useState<WeeklySettings | null>(null);
+  useEffect(() => {
+    weeklyApi.settings().then(setV);
+  }, []);
+  if (!v) return null;
+  const save = (next: WeeklySettings) => {
+    setV(next);
+    weeklyApi.setSettings(next);
+  };
+  const days: SelectOption<string>[] = [0, 1, 2, 3, 4, 5, 6].map((d) => ({ value: String(d), label: weekdayName(d) }));
+  return (
+    <>
+      <h3>{w.title}</h3>
+      <label className="toggle">
+        <input type="checkbox" checked={v.enabled} onChange={(e) => save({ ...v, enabled: e.target.checked })} />
+        <span className="toggle-track" />
+        <div>
+          <strong>{w.toggle}</strong>
+          <small>{w.hint}</small>
+        </div>
+      </label>
+      <div className="setting-row" style={v.enabled ? undefined : { opacity: 0.5, pointerEvents: "none" }}>
+        <strong>{w.day}</strong>
+        <Select label={w.day} value={String(v.day)} options={days} onChange={(d) => save({ ...v, day: Number(d) })} />
+      </div>
+    </>
   );
 }

@@ -205,6 +205,37 @@ fn import_ressac(vigil_dir: Option<&Path>) -> Option<SoftwareSettings> {
     Some(s)
 }
 
+/// Updates worth offering (rules applied), from the last scan: name,
+/// installed version, available version.
+pub fn pending_updates(app: &AppHandle) -> Vec<(String, Option<String>, Option<String>)> {
+    let state = app.state::<SoftwareState>();
+    let policies = state
+        .settings
+        .lock()
+        .map(|s| s.policies.clone())
+        .unwrap_or_default();
+    state
+        .cache
+        .lock()
+        .ok()
+        .and_then(|c| {
+            c.as_ref().map(|scan| {
+                scan.apps
+                    .iter()
+                    .filter(|a| policy::wants_update(a, policies.get(&a.package.key())))
+                    .map(|a| {
+                        (
+                            a.package.name.clone(),
+                            a.package.installed_version.clone(),
+                            a.package.available_version.clone(),
+                        )
+                    })
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
+}
+
 fn count_updates(apps: &[ScannedApp], policies: &Policies) -> u32 {
     apps.iter()
         .filter(|a| policy::wants_update(a, policies.get(&a.package.key())))

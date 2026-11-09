@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useMoved } from "../hooks/useMoved";
+import { WeeklyTeaser } from "./Weekly";
 import { Gauge } from "../components/Gauge";
 import { HealthHero } from "../components/HealthHero";
 import { AwayBanner } from "../components/AwayBanner";
@@ -46,6 +47,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
   return (
     <div className="view">
       <AwayBanner onOpen={() => onNavigate("activity")} />
+      <WeeklyTeaser onOpen={() => onNavigate("weekly")} />
       <div className="hero-row">
         <HealthHero report={report} />
         <button className="btn ai-cta" onClick={() => onAskAi({})}>

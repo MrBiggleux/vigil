@@ -145,6 +145,21 @@ fn event(check: &health::Check, status: Status, at_ms: u64) -> Event {
     }
 }
 
+/// The last health checks, re-assessed from the cached facts (no Windows
+/// query); `None` before the first check has run.
+pub fn current(app: &AppHandle) -> Option<HealthReport> {
+    let state = app.state::<HealthState>();
+    let (facts, at) = state.facts.lock().ok().and_then(|f| f.clone())?;
+    let mut report = health::assess(&facts, &load(app).space, now_ms());
+    report.checked_at_ms = at;
+    Some(report)
+}
+
+/// The system drive's free space over the last weeks (one sample per 6 h).
+pub fn space_history(app: &AppHandle) -> Vec<SpaceSample> {
+    load(app).space
+}
+
 /// Checks at startup (after a short delay) and every few hours.
 pub fn start_watcher(app: &AppHandle) {
     let app = app.clone();
