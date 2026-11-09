@@ -9,6 +9,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use vigil_core::cleanup::{self, CleanupEstimate, CleanupResult, CleanupTarget};
 use vigil_core::disk::{self, DirView, DiskTree, FileEntry, ScanProgress, VolumeInfo};
+use vigil_core::journal::EventLevel;
 
 #[derive(Default)]
 pub struct StorageState {
@@ -167,6 +168,7 @@ pub async fn cleanup_estimate(id: String) -> Result<CleanupEstimate, String> {
 pub async fn cleanup_run(
     ids: Vec<String>,
     on_progress: Channel<CleanupResult>,
+    app: AppHandle,
 ) -> Result<Vec<CleanupResult>, String> {
     let targets: Vec<CleanupTarget> = ids
         .iter()
@@ -176,10 +178,27 @@ pub async fn cleanup_run(
         targets
             .iter()
             .map(|t| cleanup::clean(t, |r| drop(on_progress.send(r.clone()))))
-            .collect()
+            .collect::<Vec<_>>()
     })
     .await
     .map_err(|e| e.to_string())
+    .inspect(|results| {
+        let freed: u64 = results.iter().map(|r| r.freed_bytes).sum();
+        let files: u64 = results.iter().map(|r| r.deleted_files).sum();
+        let skipped: u64 = results.iter().map(|r| r.in_use + r.denied + r.failed).sum();
+        let mut body = format!("{files} files deleted.");
+        if skipped > 0 {
+            body.push_str(&format!(
+                " {skipped} were in use or protected and were left alone."
+            ));
+        }
+        crate::activity::record_action(
+            &app,
+            EventLevel::Success,
+            format!("Cleaned up {}", vigil_core::format::bytes(freed)),
+            body,
+        );
+    })
 }
 
 /// Hardware & software inventory. Cached: collecting takes a few seconds.
@@ -211,8 +230,33 @@ pub async fn system_inventory(
 pub async fn end_processes(
     pids: Vec<u32>,
     tree: bool,
+    app: AppHandle,
 ) -> Result<vigil_core::control::EndReport, String> {
-    tauri::async_runtime::spawn_blocking(move || vigil_core::control::end_processes(&pids, tree))
-        .await
-        .map_err(|e| e.to_string())
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        vigil_core::control::end_processes(&pids, tree)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !report.ended.is_empty() || !report.failed.is_empty() {
+        let main = report
+            .ended
+            .first()
+            .or(report.failed.first())
+            .cloned()
+            .unwrap_or_default();
+        let level = if report.failed.is_empty() {
+            EventLevel::Success
+        } else {
+            EventLevel::Warning
+        };
+        let mut body = format!("{} process(es) ended", report.ended.len());
+        if !report.failed.is_empty() {
+            body.push_str(&format!(
+                ", {} could not be ended (administrator rights needed)",
+                report.failed.len()
+            ));
+        }
+        crate::activity::record_action(&app, level, format!("Ended {main}"), body + ".");
+    }
+    Ok(report)
 }

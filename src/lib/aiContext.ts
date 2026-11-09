@@ -11,6 +11,7 @@ import { bytes, duration, pct, ratio, rate } from "./format";
 import type { AppGroup, Report } from "./types";
 import { scanStore } from "./scanStore";
 import { cachedInventory } from "./inventory";
+import { activity } from "./activity";
 
 export interface AiFocus {
   view: View;
@@ -29,7 +30,7 @@ How to answer:
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -102,6 +103,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...storageLines());
   }
+  if (focus.view === "activity") {
+    push();
+    lines.push(...activityLines());
+  }
   if (focus.view === "system" || focus.view === "overview") {
     push();
     lines.push(...systemLines(focus.view === "system"));
@@ -136,6 +141,7 @@ export const SUGGESTIONS: Record<View, string[]> = {
   overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
   apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
   memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
   system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
   storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
   insights: ["Which of these matters most?", "Explain these observations simply"],
@@ -148,6 +154,7 @@ const VIEW_LABEL: Record<View, string> = {
   memory: "the memory breakdown",
   storage: "disk space usage (folder sizes, largest files)",
   system: "hardware and software inventory",
+  activity: "the activity history (problems, resolutions, actions)",
   insights: "Vigil's observations",
   learn: "the glossary",
 };
@@ -156,6 +163,8 @@ const INSTRUCTIONS: Record<View, string> = {
   overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
   apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
   memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  activity:
+    "Summarize what happened on my PC recently from the activity history: what went wrong, what fixed itself, what I did, and whether anything needs attention now.",
   system:
     "Review this computer's hardware and software. Is it adequate for professional work, what is outdated or worn, and what would bring the biggest improvement?",
   storage:
@@ -228,4 +237,18 @@ function systemLines(detailed: boolean): string[] {
     }
   }
   return out;
+}
+
+/** The last 24 h of the activity journal, newest last. */
+function activityLines(): string[] {
+  const since = Date.now() - 24 * 3600_000;
+  const events = activity.get().events.filter((e) => e.atMs >= since).slice(-40);
+  if (events.length === 0) return ["Activity history: nothing recorded in the last 24 hours."];
+  return [
+    "Activity history (last 24 h, oldest first):",
+    ...events.map(
+      (e) =>
+        `- ${new Date(e.atMs).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} [${e.kind}/${e.level}] ${e.title} — ${mask(e.body.split("\n\n")[0])}`,
+    ),
+  ];
 }

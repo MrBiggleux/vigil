@@ -10,6 +10,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
+mod activity;
 mod ai;
 mod storage;
 use vigil_core::{Monitor, Report};
@@ -52,11 +53,13 @@ pub fn run() {
             show_main_window(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(state.clone())
         .manage(Arc::new(storage::StorageState::default()))
         .manage(storage::InventoryState::default())
         .setup(move |app| {
             app.manage(ai::AiState::load(app.handle()));
+            app.manage(activity::ActivityState::load(app.handle()));
             build_tray(app.handle())?;
             spawn_sampler(app.handle().clone(), state.clone());
             Ok(())
@@ -94,7 +97,14 @@ pub fn run() {
             storage::cleanup_estimate,
             storage::cleanup_run,
             storage::system_inventory,
-            storage::end_processes
+            storage::end_processes,
+            activity::activity_list,
+            activity::activity_mark_read,
+            activity::activity_clear,
+            activity::activity_settings,
+            activity::activity_set_settings,
+            activity::activity_add,
+            activity::activity_test
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");
@@ -116,9 +126,11 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                     state.interval_ms.load(Ordering::Relaxed),
                 ));
                 let report = monitor.tick();
+                activity::observe(&app, &report);
 
                 if let Some(tray) = app.tray_by_id(TRAY_ID) {
-                    let _ = tray.set_tooltip(Some(tray_tooltip(&report)));
+                    let unread = app.state::<activity::ActivityState>().unread();
+                    let _ = tray.set_tooltip(Some(tray_tooltip(&report, unread)));
                 }
 
                 // Serializing hundreds of processes is not free: only push to
@@ -139,13 +151,20 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
         .expect("failed to start the sampler thread");
 }
 
-fn tray_tooltip(report: &Report) -> String {
-    format!(
+fn tray_tooltip(report: &Report, unread: usize) -> String {
+    let mut text = format!(
         "Vigil — {}\nProcessor {:.0}% · Memory {:.0}%",
         report.health.headline,
         report.snapshot.cpu.usage,
         report.snapshot.memory.used_percent()
-    )
+    );
+    if unread > 0 {
+        text.push_str(&format!(
+            "\n{unread} new event{} — open Vigil to see",
+            if unread == 1 { "" } else { "s" }
+        ));
+    }
+    text
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {

@@ -36,7 +36,7 @@ interface Props {
   view: View;
   ask: AiAsk | null;
   onSettingsChange: (view: AiSettingsView) => void;
-  onAnswerWhileClosed: () => void;
+  onAnswerWhileClosed: (answer: string) => void;
 }
 
 let counter = 0;
@@ -90,6 +90,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
       messages.push({ role: "user", content: `${instruction}\n\n<vigil_data>\n${context}\n</vigil_data>` });
 
       const answerId = newId();
+      let answer = "";
       setTurns((prev) => [
         ...prev,
         { id: newId(), role: "user", text: display, context },
@@ -104,6 +105,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
         (event) => {
           switch (event.type) {
             case "delta":
+              answer += event.text;
               patch((t) => ({ ...t, text: t.text + event.text }));
               break;
             case "notice":
@@ -114,7 +116,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, onSettingsC
               break;
             case "done":
               patch((t) => ({ ...t, status: "done" }));
-              if (!latest.current.open) onAnswerWhileClosed();
+              if (!latest.current.open) onAnswerWhileClosed(answer);
               break;
           }
         },

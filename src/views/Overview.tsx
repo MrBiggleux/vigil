@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Gauge } from "../components/Gauge";
 import { HealthHero } from "../components/HealthHero";
+import { AwayBanner } from "../components/AwayBanner";
 import { InfoTip } from "../components/InfoTip";
 import { InsightCard } from "../components/InsightCard";
 import { Sparkline } from "../components/Sparkline";
@@ -31,6 +32,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
 
   return (
     <div className="view">
+      <AwayBanner onOpen={() => onNavigate("activity")} />
       <div className="hero-row">
         <HealthHero report={report} />
         <button className="btn ai-cta" onClick={() => onAskAi({})}>

@@ -23,11 +23,26 @@ apply optimizations automatically.
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
 | **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |
 | **System info** | AIDA64-style inventory: computer, processor, memory modules and free slots, graphics drivers, disks (type, NVMe, health), battery wear, monitors, network adapters, Windows version, startup programs, installed programs, .NET runtimes/SDKs, running services, security — each with a plain-English verdict. |
+| **Activity** | A timeline of what happened — problems, when they went away, what you did (ended tasks, clean-ups) and AI answers — with Windows notifications and in-app toasts. See below. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
 | **Learn** | A glossary of the jargon (working set, commit, page file, standby…) and where to find each figure in Task Manager or Sysinternals tools. |
 
 Closing the window hides it to the tray; sampling continues. Hovering the tray icon shows a one-line status.
 While the window is hidden, Vigil skips sending data to the UI so that it stays light itself.
+
+## Activity and notifications
+
+Vigil keeps watching from the tray and writes an **activity journal** (saved to disk, so it survives restarts):
+
+- a **problem** is recorded once it has lasted 10 seconds (no alarm for a short spike), then not repeated for
+  15 minutes — unless it gets worse, which is announced straight away;
+- **"Resolved: …"** when an announced problem has been gone for 30 seconds, and **"Your PC is back to normal"**;
+- **drives almost full** (checked every 5 minutes);
+- **your actions**: ended tasks and clean-ups, with their outcome; **AI answers** that arrive while the panel is closed.
+
+New events show as **Windows notifications** (by default only for problems, and only while Vigil is in the
+background) and as **toasts** inside the app. The tray tooltip counts unread events, the Overview opens with
+*"5 things happened while you were away"*, and the AI assistant can summarise the history from the Activity view.
 
 ## Storage
 

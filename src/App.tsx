@@ -12,6 +12,9 @@ import { Learn } from "./views/Learn";
 import { Memory } from "./views/Memory";
 import { Overview } from "./views/Overview";
 import { Storage } from "./views/Storage";
+import { Activity } from "./views/Activity";
+import { Toasts } from "./components/Toasts";
+import { activity, useActivity } from "./lib/activity";
 import { SystemInfo } from "./views/SystemInfo";
 
 const SEVERITY_RANK: Record<HealthStatus, number> = { good: 0, busy: 1, strained: 2 };
@@ -73,7 +76,14 @@ export default function App() {
 
   const changeInterval = (ms: number) => source.setInterval(ms).then(setIntervalMs);
   const alertCount = report?.insights.filter((i) => i.severity !== "info").length ?? 0;
-  const markUnseen = useCallback(() => setAiUnseen(true), []);
+  const { unread } = useActivity();
+  const markUnseen = useCallback((answer: string) => {
+    setAiUnseen(true);
+    // Answers arriving while the panel is closed go to the activity journal.
+    const summary = answer.replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim().slice(0, 240);
+    activity.add("ai", "info", "AI analysis ready", summary + (answer.length > 240 ? "…" : ""));
+  }, []);
+  const openActivity = useCallback(() => setView("activity"), []);
 
   return (
     <div className={`shell ${aiOpen ? "with-ai" : ""}`}>
@@ -81,6 +91,7 @@ export default function App() {
         view={view}
         onNavigate={setView}
         alertCount={alertCount}
+        unreadCount={unread}
         interval={interval}
         onIntervalChange={changeInterval}
         live={report !== null}
@@ -107,18 +118,26 @@ export default function App() {
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
               {view === "overview" && (
-                <Overview report={report} history={history} onNavigate={setView} onAskAi={requestAi} onAskInsight={askAboutInsight} />
+                <Overview
+                  report={report}
+                  history={history}
+                  onNavigate={setView}
+                  onAskAi={requestAi}
+                  onAskInsight={askAboutInsight}
+                />
               )}
               {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
               {view === "storage" && <Storage />}
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
+              {view === "activity" && <Activity />}
               {view === "learn" && <Learn />}
             </motion.div>
           </AnimatePresence>
         )}
       </main>
+      <Toasts onOpen={openActivity} suppressed={view === "activity"} />
       <AiPanel
         open={aiOpen}
         onClose={() => setAiOpen(false)}

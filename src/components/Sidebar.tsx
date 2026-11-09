@@ -1,8 +1,8 @@
 import { motion } from "motion/react";
 import type { ComponentType, SVGProps } from "react";
-import { AppsIcon, ChipIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
+import { AppsIcon, BellIcon, ChipIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, SparkleIcon } from "./Icons";
 
-export type View = "overview" | "apps" | "memory" | "storage" | "system" | "insights" | "learn";
+export type View = "overview" | "apps" | "memory" | "storage" | "system" | "insights" | "activity" | "learn";
 
 const NAV: { id: View; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "overview", label: "Overview", icon: OverviewIcon },
@@ -11,6 +11,7 @@ const NAV: { id: View; label: string; icon: ComponentType<SVGProps<SVGSVGElement
   { id: "storage", label: "Storage", icon: DiskIcon },
   { id: "system", label: "System info", icon: ChipIcon },
   { id: "insights", label: "Insights", icon: InsightIcon },
+  { id: "activity", label: "Activity", icon: BellIcon },
   { id: "learn", label: "Learn", icon: LearnIcon },
 ];
 
@@ -20,6 +21,7 @@ interface SidebarProps {
   view: View;
   onNavigate: (view: View) => void;
   alertCount: number;
+  unreadCount: number;
   interval: number;
   onIntervalChange: (ms: number) => void;
   live: boolean;
@@ -29,7 +31,7 @@ interface SidebarProps {
   onToggleAi: () => void;
 }
 
-export function Sidebar({ view, onNavigate, alertCount, interval, onIntervalChange, live, preview, aiOpen, aiUnseen, onToggleAi }: SidebarProps) {
+export function Sidebar({ view, onNavigate, alertCount, unreadCount, interval, onIntervalChange, live, preview, aiOpen, aiUnseen, onToggleAi }: SidebarProps) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -55,6 +57,11 @@ export function Sidebar({ view, onNavigate, alertCount, interval, onIntervalChan
             <Icon />
             <span>{label}</span>
             {id === "insights" && alertCount > 0 && <span className="nav-badge">{alertCount}</span>}
+            {id === "activity" && unreadCount > 0 && (
+              <motion.span key={unreadCount} className="nav-badge accent" initial={{ scale: 0.6 }} animate={{ scale: 1 }}>
+                {unreadCount}
+              </motion.span>
+            )}
           </button>
         ))}
       </nav>
