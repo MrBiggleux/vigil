@@ -12,11 +12,14 @@ export interface HistoryPoint {
   memoryUsed: number; // bytes of RAM used, whole PC
   commit: number | null; // % of commit limit
   disk: number; // bytes/s read + written, all apps
-  /** Per app (by key): [cpu %, memory bytes, virtual bytes, disk bytes/s]. */
+  net: number; // bytes/s received + sent, whole PC (network adapters)
+  /** False when per-app network bytes aren't measured (connections only). */
+  netPerApp: boolean;
+  /** Per app (by key): [cpu %, memory bytes, virtual bytes, disk bytes/s, network bytes/s, connections]. */
   apps: Record<string, AppSample>;
 }
 
-export type AppSample = [cpu: number, memory: number, virtual: number, disk: number];
+export type AppSample = [cpu: number, memory: number, virtual: number, disk: number, net: number, connections: number];
 
 export interface ReportState {
   report: Report | null;
@@ -62,6 +65,10 @@ function toPoint(r: Report): HistoryPoint {
     commit: memory.commit ? (memory.commit.total / memory.commit.limit) * 100 : null,
     memoryUsed: memory.used,
     disk: r.apps.reduce((sum, a) => sum + a.diskRead + a.diskWrite, 0),
-    apps: Object.fromEntries(r.apps.map((a) => [a.key, [a.cpu, a.memory, a.virtualMemory, a.diskRead + a.diskWrite]])),
+    net: r.network.received + r.network.sent,
+    netPerApp: r.network.perApp,
+    apps: Object.fromEntries(
+      r.apps.map((a) => [a.key, [a.cpu, a.memory, a.virtualMemory, a.diskRead + a.diskWrite, a.net.received + a.net.sent, a.net.connections]]),
+    ),
   };
 }

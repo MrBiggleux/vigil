@@ -50,6 +50,9 @@ const SEEDS: Seed[] = [
   { key: "corporateagent", name: "CorporateAgent", category: "other", processes: 2, memory: 95 * MB, cpu: 0.8 },
 ];
 
+/** `?nonettrace` in the address previews a PC where per-app network bytes aren't measured. */
+const NET_TRACE = typeof location === "undefined" || !new URLSearchParams(location.search).has("nonettrace");
+
 const jitter = (value: number, amount: number) => Math.max(0, value * (1 + (Math.random() - 0.5) * amount));
 
 function buildApp(seed: Seed, pidBase: number): AppGroup {
@@ -85,7 +88,7 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
     };
   });
   const disk = seed.disk ? jitter(seed.disk, 1) : 0;
-  const netRate = seed.net ? jitter(seed.net, 1.2) : 0;
+  const netRate = seed.net && NET_TRACE ? jitter(seed.net, 1.2) : 0;
   if (netRate) {
     processes[0].net.received = netRate * 0.85;
     processes[0].net.sent = netRate * 0.15;
@@ -158,9 +161,9 @@ function buildReport(): Report {
   return {
     timestampMs: Date.now(),
     network: {
-      received: apps.reduce((s, a) => s + a.net.received, 0) + jitter(20_000, 1),
+      received: apps.reduce((s, a) => s + a.net.received, 0) + jitter(NET_TRACE ? 20_000 : 2_400_000, 1),
       sent: apps.reduce((s, a) => s + a.net.sent, 0) + jitter(5_000, 1),
-      perApp: true,
+      perApp: NET_TRACE,
     },
     uptimeSecs: 4 * 86400 + 3 * 3600 + 1200,
     machine: {

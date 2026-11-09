@@ -32,6 +32,16 @@ export const overview: typeof en = {
     busiest: (name: string) => `Le plus actif : ${name}`,
     quiet: "Rien ne sollicite beaucoup le disque.",
   },
+  network: {
+    title: "Réseau",
+    tip: "Les données reçues et envoyées chaque seconde par tout le PC (Internet et réseau local), et l'application qui en utilise le plus.",
+    tipConnections:
+      "Les données reçues et envoyées chaque seconde par tout le PC. Les chiffres par application demandent le suivi réseau de Windows (Vigil lancé en administrateur) ; en attendant, l'application qui a le plus de connexions ouvertes est indiquée.",
+    receivedSent: (down: string, up: string) => `${down} reçus · ${up} envoyés`,
+    busiest: (name: string) => `Le plus actif : ${name}`,
+    mostConnections: (name: string, n: number) => `Le plus de connexions : ${name} (${n})`,
+    quiet: "Rien ne sollicite beaucoup le réseau.",
+  },
   consumers: {
     title: "Qui utilise quoi",
     memory: "Mémoire",

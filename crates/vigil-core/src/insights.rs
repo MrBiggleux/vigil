@@ -15,11 +15,20 @@ const MB: u64 = 1024 * 1024;
 const WINDOW_MS: u64 = 60_000;
 /// Minimum history before we judge sustained usage.
 const MIN_HISTORY_MS: u64 = 10_000;
+/// Network: an app is "taking the connection" above this rate (bytes/s)…
+const NET_BUSY: u64 = MB;
+/// …and this share of all the traffic (%)…
+const NET_SHARE: f64 = 70.0;
+/// …for this long.
+const NET_SUSTAINED_MS: u64 = 30_000;
 
 struct Tick {
     at_ms: u64,
     cpu: f32,
     app_cpu: HashMap<String, f32>,
+    /// Whole-PC network bytes/s, and per app when measured (`per_app`).
+    net: u64,
+    app_net: HashMap<String, (u64, u64)>,
 }
 
 #[derive(Default)]
@@ -40,6 +49,7 @@ impl InsightEngine {
         self.cpu_rules(snap, &mut insights);
         app_memory_rules(snap, &mut insights);
         app_activity_rules(snap, &mut insights);
+        self.network_rules(snap, &mut insights);
 
         // Most severe first; stable sort keeps rule order within a severity.
         insights.sort_by_key(|i| std::cmp::Reverse(i.severity));
@@ -56,6 +66,13 @@ impl InsightEngine {
                 .iter()
                 .filter(|a| a.cpu > 0.0)
                 .map(|a| (a.key.clone(), a.cpu))
+                .collect(),
+            net: snap.network.received + snap.network.sent,
+            app_net: snap
+                .apps
+                .iter()
+                .filter(|a| a.net.total() > 0)
+                .map(|a| (a.key.clone(), (a.net.received, a.net.sent)))
                 .collect(),
         });
         while let Some(front) = self.history.front() {
@@ -86,6 +103,67 @@ impl InsightEngine {
             .map(|t| t.app_cpu.get(key).copied().unwrap_or(0.0))
             .sum::<f32>()
             / n
+    }
+
+    /// One app taking most of the connection for the last minute: video calls
+    /// and web pages slow down meanwhile. Only with per-app figures.
+    fn network_rules(&self, snap: &Snapshot, out: &mut Vec<Insight>) {
+        if !snap.network.per_app || self.covered_ms() < NET_SUSTAINED_MS {
+            return;
+        }
+        let n = self.history.len().max(1) as u64;
+        let total = self.history.iter().map(|t| t.net).sum::<u64>() / n;
+        if total < NET_BUSY {
+            return;
+        }
+        let mut sums: HashMap<&str, (u64, u64)> = HashMap::new();
+        for t in &self.history {
+            for (k, (rx, tx)) in &t.app_net {
+                let e = sums.entry(k.as_str()).or_default();
+                e.0 += rx;
+                e.1 += tx;
+            }
+        }
+        let Some((key, (rx, tx))) = sums
+            .into_iter()
+            .map(|(k, (rx, tx))| (k, (rx / n, tx / n)))
+            .max_by_key(|(_, (rx, tx))| rx + tx)
+        else {
+            return;
+        };
+        let share = percent(rx + tx, total.max(rx + tx));
+        if rx + tx < NET_BUSY || share < NET_SHARE {
+            return;
+        }
+        let Some(app) = snap.apps.iter().find(|a| a.key == key) else {
+            return;
+        };
+        let name = &app.display_name;
+        let (down, up, pct) = (format::bytes(rx), format::bytes(tx), format::pct(share));
+        out.push(Insight {
+            id: format!("app-net:{key}"),
+            severity: Severity::Info,
+            title: crate::tr!(
+                format!("{name} is using most of your connection"),
+                format!("{name} accapare votre connexion")
+            ),
+            detail: crate::tr!(
+                format!(
+                    "For the last minute it has been downloading {down}/s and sending {up}/s:                      {pct} of all your network traffic. Video calls, web pages and other                      downloads may feel slow meanwhile."
+                ),
+                format!(
+                    "Depuis une minute, elle télécharge {down}/s et envoie {up}/s, soit {pct}                      de tout le trafic réseau. Les appels vidéo, les pages web et les autres                      téléchargements peuvent sembler lents pendant ce temps."
+                )
+            ),
+            suggestion: Some(app.tip.clone().unwrap_or_else(|| {
+                crate::tr!(
+                    "If it is a sync, a backup or an update, let it finish or pause it from                      the app's own settings.",
+                    "S'il s'agit d'une synchronisation, d'une sauvegarde ou d'une mise à jour,                      laissez-la finir ou mettez-la en pause depuis les réglages de l'application."
+                )
+                .into()
+            })),
+            app_key: Some(app.key.clone()),
+        });
     }
 
     fn memory_rules(&self, snap: &Snapshot, out: &mut Vec<Insight>) {
@@ -601,6 +679,65 @@ mod tests {
         assert_eq!(
             describe_list(&["a", "b", "c"], |s| s.to_string()),
             "a, b and c"
+        );
+    }
+
+    /// A snapshot where OneDrive moves `rate` bytes/s out of `total` for the PC.
+    fn busy_network(at_ms: u64, rate: u64, total: u64, per_app: bool) -> Snapshot {
+        let mut sync = process(1, "OneDrive.exe", 1.0, GB / 8);
+        sync.net = crate::model::NetUsage {
+            received: rate * 9 / 10,
+            sent: rate / 10,
+            connections: 4,
+        };
+        let mut snap = snapshot(
+            at_ms,
+            5.0,
+            6 * GB,
+            vec![sync, process(2, "code.exe", 1.0, GB / 2)],
+        );
+        snap.network = crate::model::NetworkStats {
+            received: total * 9 / 10,
+            sent: total / 10,
+            per_app,
+        };
+        snap
+    }
+
+    fn net_insight(snaps: impl Iterator<Item = Snapshot>) -> Option<Insight> {
+        let mut engine = InsightEngine::new();
+        let mut last = None;
+        for snap in snaps {
+            last = Some(engine.analyze(&snap).0);
+        }
+        last?.into_iter().find(|i| i.id.starts_with("app-net:"))
+    }
+
+    #[test]
+    fn notices_an_app_taking_the_connection() {
+        let found = net_insight((0..25).map(|i| busy_network(i * 2000, 4 * MB, 5 * MB, true)));
+        let insight = found.expect("a sustained download is reported");
+        assert_eq!(insight.app_key.as_deref(), Some("onedrive"));
+        assert!(
+            insight.detail.contains("80 %") || insight.detail.contains("80%"),
+            "{}",
+            insight.detail
+        );
+    }
+
+    #[test]
+    fn ignores_short_bursts_shared_traffic_and_unmeasured_apps() {
+        // 10 seconds only.
+        assert!(
+            net_insight((0..5).map(|i| busy_network(i * 2000, 4 * MB, 5 * MB, true))).is_none()
+        );
+        // Busy network, but this app is only a small part of it.
+        assert!(
+            net_insight((0..25).map(|i| busy_network(i * 2000, 2 * MB, 10 * MB, true))).is_none()
+        );
+        // Per-app bytes not measured (no rights for the trace).
+        assert!(
+            net_insight((0..25).map(|i| busy_network(i * 2000, 4 * MB, 5 * MB, false))).is_none()
         );
     }
 }

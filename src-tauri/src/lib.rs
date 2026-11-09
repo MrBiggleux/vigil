@@ -217,8 +217,14 @@ pub fn run() {
             autostart_enabled,
             set_autostart
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Vigil");
+        .build(tauri::generate_context!())
+        .expect("error while building Vigil")
+        .run(|_, event| {
+            // A real-time ETW session outlives its process: end the network trace.
+            if let tauri::RunEvent::Exit = event {
+                vigil_core::network::shutdown();
+            }
+        });
 }
 
 fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {

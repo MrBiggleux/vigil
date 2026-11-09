@@ -100,6 +100,26 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
   if (busyDisk.length) {
     push(`Disk activity: ${busyDisk.map((a) => `${a.displayName} ${rate(a.diskRead + a.diskWrite)}`).join("; ")}`);
   }
+  const net = report.network;
+  push(`Network, whole PC: ${rate(net.received)} received, ${rate(net.sent)} sent`);
+  if (net.perApp) {
+    const busyNet = [...report.apps]
+      .filter((a) => a.net.received + a.net.sent >= 50 * 1024)
+      .sort((a, b) => b.net.received + b.net.sent - (a.net.received + a.net.sent))
+      .slice(0, 6);
+    if (busyNet.length) {
+      push(`Network per app (received / sent): ${busyNet.map((a) => `${a.displayName} ${rate(a.net.received)} / ${rate(a.net.sent)}`).join("; ")}`);
+    }
+  } else {
+    // Bytes per app need Windows' network trace (admin): connections are what we know.
+    const connected = [...report.apps]
+      .filter((a) => a.net.connections > 0)
+      .sort((a, b) => b.net.connections - a.net.connections)
+      .slice(0, 6);
+    if (connected.length) {
+      push(`Open network connections per app (traffic per app not measured): ${connected.map((a) => `${a.displayName} ${a.net.connections}`).join("; ")}`);
+    }
+  }
   push(`Total: ${report.apps.length} apps, ${report.apps.reduce((n, a) => n + a.processCount, 0)} processes`);
   push();
 

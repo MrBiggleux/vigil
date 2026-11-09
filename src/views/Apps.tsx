@@ -8,23 +8,33 @@ import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
 import type { RequestAi } from "../App";
 import { describeReport, endProcesses } from "../lib/control";
 import { InfoTip } from "../components/InfoTip";
-import { barFill, bytes, pct, rate, ratio } from "../lib/format";
-import type { AppGroup, ProcessDetails, ProcessInfo, Report } from "../lib/types";
-import { useT } from "../i18n";
+import { barFill, bytes, num, pct, rate, ratio } from "../lib/format";
+import type { AppGroup, NetUsage, ProcessDetails, ProcessInfo, Report } from "../lib/types";
+import { useT, type Messages } from "../i18n";
 
-type SortKey = "memory" | "cpu" | "virtualMemory" | "disk";
+type SortKey = "memory" | "cpu" | "virtualMemory" | "disk" | "network";
 
-const SORTS: SortKey[] = ["memory", "cpu", "virtualMemory", "disk"];
+const SORTS: SortKey[] = ["memory", "cpu", "virtualMemory", "disk", "network"];
 
-const metric = (a: AppGroup, key: SortKey) => (key === "disk" ? a.diskRead + a.diskWrite : a[key]);
+/**
+ * The figure an app is sorted and charted by. Network: bytes/s when Windows'
+ * network trace runs (`perApp`), otherwise its open connections.
+ */
+function metric(a: AppGroup, key: SortKey, perApp = true): number {
+  if (key === "disk") return a.diskRead + a.diskWrite;
+  if (key === "network") return perApp ? a.net.received + a.net.sent : a.net.connections;
+  return a[key];
+}
 
 /** Position of each measure in a history sample (`AppSample`). */
-const SAMPLE_INDEX: Record<SortKey, number> = { cpu: 0, memory: 1, virtualMemory: 2, disk: 3 };
+const SAMPLE_INDEX: Record<SortKey, number> = { cpu: 0, memory: 1, virtualMemory: 2, disk: 3, network: 4 };
+const CONNECTIONS_INDEX = 5;
 const FORMAT: Record<SortKey, (v: number) => string> = {
   cpu: (v) => pct(v, v < 10 ? 1 : 0),
   memory: (v) => bytes(v),
   virtualMemory: (v) => bytes(v),
   disk: (v) => rate(v),
+  network: (v) => rate(v),
 };
 const SLOTS = 4;
 
@@ -39,7 +49,15 @@ function wholePc(h: HistoryPoint, sort: SortKey): number {
       return h.disk;
     case "virtualMemory":
       return Object.values(h.apps).reduce((sum, a) => sum + a[2], 0);
+    case "network":
+      return h.netPerApp ? h.net : Object.values(h.apps).reduce((sum, a) => sum + (a[CONNECTIONS_INDEX] ?? 0), 0);
   }
+}
+
+/** A network cell: the rate, or the open connections when rates aren't measured. */
+function netCell(net: NetUsage, perApp: boolean, m: Messages["apps"]): string {
+  if (perApp) return net.received + net.sent > 0 ? rate(net.received + net.sent) : "—";
+  return net.connections > 0 ? m.connections(net.connections) : "—";
 }
 
 /**
@@ -81,6 +99,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
   // Paused sorting: rows keep the order they had, so they stop jumping around
   // while you read or click. Choosing a sort still re-sorts once.
   const [paused, setPaused] = useState(false);
+  const perApp = report.network.perApp;
   const [resorts, setResorts] = useState(0);
   const frozen = useRef<{ order: Map<string, number>; resorts: number }>({ order: new Map(), resorts: -1 });
 
@@ -89,7 +108,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
     const q = deferredQuery.trim().toLowerCase();
     const sorted = report.apps
       .filter((a) => !q || a.displayName.toLowerCase().includes(q) || a.key.includes(q))
-      .sort((a, b) => metric(b, sort) - metric(a, sort));
+      .sort((a, b) => metric(b, sort, perApp) - metric(a, sort, perApp));
     const keep = frozen.current;
     if (!paused || keep.resorts !== resorts) {
       // Remember this order (a ref: it changes nothing on screen by itself).
@@ -99,12 +118,15 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
     // Known apps in their remembered order; newcomers after them, by size.
     const rank = (a: AppGroup) => keep.order.get(a.key) ?? Number.MAX_SAFE_INTEGER;
     return [...sorted].sort((a, b) => rank(a) - rank(b)).slice(0, 60);
-  }, [report.apps, sort, deferredQuery, paused, resorts]);
+  }, [report.apps, sort, deferredQuery, paused, resorts, perApp]);
 
-  const max = Math.max(1, ...apps.map((a) => metric(a, sort)));
+  const max = Math.max(1, ...apps.map((a) => metric(a, sort, perApp)));
   const moved = useMoved(`${expanded}|${apps.map((a) => a.key).join("|")}`);
 
-  const charted = useMemo(() => apps.slice(0, SLOTS).filter((a) => metric(a, sort) > 0).map((a) => a.key), [apps, sort]);
+  const charted = useMemo(
+    () => apps.slice(0, SLOTS).filter((a) => metric(a, sort, perApp) > 0).map((a) => a.key),
+    [apps, sort, perApp],
+  );
   const slots = useStableSlots(charted);
   const total = report.memory.total;
 
@@ -146,7 +168,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
         </button>
       </div>
 
-      <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} />
+      <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} perApp={perApp} />
 
       <div className="table card">
         <div className="table-row table-header">
@@ -162,6 +184,10 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
           </span>
           <span className="num">
             <span className="metric-dot" style={{ "--metric": "var(--m-disk)", background: "var(--m-disk)" } as React.CSSProperties} /> {m.columns.disk} <InfoTip text={m.columns.diskTip} />
+          </span>
+          <span className="num">
+            <span className="metric-dot" style={{ "--metric": "var(--m-net)", background: "var(--m-net)" } as React.CSSProperties} /> {m.columns.network}{" "}
+            <InfoTip text={perApp ? m.columns.networkTip : m.columns.networkConnectionsTip} />
           </span>
         </div>
 
@@ -181,12 +207,18 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
                     </span>
-                    <span className="row-bar" style={barFill((metric(app, sort) / max) * 100)} />
+                    <span className="row-bar" style={barFill((metric(app, sort, perApp) / max) * 100)} />
                   </span>
                   <span className={`num ${sort === "cpu" ? "strong" : ""}`}>{pct(app.cpu, 1)}</span>
                   <span className={`num ${sort === "memory" ? "strong" : ""}`}>{bytes(app.memory)}</span>
                   <span className={`num ${sort === "virtualMemory" ? "strong" : ""}`}>{bytes(app.virtualMemory)}</span>
                   <span className={`num ${sort === "disk" ? "strong" : ""}`}>{rate(app.diskRead + app.diskWrite)}</span>
+                  <span
+                    className={`num ${sort === "network" ? "strong" : ""}`}
+                    title={perApp ? m.netDetail(rate(app.net.received), rate(app.net.sent), app.net.connections) : undefined}
+                  >
+                    {netCell(app.net, perApp, m)}
+                  </span>
                 </button>
 
                 <AnimatePresence initial={false}>
@@ -210,8 +242,8 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                         <p className="muted small">
                           {m.ramShare(pct(ratio(app.memory, total), 1), m.categories[app.category])}
                         </p>
-                        <AppOverTime app={app} history={history} />
-                        <ProcessTable app={app} />
+                        <AppOverTime app={app} history={history} perApp={perApp} />
+                        <ProcessTable app={app} perApp={perApp} />
                       </div>
                     </motion.div>
                   )}
@@ -226,15 +258,18 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
   );
 }
 
-function AppsOverTime({ history, apps, keys, slots, sort }: {
+function AppsOverTime({ history, apps, keys, slots, sort, perApp }: {
   history: HistoryPoint[];
   apps: AppGroup[];
   keys: string[];
   slots: Map<string, number>;
   sort: SortKey;
+  perApp: boolean;
 }) {
   const t = useT();
-  const idx = SAMPLE_INDEX[sort];
+  // Without per-app bytes, the network chart shows connections.
+  const connections = sort === "network" && !perApp;
+  const idx = connections ? CONNECTIONS_INDEX : SAMPLE_INDEX[sort];
   const series: Series[] = useMemo(
     () =>
       keys.map((key) => ({
@@ -245,18 +280,18 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
       })).concat({
         // The overall figure, in neutral grey so the apps keep the colours.
         id: "__total",
-        label: sort === "virtualMemory" ? t.common.chart.allApps : t.common.chart.wholePc,
+        label: sort === "virtualMemory" || connections ? t.common.chart.allApps : t.common.chart.wholePc,
         color: "var(--series-total)",
         values: history.map((h) => wholePc(h, sort)),
       }),
-    [keys, slots, history, idx, apps, sort, t],
+    [keys, slots, history, idx, apps, sort, t, connections],
   );
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0;
   return (
     <section className="card apps-chart">
       <header className="card-head">
         <div>
-          <h2>{t.apps.chart.titles[sort]}</h2>
+          <h2>{connections ? t.apps.chart.connectionsTitle : t.apps.chart.titles[sort]}</h2>
           <p className="muted small">{t.apps.chart.intro(keys.length, t.apps.sortsInline[sort], minutes)}</p>
         </div>
       </header>
@@ -266,7 +301,7 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
         <LineChart
           series={series}
           times={history.map((h) => h.t)}
-          format={FORMAT[sort]}
+          format={connections ? (v) => num(v, Number.isInteger(v) ? 0 : 1) : FORMAT[sort]}
           binary={sort === "memory" || sort === "virtualMemory"}
           height={200}
           label={t.apps.chart.label(t.apps.chart.titles[sort], series.map((s) => s.label).join(", "))}
@@ -277,7 +312,7 @@ function AppsOverTime({ history, apps, keys, slots, sort }: {
 }
 
 /** One app's processor and memory over time, in the measure colours. */
-function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] }) {
+function AppOverTime({ app, history, perApp }: { app: AppGroup; history: HistoryPoint[]; perApp: boolean }) {
   const t = useT();
   const times = history.map((h) => h.t);
   if (history.length < 3) return null;
@@ -311,6 +346,21 @@ function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] 
           label={t.apps.chart.appMemoryLabel(app.displayName)}
         />
       </div>
+      {perApp && history.some((h) => (h.apps[app.key]?.[4] ?? 0) > 0) && (
+        <div>
+          <h4><span className="metric-dot" style={{ background: "var(--m-net)" }} />{t.apps.chart.network}</h4>
+          <LineChart
+            series={[
+              { id: "net", label: app.displayName, color: "var(--m-net)", values: pick(4) },
+              { id: "total", label: t.common.chart.wholePc, color: "var(--series-total)", values: history.map((h) => h.net) },
+            ]}
+            times={times}
+            format={FORMAT.network}
+            height={120}
+            label={t.apps.chart.appNetworkLabel(app.displayName)}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -344,7 +394,7 @@ interface PendingEnd {
   detail: string;
 }
 
-function ProcessTable({ app }: { app: AppGroup }) {
+function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
   const t = useT();
   const pr = t.apps.proc;
   const [showAll, setShowAll] = useState(false);
@@ -389,6 +439,7 @@ function ProcessTable({ app }: { app: AppGroup }) {
           <span className="num">{pr.pid}</span>
           <span className="num">{pr.cpu}</span>
           <span className="num">{pr.memory}</span>
+          <span className="num">{pr.network}</span>
           <span>{pr.commandLine}</span>
           <span />
         </div>
@@ -401,6 +452,7 @@ function ProcessTable({ app }: { app: AppGroup }) {
             <span className="num mono">{p.pid}</span>
             <span className="num">{pct(p.cpu, 1)}</span>
             <span className="num">{bytes(p.memory)}</span>
+            <span className="num">{netCell(p.net, perApp, t.apps)}</span>
             <span
               className="ellipsis mono cmdline"
               title={p.commandLine ? `${p.commandLine}\n\n${pr.clickToCopy}` : pr.notAvailable}

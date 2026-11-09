@@ -37,6 +37,7 @@
   --m-cpu: #3987e5;
   --m-memory: #199e70;
   --m-disk: #d95926;
+  --m-net: #c95fb0;
   /* Chart series (apps), in fixed order. */
   --series-1: #3987e5;
   --series-2: #d95926;
@@ -53,6 +54,7 @@
     --m-cpu: #2a78d6;
     --m-memory: #1baf7a;
     --m-disk: #eb6834;
+    --m-net: #c94f9b;
     --series-1: #2a78d6;
     --series-2: #eb6834;
     --series-3: #1baf7a;
@@ -218,9 +220,15 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .status-strained .orb-ring { animation-duration: 1.6s; }
 
 /* ---------- Metrics ---------- */
-.metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
-@media (min-width: 1680px) { .metric-grid { grid-template-columns: repeat(4, 1fr); } }
-@media (max-width: 760px) { .metric-grid { grid-template-columns: 1fr; } }
+/* Five measures: processor, memory and virtual memory on a row of three, disk
+   and network on a row of two (6-column grid); one row on wide screens. */
+.metric-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+.metric-grid > * { grid-column: span 2; }
+.metric-grid > :nth-child(n + 4) { grid-column: span 3; }
+@media (min-width: 1680px) {
+  .metric-grid { grid-template-columns: repeat(5, 1fr); }
+  .metric-grid > *, .metric-grid > :nth-child(n + 4) { grid-column: span 1; }
+}
 .metric { position: relative; overflow: hidden; padding-bottom: 0; --tone: var(--calm); }
 .metric.tone-busy, .gauge.tone-busy { --tone: var(--busy); }
 .metric.tone-hot, .gauge.tone-hot { --tone: var(--hot); }
@@ -296,7 +304,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 /* ---------- Apps table ---------- */
 .table { padding: 6px; }
 .table-row {
-  display: grid; grid-template-columns: minmax(240px, 1fr) 100px 110px 110px 110px;
+  display: grid; grid-template-columns: minmax(220px, 1fr) 100px 100px 100px 96px 100px;
   align-items: center; gap: 12px; padding: 10px 14px; width: 100%; text-align: left;
 }
 .table-header { color: var(--text-3); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
@@ -373,6 +381,12 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 @media (max-width: 1100px) {
   .two-col { grid-template-columns: 1fr; }
   .metric-grid { grid-template-columns: 1fr 1fr; }
+  .metric-grid > *, .metric-grid > :nth-child(n + 4) { grid-column: auto; }
+  .metric-grid > :nth-child(5) { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .metric-grid { grid-template-columns: 1fr; }
+  .metric-grid > :nth-child(5) { grid-column: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -667,7 +681,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 }
 
 /* ---------- Process tree ---------- */
-.proc-row { grid-template-columns: minmax(150px, 1.1fr) 64px 64px 84px minmax(160px, 2fr) 120px; align-items: center; }
+.proc-row { grid-template-columns: minmax(150px, 1.1fr) 64px 64px 84px 84px minmax(160px, 2fr) 120px; align-items: center; }
 .proc-name { display: flex; align-items: center; gap: 4px; }
 .tree-elbow { color: var(--text-3); margin-right: 2px; }
 .cmdline { color: var(--text-3); cursor: copy; font-size: 11.5px; }

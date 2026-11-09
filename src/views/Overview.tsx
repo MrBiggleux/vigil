@@ -38,6 +38,9 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
   const diskTop = [...report.apps].sort((a, b) => b.diskRead + b.diskWrite - (a.diskRead + a.diskWrite))[0];
   // Disk activity has no 0–100% scale: the sparkline is relative to its own peak.
   const diskPeak = Math.max(1, ...history.map((h) => h.disk));
+  const net = report.network;
+  const netTop = busiestOnNetwork(report.apps, net.perApp);
+  const netPeak = Math.max(1, ...history.map((h) => h.net));
   const alerts = report.insights.slice(0, 3);
 
   return (
@@ -100,6 +103,17 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
           lines={[
             o.disk.readWritten(rate(diskRead), rate(diskWrite)),
             diskTop && diskTop.diskRead + diskTop.diskWrite > 0 ? o.disk.busiest(diskTop.displayName) : o.disk.quiet,
+          ]}
+        />
+        <MetricCard
+          title={o.network.title}
+          color="var(--m-net)"
+          tip={net.perApp ? o.network.tip : o.network.tipConnections}
+          big={rate(net.received + net.sent)}
+          spark={history.map((h) => (h.net / netPeak) * 100)}
+          lines={[
+            o.network.receivedSent(rate(net.received), rate(net.sent)),
+            netTop ? (net.perApp ? o.network.busiest(netTop.displayName) : o.network.mostConnections(netTop.displayName, netTop.net.connections)) : o.network.quiet,
           ]}
         />
       </div>
@@ -209,6 +223,17 @@ function MetricCard({ title, tip, color, dashed, value, big, spark, lines, busyA
       <Sparkline values={spark} className="metric-spark" />
     </section>
   );
+}
+
+/**
+ * The app using the network most: by traffic when it is measured per app,
+ * otherwise by open connections. None when nothing moves.
+ */
+function busiestOnNetwork(apps: AppGroup[], perApp: boolean): AppGroup | undefined {
+  const score = (a: AppGroup) => (perApp ? a.net.received + a.net.sent : a.net.connections);
+  const top = apps.reduce<AppGroup | undefined>((best, a) => (!best || score(a) > score(best) ? a : best), undefined);
+  // Under 1 KB/s is background chatter, not "using the network".
+  return top && score(top) > (perApp ? 1024 : 0) ? top : undefined;
 }
 
 /** Ranks apps by a blend of memory share and processor use. */

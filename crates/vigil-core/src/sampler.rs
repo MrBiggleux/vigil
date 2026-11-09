@@ -14,11 +14,13 @@ use crate::model::{
     percent, AppGroup, Category, CpuStats, MachineInfo, MemoryStats, NetUsage, NetworkStats,
     ProcessInfo, Snapshot,
 };
+use crate::network::{self, NetMeter};
 use crate::platform;
 
 pub struct Sampler {
     sys: System,
     networks: Networks,
+    net: NetMeter,
     machine: MachineInfo,
     last_refresh: Instant,
 }
@@ -52,6 +54,7 @@ impl Sampler {
         Ok(Self {
             sys,
             networks: Networks::new_with_refreshed_list()?,
+            net: NetMeter::new(),
             machine,
             last_refresh: Instant::now(),
         })
@@ -66,7 +69,9 @@ impl Sampler {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.networks.refresh(true);
-        let network = adapters_traffic(&self.networks, elapsed);
+        let mut network = adapters_traffic(&self.networks, elapsed);
+        let mut net = self.net.sample();
+        network.per_app = net.per_app;
         self.sys
             .refresh_processes_specifics(ProcessesToUpdate::All, true, process_refresh_kind());
 
@@ -95,7 +100,14 @@ impl Sampler {
                     virtual_memory,
                     disk_read: (disk.read_bytes as f64 / elapsed) as u64,
                     disk_write: (disk.written_bytes as f64 / elapsed) as u64,
-                    net: NetUsage::default(),
+                    net: {
+                        let (rx, tx) = net.bytes.remove(&pid).unwrap_or_default();
+                        NetUsage {
+                            received: network::rate(rx, elapsed),
+                            sent: network::rate(tx, elapsed),
+                            connections: net.connections.get(&pid).copied().unwrap_or(0),
+                        }
+                    },
                     run_time_secs: p.run_time(),
                     started_at: p.start_time(),
                     command_line: join_command_line(p.cmd()),

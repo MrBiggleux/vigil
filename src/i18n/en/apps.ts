@@ -4,9 +4,9 @@ export const apps = {
   intro: (apps: number, processes: number) =>
     `${apps} apps running as ${processes} processes. Click a row to see what it is and the processes behind it.`,
   search: "Find an app…",
-  sorts: { memory: "Memory", cpu: "Processor", virtualMemory: "Virtual memory", disk: "Disk" },
+  sorts: { memory: "Memory", cpu: "Processor", virtualMemory: "Virtual memory", disk: "Disk", network: "Network" },
   /** The sort, inside a sentence ("the biggest apps by …"). */
-  sortsInline: { memory: "memory", cpu: "processor", virtualMemory: "virtual memory", disk: "disk" },
+  sortsInline: { memory: "memory", cpu: "processor", virtualMemory: "virtual memory", disk: "disk", network: "network" },
   pause: "❚❚ Pause sorting",
   resume: "▶ Resume sorting",
   pauseTip: "Keep rows in place while you read (they still update).",
@@ -17,7 +17,9 @@ export const apps = {
       memory: "Memory use over time",
       virtualMemory: "Virtual memory over time",
       disk: "Disk activity over time",
+      network: "Network traffic over time",
     },
+    connectionsTitle: "Open network connections over time",
     intro: (count: number, by: string, minutes: number) =>
       `The whole PC and the ${count} biggest apps by ${by}` +
       (minutes > 0 ? `, over the last ${minutes} min` : "") +
@@ -26,8 +28,10 @@ export const apps = {
     label: (title: string, names: string) => `${title} for ${names}`,
     processor: "Processor",
     memory: "Memory",
+    network: "Network",
     appCpuLabel: (name: string) => `${name}: processor use over time`,
     appMemoryLabel: (name: string) => `${name}: memory use over time`,
+    appNetworkLabel: (name: string) => `${name}: network traffic over time`,
   },
   columns: {
     app: "App",
@@ -40,7 +44,15 @@ export const apps = {
     virtualTip: "Memory the app has reserved. It counts against the commit limit even when not in RAM.",
     disk: "Disk",
     diskTip: "Data read from and written to the drive each second.",
+    network: "Network",
+    networkTip: "Data received and sent over the network each second (Internet and local network).",
+    networkConnectionsTip:
+      "Open network connections. Measuring how much data each app sends and receives needs Windows' network tracing, which requires running Vigil as administrator — or adding your account to the \"Performance Log Users\" group, then signing in again.",
   },
+  /** Tooltip of a network cell. */
+  netDetail: (down: string, up: string, connections: number) =>
+    `Received ${down}/s · sent ${up}/s · ${connections} connection${connections === 1 ? "" : "s"}`,
+  connections: (n: number) => `${n} conn.`,
   inChart: "Shown in the chart above",
   askAbout: (name: string) => `Ask AI about ${name}`,
   ramShare: (pct: string, category: string) => `${pct} of your RAM · category: ${category}`,
@@ -65,6 +77,7 @@ export const apps = {
     pid: "PID",
     cpu: "CPU",
     memory: "Memory",
+    network: "Network",
     commandLine: "Command line",
     clickToCopy: "Click to copy",
     notAvailable: "Not available (protected process)",

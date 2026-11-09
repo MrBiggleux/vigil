@@ -30,6 +30,16 @@ export const overview = {
     busiest: (name: string) => `Busiest: ${name}`,
     quiet: "Nothing is using the disk much.",
   },
+  network: {
+    title: "Network",
+    tip: "Data received and sent each second by the whole PC (Internet and local network), and the app using it most.",
+    tipConnections:
+      "Data received and sent each second by the whole PC. Per-app figures need Windows' network tracing (Vigil run as administrator); meanwhile the app with the most open connections is shown.",
+    receivedSent: (down: string, up: string) => `${down} received · ${up} sent`,
+    busiest: (name: string) => `Busiest: ${name}`,
+    mostConnections: (name: string, n: number) => `Most connections: ${name} (${n})`,
+    quiet: "Nothing is using the network much.",
+  },
   consumers: {
     title: "Who is using what",
     memory: "Memory",

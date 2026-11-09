@@ -12,6 +12,7 @@ pub mod insights;
 pub mod inventory;
 pub mod journal;
 pub mod model;
+pub mod network;
 mod platform;
 pub mod sampler;
 pub mod services;
