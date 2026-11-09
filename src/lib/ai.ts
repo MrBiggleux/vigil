@@ -15,10 +15,19 @@ export interface AiSettings {
   copilotPath: string;
 }
 
+export interface CopilotAuth {
+  /** env: a token variable or a token saved in Vigil · login: `copilot login` · gh: GitHub CLI */
+  source: "env" | "login" | "gh";
+  login: string | null;
+  detail: string | null;
+}
+
 export interface CopilotStatus {
   installed: boolean;
   path: string | null;
   version: string | null;
+  /** The account the CLI will use; null means a sign-in is needed. */
+  auth: CopilotAuth | null;
 }
 
 export type LoginEvent =
@@ -114,6 +123,7 @@ export interface AiService {
   chat(request: ChatRequest, onEvent: (event: ChatEvent) => void): () => void;
   copilotStatus(): Promise<CopilotStatus>;
   copilotLogin(onEvent: (event: LoginEvent) => void): Promise<void>;
+  copilotLoginCancel(): Promise<void>;
   openGithub(url: string): Promise<void>;
 }
 
@@ -146,6 +156,9 @@ class TauriAi implements AiService {
     const channel = new Channel<LoginEvent>();
     channel.onmessage = onEvent;
     return invoke<void>("copilot_login", { onEvent: channel });
+  }
+  copilotLoginCancel() {
+    return invoke<void>("copilot_login_cancel");
   }
   openGithub(url: string) {
     return invoke<void>("open_github", { url });
@@ -194,7 +207,7 @@ class PreviewAi implements AiService {
     return () => window.clearInterval(timer);
   }
   async copilotStatus(): Promise<CopilotStatus> {
-    return { installed: true, path: "C:\\Users\\alex\\AppData\\Local\\Microsoft\\WinGet\\Links\\copilot.exe", version: "GitHub Copilot CLI 1.0.108." };
+    return { installed: true, path: "C:\\Users\\alex\\AppData\\Local\\Microsoft\\WinGet\\Links\\copilot.exe", version: "GitHub Copilot CLI 1.0.108.", auth: { source: "login", login: "alex", detail: "https://github.com" } };
   }
   async copilotLogin(onEvent: (event: LoginEvent) => void) {
     onEvent({ type: "line", text: "Requesting a device code from GitHub…" });
@@ -203,6 +216,7 @@ class PreviewAi implements AiService {
     await new Promise((r) => setTimeout(r, 2500));
     onEvent({ type: "done", ok: true, message: "Signed in as alex" });
   }
+  async copilotLoginCancel() {}
   async openGithub(url: string) {
     window.open(url, "_blank");
   }

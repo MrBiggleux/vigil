@@ -352,7 +352,14 @@ fn copilot_prompt(system: &str, messages: &[ChatMessage]) -> String {
 
 #[tauri::command]
 pub async fn copilot_status(state: State<'_, AiState>) -> Result<copilot::CopilotStatus, ()> {
-    Ok(copilot::status(&state.settings().copilot_path).await)
+    let token_saved = read_key(ProviderKind::Copilot).is_some_and(|t| !t.is_empty());
+    Ok(copilot::status(&state.settings().copilot_path, token_saved).await)
+}
+
+/// Stops a sign-in in progress.
+#[tauri::command]
+pub fn copilot_login_cancel() {
+    copilot::cancel_login();
 }
 
 /// Signs in to GitHub Copilot with the device flow, reporting the code.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type CopilotStatus, type ProviderKind } from "../lib/ai";
+import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type CopilotAuth, type CopilotStatus, type ProviderKind } from "../lib/ai";
 import { isDesktop } from "../lib/backend";
 
 interface Props {
@@ -160,8 +160,10 @@ function CopilotSetup() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    ai.copilotStatus().then(setStatus).catch(() => setStatus({ installed: false, path: null, version: null }));
+    ai.copilotStatus().then(setStatus).catch(() => setStatus({ installed: false, path: null, version: null, auth: null }));
   }, []);
+
+  const refresh = () => ai.copilotStatus().then(setStatus).catch(() => {});
 
   const signIn = async () => {
     setPhase("waiting");
@@ -176,8 +178,11 @@ function CopilotSetup() {
         } else if (e.type === "line") {
           setMessage(e.text);
         } else {
-          setPhase(e.ok ? "ok" : "error");
-          setMessage(e.ok ? e.message || "Signed in." : e.message || "Sign-in did not complete.");
+          const cancelled = e.message === "Sign-in cancelled.";
+          setPhase(e.ok ? "ok" : cancelled ? "idle" : "error");
+          setMessage(e.ok || cancelled ? "" : e.message || "Sign-in did not complete.");
+          setCode(null);
+          refresh();
         }
       });
     } catch (err) {
@@ -207,10 +212,19 @@ function CopilotSetup() {
           <strong>{status.version ?? "GitHub Copilot CLI"}</strong>
           <p className="muted small">Needs a GitHub Copilot subscription (Free, Pro, Business or Enterprise).</p>
         </div>
-        <button className="btn primary" onClick={signIn} disabled={phase === "waiting"}>
-          {phase === "ok" ? "Signed in ✓" : phase === "waiting" ? "Signing in…" : "Sign in with GitHub"}
-        </button>
+        {phase === "waiting" ? (
+          <button className="btn" onClick={() => ai.copilotLoginCancel()}>Cancel</button>
+        ) : status.auth ? (
+          <button className="btn" onClick={signIn} title="Sign in with another GitHub account">Switch account</button>
+        ) : (
+          <button className="btn primary" onClick={signIn}>Sign in with GitHub</button>
+        )}
       </div>
+      {phase !== "waiting" && (
+        <p className={`small status-line ${status.auth ? "ok" : ""}`}>
+          {status.auth ? `✓ ${describeAuth(status.auth)}` : "Not signed in yet."}
+        </p>
+      )}
       {code && phase === "waiting" && (
         <div className="device-code">
           <p className="small muted">1. Open GitHub's device page · 2. Enter this code · 3. Approve</p>
@@ -233,4 +247,16 @@ function CopilotSetup() {
       </p>
     </div>
   );
+}
+
+function describeAuth(auth: CopilotAuth): string {
+  const host = auth.detail && auth.detail !== "https://github.com" ? ` (${auth.detail.replace(/^https:\/\//, "")})` : "";
+  switch (auth.source) {
+    case "login":
+      return auth.login ? `Signed in as ${auth.login}${host}` : "Signed in with GitHub";
+    case "gh":
+      return `Using GitHub CLI's sign-in${auth.login ? ` (${auth.login})` : ""}`;
+    case "env":
+      return auth.detail === "token saved in Vigil" ? "Using the GitHub token saved below" : `Using the ${auth.detail} variable`;
+  }
 }

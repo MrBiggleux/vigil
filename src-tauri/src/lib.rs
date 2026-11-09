@@ -132,6 +132,7 @@ pub fn run() {
             ai::ai_cancel,
             ai::copilot_status,
             ai::copilot_login,
+            ai::copilot_login_cancel,
             ai::open_github,
             storage::disk_volumes,
             storage::disk_scan_start,
