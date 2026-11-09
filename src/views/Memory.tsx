@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { InfoTip } from "../components/InfoTip";
-import { bytes, pct, ratio, share } from "../lib/format";
+import { useMoved } from "../hooks/useMoved";
+import { barFill, bytes, pct, ratio, share } from "../lib/format";
 import type { Report } from "../lib/types";
 import { intlTag, useT } from "../i18n";
 
@@ -31,6 +32,7 @@ export function Memory({ report }: { report: Report }) {
   const commitPct = c ? ratio(c.total, c.limit) : 0;
   const memoryApps = [...report.apps].sort((a, b) => b.memory - a.memory).slice(0, 10);
   const maxApp = Math.max(1, ...memoryApps.map((a) => Math.max(a.memory, a.virtualMemory)));
+  const moved = useMoved(memoryApps.map((a) => a.key).join("|"));
 
   return (
     <div className="view">
@@ -48,15 +50,20 @@ export function Memory({ report }: { report: Report }) {
           </h2>
         </header>
         <div className="stack-bar">
-          {segments.map((s) => (
-            <motion.span
-              key={s.id}
-              className={`seg seg-${s.id}`}
-              animate={{ width: `${ratio(s.value, m.total)}%` }}
-              transition={{ type: "spring", stiffness: 120, damping: 24 }}
-              title={`${s.label}: ${bytes(s.value)}`}
-            />
-          ))}
+          {segments.map((s, i) => {
+            // Each segment is a full-width layer moved and scaled into place: a
+            // transform animates without laying the page out again (a width would).
+            const start = segments.slice(0, i).reduce((sum, x) => sum + ratio(x.value, m.total), 0);
+            const f = Math.max(0, Math.min(100 - start, ratio(s.value, m.total))) / 100;
+            return (
+              <span
+                key={s.id}
+                className={`seg seg-${s.id}`}
+                style={{ transform: `translateX(${start.toFixed(3)}%) scaleX(${f.toFixed(4)})` }}
+                title={`${s.label}: ${bytes(s.value)}`}
+              />
+            );
+          })}
         </div>
         <div className="legend">
           {segments.map((s) => (
@@ -83,7 +90,7 @@ export function Memory({ report }: { report: Report }) {
               </h2>
             </header>
             <div className="commit-bar">
-              <motion.span className="commit-fill" animate={{ width: `${commitPct}%` }} transition={{ type: "spring", stiffness: 120, damping: 24 }} />
+              <span className="commit-fill" style={barFill(commitPct)} />
               <span className="commit-marker" style={{ left: `${ratio(m.total, c.limit)}%` }} title={t.commit.ramMarker} />
             </div>
             <div className="commit-legend">
@@ -122,14 +129,14 @@ export function Memory({ report }: { report: Report }) {
           </header>
           <ul className="mem-list">
             {memoryApps.map((a) => (
-              <motion.li key={a.key} layout transition={{ type: "spring", stiffness: 400, damping: 40 }}>
+              <motion.li key={a.key} layout={moved ? "position" : false} transition={{ type: "spring", stiffness: 400, damping: 40 }}>
                 <div className="mem-list-top">
                   <span><span className={`cat-dot cat-${a.category}`} /> {a.displayName}</span>
                   <span className="muted">{bytes(a.memory)}</span>
                 </div>
                 <div className="mem-track">
-                  <span className="mem-virt" style={{ width: `${(a.virtualMemory / maxApp) * 100}%` }} />
-                  <span className="mem-phys" style={{ width: `${(a.memory / maxApp) * 100}%` }} />
+                  <span className="mem-virt" style={barFill((a.virtualMemory / maxApp) * 100)} />
+                  <span className="mem-phys" style={barFill((a.memory / maxApp) * 100)} />
                 </div>
               </motion.li>
             ))}

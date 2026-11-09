@@ -70,6 +70,9 @@ pub struct ProcessInfo {
     pub pid: u32,
     pub parent_pid: Option<u32>,
     pub name: String,
+    /// Not in the live report (it is sent every second or two): the UI asks
+    /// for it with `process_details` when an app is opened.
+    #[serde(skip_serializing)]
     pub exe: Option<String>,
     /// Share of the *whole* processor, 0–100 (same convention as Task Manager).
     pub cpu: f32,
@@ -88,6 +91,8 @@ pub struct ProcessInfo {
     /// Unix time the process started (used to detect recycled parent PIDs).
     pub started_at: u64,
     /// Full command line. Shown locally only; never sent to the AI assistant.
+    /// Like `exe`, left out of the live report: often kilobytes per process.
+    #[serde(skip_serializing)]
     pub command_line: String,
     /// Depth in the app's process tree (0 = the app's main process).
     pub depth: u32,

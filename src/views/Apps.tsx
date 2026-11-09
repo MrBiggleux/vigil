@@ -1,13 +1,15 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { source } from "../lib/backend";
+import { useMoved } from "../hooks/useMoved";
 import { LineChart, type Series } from "../components/LineChart";
 import type { HistoryPoint } from "../hooks/useReport";
 import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
 import type { RequestAi } from "../App";
 import { describeReport, endProcesses } from "../lib/control";
 import { InfoTip } from "../components/InfoTip";
-import { bytes, pct, rate, ratio } from "../lib/format";
-import type { AppGroup, Report } from "../lib/types";
+import { barFill, bytes, pct, rate, ratio } from "../lib/format";
+import type { AppGroup, ProcessDetails, ProcessInfo, Report } from "../lib/types";
 import { useT } from "../i18n";
 
 type SortKey = "memory" | "cpu" | "virtualMemory" | "disk";
@@ -100,6 +102,8 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
   }, [report.apps, sort, deferredQuery, paused, resorts]);
 
   const max = Math.max(1, ...apps.map((a) => metric(a, sort)));
+  const moved = useMoved(`${expanded}|${apps.map((a) => a.key).join("|")}`);
+
   const charted = useMemo(() => apps.slice(0, SLOTS).filter((a) => metric(a, sort) > 0).map((a) => a.key), [apps, sort]);
   const slots = useStableSlots(charted);
   const total = report.memory.total;
@@ -165,7 +169,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
           {apps.map((app) => {
             const open = expanded === app.key;
             return (
-              <motion.div key={app.key} layout="position" transition={{ type: "spring", stiffness: 500, damping: 45 }} className={`app-entry ${open ? "open" : ""}`}>
+              <motion.div key={app.key} layout={moved ? "position" : false} transition={{ type: "spring", stiffness: 500, damping: 45 }} className={`app-entry ${open ? "open" : ""}`}>
                 <button className="table-row app-row" onClick={() => setExpanded(open ? null : app.key)}>
                   <span className="app-name">
                     <ChevronIcon className="chev" />
@@ -177,7 +181,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
                     </span>
-                    <span className="row-bar" style={{ width: `${(metric(app, sort) / max) * 100}%` }} />
+                    <span className="row-bar" style={barFill((metric(app, sort) / max) * 100)} />
                   </span>
                   <span className={`num ${sort === "cpu" ? "strong" : ""}`}>{pct(app.cpu, 1)}</span>
                   <span className={`num ${sort === "memory" ? "strong" : ""}`}>{bytes(app.memory)}</span>
@@ -311,6 +315,28 @@ function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] 
   );
 }
 
+/**
+ * Paths and command lines of an app's processes. The live report leaves them out
+ * (kilobytes per browser tab, every second), so they are asked for once when the
+ * table opens, and again only when a process starts or ends.
+ *
+ * React tip: the effect depends on a string built from the PIDs, not on the array,
+ * which is new at every report: the request only goes out when the set really changes.
+ */
+function useProcessDetails(processes: ProcessInfo[]): Map<number, ProcessDetails> {
+  const [details, setDetails] = useState<Map<number, ProcessDetails>>(() => new Map());
+  const pids = processes.map((p) => p.pid).join(",");
+  useEffect(() => {
+    let live = true;
+    const list = pids ? pids.split(",").map(Number) : [];
+    source.processDetails(list).then((found) => live && setDetails(new Map(found.map((d) => [d.pid, d]))));
+    return () => {
+      live = false;
+    };
+  }, [pids]);
+  return details;
+}
+
 interface PendingEnd {
   pids: number[];
   tree: boolean;
@@ -325,7 +351,8 @@ function ProcessTable({ app }: { app: AppGroup }) {
   const [pending, setPending] = useState<PendingEnd | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const rows = showAll ? app.processes : app.processes.slice(0, 15);
+  const details = useProcessDetails(app.processes);
+  const rows = (showAll ? app.processes : app.processes.slice(0, 15)).map((p) => ({ ...p, ...details.get(p.pid) }));
   const hasChildren = (pid: number) => app.processes.some((p) => p.parentPid === pid);
   const roots = app.processes.filter((p) => p.depth === 0).map((p) => p.pid);
 

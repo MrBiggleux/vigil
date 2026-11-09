@@ -65,3 +65,13 @@ export function tone(p: number, busyAt = 60, hotAt = 85): Tone {
   if (p >= busyAt) return "busy";
   return "calm";
 }
+
+/**
+ * Style for a bar filled to `percent` (0–100). It scales the bar instead of
+ * changing its width: the compositor animates a transform without laying out
+ * the page again, which matters for bars that move at every report.
+ */
+export function barFill(percent: number, min = 0): { transform: string } {
+  const f = Math.max(min, Math.min(100, Number.isFinite(percent) ? percent : 0)) / 100;
+  return { transform: `scaleX(${f.toFixed(4)})` };
+}

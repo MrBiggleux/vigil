@@ -1,6 +1,6 @@
 // Simulated "busy office PC" used when the UI runs outside the desktop app.
 
-import type { AppGroup, Category, Insight, ProcessInfo, Report } from "./types";
+import type { AppGroup, Category, Insight, ProcessDetails, ProcessInfo, Report } from "./types";
 import type { ReportSource } from "./backend";
 import { bytes, pct, share } from "./format";
 import { getT, type Messages } from "../i18n";
@@ -190,15 +190,33 @@ function buildReport(): Report {
 
 export class MockSource implements ReportSource {
   private interval = 1500;
+  private details = new Map<number, ProcessDetails>();
+
+  /** Like the desktop app: paths and command lines stay out of the live report. */
+  private next(): Report {
+    const report = buildReport();
+    this.details.clear();
+    for (const app of report.apps) {
+      app.processes = app.processes.map(({ exe, commandLine, ...p }) => {
+        this.details.set(p.pid, { pid: p.pid, exe: exe ?? null, commandLine: commandLine ?? "" });
+        return p;
+      });
+    }
+    return report;
+  }
 
   async latest() {
-    return buildReport();
+    return this.next();
+  }
+
+  async processDetails(pids: number[]) {
+    return pids.flatMap((pid) => this.details.get(pid) ?? []);
   }
 
   subscribe(onReport: (report: Report) => void) {
     let timer: number;
     const tick = () => {
-      onReport(buildReport());
+      onReport(this.next());
       timer = window.setTimeout(tick, this.interval);
     };
     timer = window.setTimeout(tick, this.interval);

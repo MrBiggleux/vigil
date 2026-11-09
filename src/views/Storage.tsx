@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { DiskTree } from "../components/DiskTree";
 import { InfoTip } from "../components/InfoTip";
 import { intlTag, useT } from "../i18n";
-import { bytes, num, pct, ratio, tone } from "../lib/format";
+import { barFill, bytes, num, pct, ratio, tone } from "../lib/format";
 import { useScan, scanStore } from "../lib/scanStore";
 import { storage, type DirView, type VolumeInfo } from "../lib/storage";
 import { Cleanup } from "./Cleanup";
@@ -147,7 +147,7 @@ function SpaceUsage() {
                       <button className="mini-btn" onClick={() => storage.reveal(f.path)}>{t.show}</button>
                     </div>
                     <div className="mem-track">
-                      <span className="mem-phys" style={{ width: `${ratio(f.size, scan.largestFiles[0].size)}%` }} />
+                      <span className="mem-phys" style={barFill(ratio(f.size, scan.largestFiles[0].size))} />
                     </div>
                   </li>
                 ))}

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { useMoved } from "../hooks/useMoved";
 import { Gauge } from "../components/Gauge";
 import { HealthHero } from "../components/HealthHero";
 import { AwayBanner } from "../components/AwayBanner";
@@ -7,7 +8,7 @@ import { InsightCard } from "../components/InsightCard";
 import { Sparkline } from "../components/Sparkline";
 import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
-import { bytes, pct, rate, ratio, tone } from "../lib/format";
+import { barFill, bytes, pct, rate, ratio, tone } from "../lib/format";
 import type { AppGroup, Insight, Report } from "../lib/types";
 import type { RequestAi } from "../App";
 import { SparkleIcon } from "../components/Icons";
@@ -31,6 +32,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
   const busyCores = cpu.perCore.filter((c) => c >= 50).length;
 
   const top = topConsumers(report.apps, memory.total);
+  const moved = useMoved(top.map((c) => c.app.key).join("|"));
   const diskRead = report.apps.reduce((n, a) => n + a.diskRead, 0);
   const diskWrite = report.apps.reduce((n, a) => n + a.diskWrite, 0);
   const diskTop = [...report.apps].sort((a, b) => b.diskRead + b.diskWrite - (a.diskRead + a.diskWrite))[0];
@@ -115,7 +117,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
           <ul className="consumer-list">
             <AnimatePresence initial={false}>
               {top.map(({ app, memPct: m }) => (
-                <motion.li key={app.key} layout transition={{ type: "spring", stiffness: 400, damping: 40 }}>
+                <motion.li key={app.key} layout={moved ? "position" : false} transition={{ type: "spring", stiffness: 400, damping: 40 }}>
                   <div className="consumer-top">
                     <span className={`cat-dot cat-${app.category}`} />
                     <strong>{app.displayName}</strong>
@@ -124,8 +126,8 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
                     </span>
                   </div>
                   <div className="dual-bar">
-                    <span className="bar-mem" style={{ width: `${Math.min(100, m * 2)}%` }} />
-                    <span className="bar-cpu" style={{ width: `${Math.min(100, app.cpu * 2)}%` }} />
+                    <span className="bar-mem" style={barFill(m * 2, 1)} />
+                    <span className="bar-cpu" style={barFill(app.cpu * 2, 1)} />
                   </div>
                   <p className="consumer-summary">{app.summary}</p>
                 </motion.li>

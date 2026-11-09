@@ -4,7 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Report } from "./types";
+import type { ProcessDetails, Report } from "./types";
 import { MockSource } from "./mock";
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -16,6 +16,8 @@ export interface ReportSource {
   subscribe(onReport: (report: Report) => void): Unsubscribe;
   getInterval(): Promise<number>;
   setInterval(ms: number): Promise<number>;
+  /** Paths and command lines: too heavy to send every second, so asked for on demand. */
+  processDetails(pids: number[]): Promise<ProcessDetails[]>;
 }
 
 class TauriSource implements ReportSource {
@@ -43,6 +45,10 @@ class TauriSource implements ReportSource {
 
   setInterval(ms: number) {
     return invoke<number>("set_refresh_interval", { ms });
+  }
+
+  processDetails(pids: number[]) {
+    return invoke<ProcessDetails[]>("process_details", { pids });
   }
 }
 

@@ -32,6 +32,39 @@ fn latest_report(state: State<'_, Arc<AppState>>) -> Option<Report> {
     state.latest.lock().ok().and_then(|r| r.clone())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessDetails {
+    pid: u32,
+    exe: Option<String>,
+    command_line: String,
+}
+
+/// Paths and command lines of the given processes, from the latest sample.
+/// They are not in the live report: they are often kilobytes per process
+/// (browsers, Electron apps) and only matter when an app is opened.
+#[tauri::command]
+fn process_details(pids: Vec<u32>, state: State<'_, Arc<AppState>>) -> Vec<ProcessDetails> {
+    let Ok(latest) = state.latest.lock() else {
+        return Vec::new();
+    };
+    let Some(report) = latest.as_ref() else {
+        return Vec::new();
+    };
+    report
+        .snapshot
+        .apps
+        .iter()
+        .flat_map(|a| &a.processes)
+        .filter(|p| pids.contains(&p.pid))
+        .map(|p| ProcessDetails {
+            pid: p.pid,
+            exe: p.exe.clone(),
+            command_line: p.command_line.clone(),
+        })
+        .collect()
+}
+
 #[tauri::command]
 fn refresh_interval(state: State<'_, Arc<AppState>>) -> u64 {
     state.interval_ms.load(Ordering::Relaxed)
@@ -126,6 +159,7 @@ pub fn run() {
             language::language_get,
             language::language_set,
             latest_report,
+            process_details,
             refresh_interval,
             set_refresh_interval,
             ai::ai_get_settings,

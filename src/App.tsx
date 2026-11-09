@@ -5,7 +5,7 @@ import { Sidebar, type View } from "./components/Sidebar";
 import { useReport } from "./hooks/useReport";
 import { ai, type AiSettingsView } from "./lib/ai";
 import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
-import { useT } from "./i18n";
+import { getT, useT } from "./i18n";
 import { isDesktop, source } from "./lib/backend";
 import type { HealthStatus, Insight } from "./lib/types";
 import { Apps } from "./views/Apps";
@@ -78,7 +78,7 @@ export default function App() {
 
   const askAboutInsight = useCallback(
     (i: Insight) =>
-      requestAi({ question: `Explain this observation and what I should do about it: "${i.title}". ${i.detail}` }),
+      requestAi({ question: getT().ai.explainInsight(i.title, i.detail) }),
     [requestAi],
   );
 
@@ -93,7 +93,7 @@ export default function App() {
     if (!worse || !aiSettings?.settings.liveAnalysis) return;
     if (Date.now() - lastLive.current < LIVE_COOLDOWN_MS) return;
     lastLive.current = Date.now();
-    setAsk({ nonce: Date.now(), reason: `My PC's status just changed to "${report!.health.headline}".` });
+    setAsk({ nonce: Date.now(), reason: getT().ai.statusChanged(report!.health.headline) });
   }, [status, aiSettings, report]);
 
   const changeInterval = (ms: number) => source.setInterval(ms).then(setIntervalMs);

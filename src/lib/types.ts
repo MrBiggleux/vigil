@@ -39,7 +39,8 @@ export interface ProcessInfo {
   pid: number;
   parentPid: number | null;
   name: string;
-  exe: string | null;
+  /** Not in the live report: fetched with `source.processDetails` when an app is opened. */
+  exe?: string | null;
   cpu: number;
   memory: number;
   virtualMemory: number;
@@ -48,7 +49,8 @@ export interface ProcessInfo {
   runTimeSecs: number;
   workingSet: number;
   startedAt: number;
-  commandLine: string;
+  /** Not in the live report, like `exe`. */
+  commandLine?: string;
   depth: number;
 }
 
@@ -107,4 +109,11 @@ export interface Report {
   apps: AppGroup[];
   insights: Insight[];
   health: Health;
+}
+
+/** Path and command line of a process, asked for when its app is opened. */
+export interface ProcessDetails {
+  pid: number;
+  exe: string | null;
+  commandLine: string;
 }
