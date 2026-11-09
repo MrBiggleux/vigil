@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { getT, useT } from "../i18n";
 
 export interface Series {
   id: string;
@@ -47,12 +48,13 @@ function niceBytesCeil(v: number): number {
 }
 
 function ago(ms: number): string {
+  const t = getT().common.time;
   const s = Math.round(ms / 1000);
-  if (s < 5) return "now";
-  if (s < 60) return `${s} s ago`;
+  if (s < 5) return t.now;
+  if (s < 60) return t.secondsAgo(s);
   const m = Math.floor(s / 60);
   const r = s % 60;
-  return r >= 30 ? `${m} min ${r} s ago` : `${m} min ago`;
+  return r >= 30 ? t.minutesSecondsAgo(m, r) : t.minutesAgo(m);
 }
 
 /**
@@ -62,6 +64,7 @@ function ago(ms: number): string {
  * gives the real pixel width, so text and strokes stay crisp at any size.
  */
 export function LineChart({ series, times, format, max, height = 200, label, legend = true, binary = false }: Props) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -165,7 +168,7 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
         {span > 0 && (
           <>
             <text className="chart-tick" x={PAD.left} y={height - 6}>{ago(span)}</text>
-            <text className="chart-tick" x={width - PAD.right} y={height - 6} textAnchor="end">now</text>
+            <text className="chart-tick" x={width - PAD.right} y={height - 6} textAnchor="end">{t.common.time.now}</text>
           </>
         )}
 

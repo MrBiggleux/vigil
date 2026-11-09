@@ -5,6 +5,7 @@ import { Sidebar, type View } from "./components/Sidebar";
 import { useReport } from "./hooks/useReport";
 import { ai, type AiSettingsView } from "./lib/ai";
 import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
+import { useT } from "./i18n";
 import { isDesktop, source } from "./lib/backend";
 import type { HealthStatus, Insight } from "./lib/types";
 import { Apps } from "./views/Apps";
@@ -26,6 +27,8 @@ const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
 export type RequestAi = (ask: Omit<AiAsk, "nonce">) => void;
 
 export default function App() {
+  // React tip: reading the language here re-renders the whole tree when it changes.
+  const t = useT();
   const { report, history } = useReport();
   const [view, setView] = useState<View>("overview");
   const [interval, setIntervalMs] = useState(1500);
@@ -125,7 +128,7 @@ export default function App() {
       <main className="content">
         {report === null ? (
           <div className="loading">
-            <span className="live-dot on" /> Taking the first measurements…
+            <span className="live-dot on" /> {t.common.firstMeasurements}
           </div>
         ) : (
           <AnimatePresence mode="wait">

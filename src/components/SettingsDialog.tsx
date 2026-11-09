@@ -6,14 +6,15 @@ import { softwareApi } from "../lib/software";
 import { AiSettingsForm } from "./AiSettingsForm";
 import { SettingsIcon, SlidersIcon, SparkleIcon, UpdateIcon } from "./Icons";
 import { Modal } from "./Modal";
+import { i18n, useT, usePreference, type Preference } from "../i18n";
 import { UpdateSettings } from "./UpdateSettings";
 
 export type SettingsTab = "general" | "ai" | "updates";
 
-const TABS: { id: SettingsTab; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
-  { id: "general", label: "General", icon: SlidersIcon },
-  { id: "ai", label: "AI assistant", icon: SparkleIcon },
-  { id: "updates", label: "Updates", icon: UpdateIcon },
+const TABS: { id: SettingsTab; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { id: "general", icon: SlidersIcon },
+  { id: "ai", icon: SparkleIcon },
+  { id: "updates", icon: UpdateIcon },
 ];
 
 const INTERVALS = [1000, 1500, 3000, 5000];
@@ -33,16 +34,18 @@ interface Props {
 
 /** Every setting in one place, opened from the sidebar (or Ctrl+,). */
 export function SettingsDialog({ open, tab, onTab, onClose, hint, interval, onIntervalChange, aiSettings, onAiSettingsChange }: Props) {
+  const t = useT().common;
+  const s = t.settingsDialog;
   return (
-    <Modal open={open} onClose={onClose} title="Settings" icon={<SettingsIcon />} width={820} height={580} className="settings-dialog" resizable="settings">
+    <Modal open={open} onClose={onClose} title={t.settings} icon={<SettingsIcon />} width={820} height={580} className="settings-dialog" resizable="settings">
       <div className="settings-layout">
         <nav className="settings-nav">
-          {TABS.map(({ id, label, icon: Icon }) => (
+          {TABS.map(({ id, icon: Icon }) => (
             <button key={id} className={`settings-nav-item ${tab === id ? "active" : ""}`} onClick={() => onTab(id)}>
               {/* React tip: one shared layoutId makes motion slide the same pill between buttons. */}
               {tab === id && <motion.span layoutId="settings-pill" className="settings-pill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
               <Icon width={16} height={16} />
-              <span>{label}</span>
+              <span>{s.tabs[id]}</span>
             </button>
           ))}
         </nav>
@@ -53,18 +56,18 @@ export function SettingsDialog({ open, tab, onTab, onClose, hint, interval, onIn
               {tab === "ai" &&
                 (aiSettings ? (
                   <section className="settings-section">
-                    <h3>AI assistant</h3>
-                    <p className="muted small">The provider that explains what Vigil sees. Ask it with Ctrl+J from anywhere.</p>
+                    <h3>{s.aiTitle}</h3>
+                    <p className="muted small">{s.aiHint}</p>
                     {hint && <p className="notice setup-hint">{hint}</p>}
                     <AiSettingsForm view={aiSettings} onChange={onAiSettingsChange} />
                   </section>
                 ) : (
-                  <p className="muted small">Loading…</p>
+                  <p className="muted small">{t.loading}</p>
                 ))}
               {tab === "updates" && (
                 <section className="settings-section">
-                  <h3>Updates</h3>
-                  <p className="muted small">How Vigil checks your installed apps for new versions.</p>
+                  <h3>{s.updatesTitle}</h3>
+                  <p className="muted small">{s.updatesHint}</p>
                   <UpdateSettings />
                 </section>
               )}
@@ -77,15 +80,36 @@ export function SettingsDialog({ open, tab, onTab, onClose, hint, interval, onIn
 }
 
 function General({ interval, onIntervalChange }: { interval: number; onIntervalChange: (ms: number) => void }) {
+  const t = useT().common;
+  const s = t.settingsDialog;
+  const preference = usePreference();
   const [autostart, setAutostart] = useState<boolean | null>(null);
   useEffect(() => {
     softwareApi.autostart().then(setAutostart).catch(() => setAutostart(false));
   }, []);
   const system = navigator.userAgent.includes("Mac") ? "macOS" : navigator.userAgent.includes("Linux") ? "Linux" : "Windows";
+  const systemLang = navigator.language?.toLowerCase().startsWith("fr") ? t.languages.fr : t.languages.en;
+  const choices: { id: Preference; label: string }[] = [
+    { id: "system", label: s.languageSystem(systemLang) },
+    { id: "en", label: t.languages.en },
+    { id: "fr", label: t.languages.fr },
+  ];
 
   return (
     <section className="settings-section">
-      <h3>Startup</h3>
+      <h3>{s.language}</h3>
+      <div className="setting-row">
+        <small className="muted">{s.languageHint}</small>
+        <div className="segmented small lang-choice">
+          {choices.map((c) => (
+            <button key={c.id} className={preference === c.id ? "on" : ""} onClick={() => i18n.setPreference(c.id)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <h3>{s.startup}</h3>
       <label className="toggle">
         <input
           type="checkbox"
@@ -98,16 +122,16 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
         />
         <span className="toggle-track" />
         <div>
-          <strong>Start Vigil with {system}</strong>
-          <small>Quietly, in the tray, so background checks and notifications keep working.{!isDesktop && " (Preview: not saved.)"}</small>
+          <strong>{s.startWith(system)}</strong>
+          <small>{s.startWithHint}{!isDesktop && s.previewNotSaved}</small>
         </div>
       </label>
 
-      <h3>Live measurements</h3>
+      <h3>{s.live}</h3>
       <div className="setting-row">
         <div>
-          <strong>Refresh every</strong>
-          <small>Shorter is more responsive; longer uses a little less CPU.</small>
+          <strong>{s.refreshEvery}</strong>
+          <small>{s.refreshHint}</small>
         </div>
         <div className="segmented small">
           {INTERVALS.map((ms) => (
@@ -118,8 +142,8 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
         </div>
       </div>
 
-      <h3>Window</h3>
-      <p className="muted small">Closing the window keeps Vigil watching from the tray. Quit it from the tray icon's menu.</p>
+      <h3>{s.window}</h3>
+      <p className="muted small">{s.windowHint}</p>
     </section>
   );
 }

@@ -1,0 +1,14 @@
+import type { en } from "../en";
+import { common } from "./common";
+import { overview } from "./overview";
+import { apps } from "./apps";
+import { memory } from "./memory";
+import { storage } from "./storage";
+import { updates } from "./updates";
+import { services } from "./services";
+import { system } from "./system";
+import { insights } from "./insights";
+import { activity } from "./activity";
+import { ai } from "./ai";
+
+export const fr: typeof en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai };

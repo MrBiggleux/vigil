@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 mod activity;
 mod ai;
+mod language;
 mod services;
 mod software;
 mod storage;
@@ -97,6 +98,7 @@ pub fn run() {
         .manage(Arc::new(storage::StorageState::default()))
         .manage(storage::InventoryState::default())
         .setup(move |app| {
+            language::init(app.handle());
             app.manage(ai::AiState::load(app.handle()));
             app.manage(activity::ActivityState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
@@ -121,6 +123,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            language::language_get,
+            language::language_set,
             latest_report,
             refresh_interval,
             set_refresh_interval,

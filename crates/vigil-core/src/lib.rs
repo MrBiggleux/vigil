@@ -7,6 +7,7 @@ pub mod cleanup;
 pub mod control;
 pub mod disk;
 pub mod format;
+pub mod i18n;
 pub mod insights;
 pub mod inventory;
 pub mod journal;

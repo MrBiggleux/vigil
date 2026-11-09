@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { useT } from "../i18n";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 interface Size {
@@ -41,6 +42,7 @@ interface ModalProps {
 
 /** A dialog over the app, like Gitsune's: Escape or a click outside closes it. */
 export function Modal({ open, title, icon, onClose, children, width = 560, height, className = "", resizable }: ModalProps) {
+  const t = useT().common;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(() => (resizable ? readSize(resizable) : null));
   const [maximized, setMaximized] = useState(false);
@@ -119,15 +121,15 @@ export function Modal({ open, title, icon, onClose, children, width = 560, heigh
               {icon && <span className="dialog-icon">{icon}</span>}
               <h2>{title}</h2>
               {resizable && (
-                <button className="icon-btn" title={maximized ? "Restore size" : "Maximize"} onClick={() => setMaximized((m) => !m)}>
+                <button className="icon-btn" title={maximized ? t.restoreSize : t.maximize} onClick={() => setMaximized((m) => !m)}>
                   {maximized ? "❐" : "□"}
                 </button>
               )}
-              <button className="icon-btn" title="Close (Esc)" onClick={onClose}>✕</button>
+              <button className="icon-btn" title={t.closeEsc} onClick={onClose}>✕</button>
             </header>
             <div className="dialog-body">{children}</div>
             {resizable && !maximized && (
-              <span className="dialog-resize" aria-hidden onPointerDown={startResize} onDoubleClick={resetSize} title="Drag to resize · double-click to reset" />
+              <span className="dialog-resize" aria-hidden onPointerDown={startResize} onDoubleClick={resetSize} title={t.resizeHint} />
             )}
           </motion.div>
         </motion.div>
