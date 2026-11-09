@@ -14,6 +14,7 @@ import { Overview } from "./views/Overview";
 import { Storage } from "./views/Storage";
 import { Activity } from "./views/Activity";
 import { Services } from "./views/Services";
+import { Updates } from "./views/Updates";
 import { Toasts } from "./components/Toasts";
 import { activity, useActivity } from "./lib/activity";
 import { SystemInfo } from "./views/SystemInfo";
@@ -130,6 +131,7 @@ export default function App() {
               {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
               {view === "storage" && <Storage />}
+              {view === "updates" && <Updates onAskAi={requestAi} />}
               {view === "services" && <Services onAskAi={requestAi} />}
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
               {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}

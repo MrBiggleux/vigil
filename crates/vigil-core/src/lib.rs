@@ -14,6 +14,7 @@ pub mod model;
 mod platform;
 pub mod sampler;
 pub mod services;
+pub mod software;
 
 pub use insights::InsightEngine;
 pub use model::*;

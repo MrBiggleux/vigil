@@ -33,6 +33,8 @@ pub enum EventKind {
     Action,
     /// An AI analysis finished.
     Ai,
+    /// New software updates are available.
+    Updates,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

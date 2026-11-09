@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 mod activity;
 mod ai;
 mod services;
+mod software;
 mod storage;
 use vigil_core::{Monitor, Report};
 
@@ -42,6 +43,27 @@ fn set_refresh_interval(ms: u64, state: State<'_, Arc<AppState>>) -> u64 {
     ms
 }
 
+/// Passed by the "start with Windows" entry: stay in the tray.
+const MINIMIZED_ARG: &str = "--minimized";
+
+#[tauri::command]
+fn autostart_enabled(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool, app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(|e| e.to_string())
+}
+
 /// Passed when Vigil relaunches itself with administrator rights.
 pub(crate) const ELEVATED_ARG: &str = "--elevated";
 
@@ -58,18 +80,34 @@ pub fn run() {
 
     tauri::Builder::default()
         // Launching Vigil a second time just brings the existing window back.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // A second copy started at login must not pop the window up.
+            if !args.iter().any(|a| a == MINIMIZED_ARG) {
+                show_main_window(app)
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // Starts with Windows in the tray (`--minimized`), like Ressac did.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![MINIMIZED_ARG]),
+        ))
         .manage(state.clone())
         .manage(Arc::new(storage::StorageState::default()))
         .manage(storage::InventoryState::default())
         .setup(move |app| {
             app.manage(ai::AiState::load(app.handle()));
             app.manage(activity::ActivityState::load(app.handle()));
+            app.manage(software::SoftwareState::load(app.handle()));
+            software::start_watcher(app.handle());
             build_tray(app.handle())?;
+            if std::env::args().any(|a| a == MINIMIZED_ARG) {
+                // Started with Windows: stay quietly in the tray.
+                if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+                    let _ = w.hide();
+                }
+            }
             spawn_sampler(app.handle().clone(), state.clone());
             Ok(())
         })
@@ -117,7 +155,26 @@ pub fn run() {
             services::services_list,
             services::service_control,
             services::service_set_start,
-            services::relaunch_as_admin
+            services::relaunch_as_admin,
+            software::software_state,
+            software::software_scan,
+            software::software_details,
+            software::software_versions,
+            software::software_upgrade,
+            software::software_download,
+            software::software_install_interactive,
+            software::software_set_policy,
+            software::software_set_sources,
+            software::software_set_background,
+            software::software_check_now,
+            software::software_set_download_dir,
+            software::software_download_stats,
+            software::software_clean_downloads,
+            software::software_open_downloads,
+            software::software_open_url,
+            software::software_icons,
+            autostart_enabled,
+            set_autostart
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");
@@ -143,7 +200,11 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
 
                 if let Some(tray) = app.tray_by_id(TRAY_ID) {
                     let unread = app.state::<activity::ActivityState>().unread();
-                    let _ = tray.set_tooltip(Some(tray_tooltip(&report, unread)));
+                    let updates = app
+                        .state::<software::SoftwareState>()
+                        .update_count
+                        .load(Ordering::Relaxed);
+                    let _ = tray.set_tooltip(Some(tray_tooltip(&report, unread, updates)));
                 }
 
                 // Serializing hundreds of processes is not free: only push to
@@ -164,13 +225,19 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
         .expect("failed to start the sampler thread");
 }
 
-fn tray_tooltip(report: &Report, unread: usize) -> String {
+fn tray_tooltip(report: &Report, unread: usize, updates: u32) -> String {
     let mut text = format!(
         "Vigil — {}\nProcessor {:.0}% · Memory {:.0}%",
         report.health.headline,
         report.snapshot.cpu.usage,
         report.snapshot.memory.used_percent()
     );
+    if updates > 0 {
+        text.push_str(&format!(
+            "\n{updates} software update{} available",
+            if updates == 1 { "" } else { "s" }
+        ));
+    }
     if unread > 0 {
         text.push_str(&format!(
             "\n{unread} new event{} — open Vigil to see",

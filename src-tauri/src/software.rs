@@ -1,0 +1,909 @@
+//! Installed software and updates — the former Ressac app, merged into Vigil.
+//!
+//! Package managers (winget, Chocolatey) are driven by
+//! `vigil_core::software`. This layer adds what needs the app: settings and
+//! scan cache on disk, the background check, progress reporting, icons, the
+//! download folder, and Activity events for new updates.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, Manager, State};
+use vigil_core::journal::{EventKind, EventLevel};
+use vigil_core::software::policy::{self, Policies, Policy};
+use vigil_core::software::{self, proc, DetailField, ScannedApp, SourceError, SourceInfo};
+
+const SETTINGS_FILE: &str = "software.json";
+const CACHE_FILE: &str = "software-scan.json";
+const NOTIFIED_FILE: &str = "software-notified.json";
+/// Let the session settle before the first background check.
+const STARTUP_DELAY: Duration = Duration::from_secs(120);
+const IDLE: Duration = Duration::from_secs(60 * 60 * 24 * 365);
+const INSTALLER_EXTENSIONS: &[&str] = &["exe", "msi", "msix", "msixbundle", "appx", "appxbundle"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundCheck {
+    pub enabled: bool,
+    pub interval_minutes: u32,
+    pub notify: bool,
+}
+
+impl Default for BackgroundCheck {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_minutes: 360,
+            notify: true,
+        }
+    }
+}
+
+impl BackgroundCheck {
+    fn interval(&self) -> Duration {
+        Duration::from_secs(u64::from(self.interval_minutes.max(15)) * 60)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SoftwareSettings {
+    pub policies: Policies,
+    /// Package managers turned off by the user (absent = on).
+    pub sources: BTreeMap<String, bool>,
+    pub download_dir: Option<String>,
+    pub background: BackgroundCheck,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scan {
+    pub apps: Vec<ScannedApp>,
+    pub errors: Vec<SourceError>,
+    pub refreshed_ms: u64,
+}
+
+enum Msg {
+    Now,
+    Reconfigure,
+}
+
+pub struct SoftwareState {
+    dir: Option<PathBuf>,
+    settings: Mutex<SoftwareSettings>,
+    cache: Mutex<Option<Scan>>,
+    scanning: Mutex<bool>,
+    icons: Mutex<Option<Vec<IconEntry>>>,
+    tx: Mutex<Option<Sender<Msg>>>,
+    /// Updates worth offering (rules applied), for the tray tooltip.
+    pub update_count: AtomicU32,
+}
+
+impl SoftwareState {
+    pub fn load(app: &AppHandle) -> Self {
+        let dir = app.path().app_data_dir().ok();
+        let read = |name: &str| {
+            dir.as_ref()
+                .and_then(|d| std::fs::read_to_string(d.join(name)).ok())
+        };
+        let settings = read(SETTINGS_FILE)
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .or_else(|| import_ressac(dir.as_deref()))
+            .unwrap_or_default();
+        let cache: Option<Scan> = read(CACHE_FILE).and_then(|s| serde_json::from_str(&s).ok());
+        let count = cache
+            .as_ref()
+            .map(|c| count_updates(&c.apps, &settings.policies))
+            .unwrap_or(0);
+        Self {
+            dir,
+            settings: Mutex::new(settings),
+            cache: Mutex::new(cache),
+            scanning: Mutex::new(false),
+            icons: Mutex::new(None),
+            tx: Mutex::new(None),
+            update_count: AtomicU32::new(count),
+        }
+    }
+
+    fn write(&self, name: &str, value: &impl Serialize) {
+        let Some(dir) = &self.dir else { return };
+        let _ = std::fs::create_dir_all(dir);
+        if let Ok(json) = serde_json::to_string_pretty(value) {
+            // Write-then-rename, so a crash never leaves a half-written file.
+            let tmp = dir.join(format!("{name}.tmp"));
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, dir.join(name));
+            }
+        }
+    }
+
+    fn settings(&self) -> SoftwareSettings {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    fn save_settings(&self, settings: SoftwareSettings) {
+        self.write(SETTINGS_FILE, &settings);
+        if let Ok(mut s) = self.settings.lock() {
+            *s = settings;
+        }
+    }
+}
+
+/// First run of the merged app: bring over Ressac's rules and settings.
+fn import_ressac(vigil_dir: Option<&Path>) -> Option<SoftwareSettings> {
+    let ressac = vigil_dir?
+        .parent()?
+        .join("fr.sylvain.ressac")
+        .join("settings.json");
+    let raw: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(ressac).ok()?).ok()?;
+    let mut s = SoftwareSettings::default();
+    if let Some(p) = raw
+        .get("policies")
+        .and_then(|v| serde_json::from_value::<Policies>(v.clone()).ok())
+    {
+        s.policies = p;
+    }
+    if let Some(src) = raw
+        .get("sources")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+    {
+        s.sources = src;
+    }
+    s.download_dir = raw
+        .get("downloadDir")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    if let Some(bg) = raw.get("background") {
+        s.background.enabled = bg.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        s.background.notify = bg.get("notify").and_then(|v| v.as_bool()).unwrap_or(true);
+        if let Some(m) = bg.get("intervalMinutes").and_then(|v| v.as_u64()) {
+            s.background.interval_minutes = m as u32;
+        }
+    }
+    Some(s)
+}
+
+fn count_updates(apps: &[ScannedApp], policies: &Policies) -> u32 {
+    apps.iter()
+        .filter(|a| policy::wants_update(a, policies.get(&a.package.key())))
+        .count() as u32
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+/// Runs a full scan of all active sources and stores it.
+fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
+    let state = app.state::<SoftwareState>();
+    {
+        let mut scanning = state.scanning.lock().map_err(|e| e.to_string())?;
+        if *scanning {
+            return Err("A check is already running.".into());
+        }
+        *scanning = true;
+    }
+    let settings = state.settings();
+    let active = software::active(&settings.sources);
+    let none_active = active.is_empty();
+    let outcome = software::scan(&active);
+    if let Ok(mut s) = state.scanning.lock() {
+        *s = false;
+    }
+
+    // Every source failed: keep the previous list rather than show nothing.
+    if !none_active && outcome.apps.is_empty() && !outcome.errors.is_empty() {
+        return Err(outcome
+            .errors
+            .iter()
+            .map(|e| e.message.clone())
+            .collect::<Vec<_>>()
+            .join(" "));
+    }
+    let scan = Scan {
+        apps: outcome.apps,
+        errors: outcome.errors,
+        refreshed_ms: now_ms(),
+    };
+    state.write(CACHE_FILE, &scan);
+    state.update_count.store(
+        count_updates(&scan.apps, &settings.policies),
+        Ordering::Relaxed,
+    );
+    if let Ok(mut c) = state.cache.lock() {
+        *c = Some(scan.clone());
+    }
+    let _ = app.emit("software-scan", &scan);
+    if announce && settings.background.notify {
+        announce_new(app, &scan.apps, &settings.policies);
+    }
+    Ok(scan)
+}
+
+/// Adds an Activity event (and so a notification) for updates not seen before.
+fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
+    let state = app.state::<SoftwareState>();
+    let current: BTreeMap<String, String> = apps
+        .iter()
+        .filter(|a| policy::wants_update(a, policies.get(&a.package.key())))
+        .map(|a| {
+            (
+                a.package.key(),
+                a.package
+                    .available_version
+                    .clone()
+                    .unwrap_or_else(|| "?".into()),
+            )
+        })
+        .collect();
+    let path = state.dir.as_ref().map(|d| d.join(NOTIFIED_FILE));
+    let raw = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
+    let first_run = raw.is_none();
+    let previous: BTreeMap<String, String> = raw
+        .and_then(|r| serde_json::from_str(&r).ok())
+        .unwrap_or_default();
+    state.write(NOTIFIED_FILE, &current);
+    if first_run {
+        return; // don't announce everything on the very first check
+    }
+    let fresh: Vec<&ScannedApp> = apps
+        .iter()
+        .filter(|a| {
+            current.contains_key(&a.package.key())
+                && previous.get(&a.package.key()) != current.get(&a.package.key())
+        })
+        .collect();
+    if fresh.is_empty() {
+        return;
+    }
+    let names: Vec<String> = fresh
+        .iter()
+        .take(3)
+        .map(|a| a.package.name.clone())
+        .collect();
+    let more = fresh.len().saturating_sub(names.len());
+    let mut body = names.join(", ");
+    if more > 0 {
+        body.push_str(&format!(" and {more} more"));
+    }
+    body.push_str("\n\nOpen Updates in Vigil to install them.");
+    crate::activity::record(
+        app,
+        vigil_core::journal::Event {
+            id: 0,
+            at_ms: now_ms(),
+            kind: EventKind::Updates,
+            level: EventLevel::Info,
+            title: format!(
+                "{} new update{} available",
+                fresh.len(),
+                if fresh.len() == 1 { "" } else { "s" }
+            ),
+            body,
+            subject: Some("updates".into()),
+            read: false,
+        },
+    );
+}
+
+/// Starts the background check thread.
+pub fn start_watcher(app: &AppHandle) {
+    let (tx, rx) = mpsc::channel();
+    if let Ok(mut t) = app.state::<SoftwareState>().tx.lock() {
+        *t = Some(tx);
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("vigil-updates".into())
+        .spawn(move || watch(app, rx));
+}
+
+fn watch(app: AppHandle, rx: Receiver<Msg>) {
+    let state = app.state::<SoftwareState>();
+    let mut cfg = state.settings().background;
+    let mut next = Instant::now() + if cfg.enabled { STARTUP_DELAY } else { IDLE };
+    loop {
+        match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
+            Ok(Msg::Now) => {
+                let _ = scan_and_store(&app, true);
+                next = Instant::now() + if cfg.enabled { cfg.interval() } else { IDLE };
+            }
+            Ok(Msg::Reconfigure) => {
+                let new = state.settings().background;
+                if new.enabled && !cfg.enabled {
+                    next = Instant::now() + Duration::from_secs(5);
+                } else if !new.enabled {
+                    next = Instant::now() + IDLE;
+                } else if new.interval_minutes != cfg.interval_minutes {
+                    next = Instant::now() + new.interval();
+                }
+                cfg = new;
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if cfg.enabled {
+                    let _ = scan_and_store(&app, true);
+                }
+                next = Instant::now() + if cfg.enabled { cfg.interval() } else { IDLE };
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
+fn send(app: &AppHandle, msg: Msg) {
+    if let Some(tx) = app
+        .state::<SoftwareState>()
+        .tx
+        .lock()
+        .ok()
+        .and_then(|t| t.clone())
+    {
+        let _ = tx.send(msg);
+    }
+}
+
+// ---------- commands ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoftwareView {
+    scan: Option<Scan>,
+    settings: SoftwareSettings,
+    sources: Vec<SourceInfo>,
+    scanning: bool,
+    download_dir: String,
+}
+
+#[tauri::command]
+pub async fn software_state(app: AppHandle) -> Result<SoftwareView, String> {
+    let sources = tauri::async_runtime::spawn_blocking(software::describe)
+        .await
+        .map_err(|e| e.to_string())?;
+    let state = app.state::<SoftwareState>();
+    let settings = state.settings();
+    Ok(SoftwareView {
+        scan: state.cache.lock().ok().and_then(|c| c.clone()),
+        download_dir: settings
+            .download_dir
+            .clone()
+            .unwrap_or_else(default_download_dir),
+        settings,
+        sources,
+        scanning: state.scanning.lock().map(|s| *s).unwrap_or(false),
+    })
+}
+
+#[tauri::command]
+pub async fn software_scan(app: AppHandle) -> Result<Scan, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_and_store(&app, false))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn software_details(manager: String, id: String) -> Result<Vec<DetailField>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        software::by_id(&manager)
+            .ok_or_else(|| format!("Unknown package manager: {manager}"))?
+            .details(&id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn software_versions(manager: String, id: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        software::by_id(&manager)
+            .ok_or_else(|| format!("Unknown package manager: {manager}"))?
+            .versions(&id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Throttles progress lines to ~10 per second.
+fn throttled(channel: Channel<String>) -> impl FnMut(&str) {
+    let mut last = Instant::now() - Duration::from_secs(1);
+    move |line: &str| {
+        if last.elapsed() >= Duration::from_millis(100) {
+            last = Instant::now();
+            let _ = channel.send(line.to_owned());
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn software_upgrade(
+    manager: String,
+    id: String,
+    name: String,
+    version: Option<String>,
+    on_progress: Channel<String>,
+    app: AppHandle,
+) -> Result<bool, String> {
+    let (m, i, v) = (manager.clone(), id.clone(), version.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let source = software::by_id(&m).ok_or_else(|| format!("Unknown package manager: {m}"))?;
+        let mut progress = throttled(on_progress);
+        source.upgrade(&i, v.as_deref(), &mut |line| progress(line))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    match &result {
+        Ok(true) => crate::activity::record_action(
+            &app,
+            EventLevel::Success,
+            format!("Updated {name}"),
+            version.map(|v| format!("Now on version {v}.")).unwrap_or_else(|| "Now on the latest version.".into()),
+        ),
+        Ok(false) => crate::activity::record_action(
+            &app,
+            EventLevel::Warning,
+            format!("Couldn't update {name}"),
+            "The installer reported a failure. Close the app and try again, or install it interactively.".to_owned(),
+        ),
+        Err(e) => crate::activity::record_action(&app, EventLevel::Warning, format!("Couldn't update {name}"), e.clone()),
+    }
+    result
+}
+
+fn download_args<'a>(id: &'a str, version: Option<&'a str>, dir: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["download", "--id", id, "--exact"];
+    if let Some(v) = version {
+        args.extend_from_slice(&["--version", v]);
+    }
+    args.extend_from_slice(&[
+        "--download-directory",
+        dir,
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--disable-interactivity",
+    ]);
+    args
+}
+
+#[tauri::command]
+pub async fn software_download(
+    id: String,
+    version: Option<String>,
+    on_progress: Channel<String>,
+    app: AppHandle,
+) -> Result<String, String> {
+    let dir = download_dir(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {dir}: {e}"))?;
+        let mut progress = throttled(on_progress);
+        let ok = proc::stream(
+            "winget",
+            &download_args(&id, version.as_deref(), &dir),
+            &mut |l| progress(l),
+        )?;
+        if ok {
+            Ok(dir)
+        } else {
+            Err("winget could not download the installer.".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Downloads the installer and opens it, for installers without a silent mode.
+#[tauri::command]
+pub async fn software_install_interactive(
+    id: String,
+    version: Option<String>,
+    on_progress: Channel<String>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let base = download_dir(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe: String = id
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '.' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let dir = Path::new(&base).join(format!("{safe}-interactive"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dir_s = dir.to_string_lossy().into_owned();
+        let mut progress = throttled(on_progress.clone());
+        if !proc::stream(
+            "winget",
+            &download_args(&id, version.as_deref(), &dir_s),
+            &mut |l| progress(l),
+        )? {
+            return Err("winget could not download the installer.".into());
+        }
+        let installer = find_installer(&dir, 3).ok_or("Downloaded, but no installer was found.")?;
+        proc::command("explorer", &[])
+            .arg(&installer)
+            .spawn()
+            .map_err(|e| format!("Could not open the installer: {e}"))?;
+        let _ =
+            on_progress.send("Installer opened — finish the installation in its window.".into());
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn find_installer(dir: &Path, depth: u8) -> Option<PathBuf> {
+    let mut best: Option<(u64, PathBuf)> = None;
+    let mut stack = vec![(dir.to_path_buf(), depth)];
+    while let Some((d, depth)) = stack.pop() {
+        for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if depth > 0 {
+                    stack.push((path, depth - 1));
+                }
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_lowercase())
+                .unwrap_or_default();
+            if INSTALLER_EXTENSIONS.contains(&ext.as_str()) {
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                if best.as_ref().is_none_or(|(s, _)| size > *s) {
+                    best = Some((size, path));
+                }
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+#[tauri::command]
+pub fn software_set_policy(key: String, policy: Option<Policy>, app: AppHandle) {
+    let state = app.state::<SoftwareState>();
+    let mut s = state.settings();
+    match policy {
+        Some(Policy::Latest) | None => {
+            s.policies.remove(&key);
+        }
+        Some(p) => {
+            s.policies.insert(key, p);
+        }
+    }
+    let count = state
+        .cache
+        .lock()
+        .ok()
+        .and_then(|c| c.as_ref().map(|c| count_updates(&c.apps, &s.policies)));
+    if let Some(count) = count {
+        state.update_count.store(count, Ordering::Relaxed);
+    }
+    state.save_settings(s);
+}
+
+#[tauri::command]
+pub fn software_set_sources(sources: BTreeMap<String, bool>, state: State<'_, SoftwareState>) {
+    let mut s = state.settings();
+    s.sources = sources;
+    state.save_settings(s);
+}
+
+#[tauri::command]
+pub fn software_set_background(background: BackgroundCheck, app: AppHandle) {
+    let state = app.state::<SoftwareState>();
+    let mut s = state.settings();
+    s.background = background;
+    state.save_settings(s);
+    send(&app, Msg::Reconfigure);
+}
+
+#[tauri::command]
+pub fn software_check_now(app: AppHandle) {
+    send(&app, Msg::Now);
+}
+
+// ---------- download folder ----------
+
+fn default_download_dir() -> String {
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| ".".into());
+    Path::new(&home)
+        .join("Downloads")
+        .join("Vigil")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn download_dir(app: &AppHandle) -> String {
+    app.state::<SoftwareState>()
+        .settings()
+        .download_dir
+        .unwrap_or_else(default_download_dir)
+}
+
+#[tauri::command]
+pub fn software_set_download_dir(dir: Option<String>, state: State<'_, SoftwareState>) {
+    let mut s = state.settings();
+    s.download_dir = dir.filter(|d| !d.trim().is_empty());
+    state.save_settings(s);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirStats {
+    path: String,
+    exists: bool,
+    files: u64,
+    bytes: u64,
+}
+
+fn walk(dir: &Path) -> (u64, u64) {
+    let (mut files, mut bytes) = (0, 0);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(md) = e.path().symlink_metadata() else {
+            continue;
+        };
+        if md.is_dir() {
+            let (f, b) = walk(&e.path());
+            files += f;
+            bytes += b;
+        } else if md.is_file() {
+            files += 1;
+            bytes += md.len();
+        }
+    }
+    (files, bytes)
+}
+
+#[tauri::command]
+pub fn software_download_stats(app: AppHandle) -> DirStats {
+    let path = download_dir(&app);
+    let p = Path::new(&path);
+    let (files, bytes) = if p.is_dir() { walk(p) } else { (0, 0) };
+    DirStats {
+        exists: p.is_dir(),
+        path,
+        files,
+        bytes,
+    }
+}
+
+/// Empties the download folder. Refuses folders that are not dedicated to
+/// installers (drive roots, the profile, Downloads/Desktop/Documents).
+#[tauri::command]
+pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
+    let path = download_dir(&app);
+    let canon = Path::new(&path)
+        .canonicalize()
+        .map_err(|_| "The folder doesn't exist yet.".to_owned())?;
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .ok()
+        .map(PathBuf::from);
+    let protected: Vec<PathBuf> = home
+        .iter()
+        .flat_map(|h| {
+            [
+                h.clone(),
+                h.join("Downloads"),
+                h.join("Desktop"),
+                h.join("Documents"),
+            ]
+        })
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    if canon.components().count() < 4 || protected.contains(&canon) {
+        return Err(
+            "For safety, Vigil only empties a folder dedicated to installers. Choose a sub-folder."
+                .into(),
+        );
+    }
+    let (_, freed) = walk(&canon);
+    for e in std::fs::read_dir(&canon)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
+        let p = e.path();
+        let is_dir = p.symlink_metadata().map(|m| m.is_dir()).unwrap_or(false);
+        let r = if is_dir {
+            std::fs::remove_dir_all(&p)
+        } else {
+            std::fs::remove_file(&p)
+        };
+        r.map_err(|err| format!("Could not delete {}: {err}", p.display()))?;
+    }
+    Ok(freed)
+}
+
+#[tauri::command]
+pub fn software_open_downloads(app: AppHandle) -> Result<(), String> {
+    let path = download_dir(&app);
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    crate::storage::reveal_path(path)
+}
+
+/// Opens a product or publisher page (http/https only).
+#[tauri::command]
+pub fn software_open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only web links can be opened.".into());
+    }
+    open::that_detached(url).map_err(|e| e.to_string())
+}
+
+// ---------- icons ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IconEntry {
+    pub name: String,
+    /// PNG as a data URL.
+    pub url: String,
+}
+
+/// Official app icons from the registry (DisplayIcon), extracted once by
+/// PowerShell and cached on disk; returned as data URLs.
+#[tauri::command]
+pub async fn software_icons(app: AppHandle) -> Result<Vec<IconEntry>, String> {
+    if let Some(icons) = app
+        .state::<SoftwareState>()
+        .icons
+        .lock()
+        .ok()
+        .and_then(|i| i.clone())
+    {
+        return Ok(icons);
+    }
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("icons");
+    let icons = tauri::async_runtime::spawn_blocking(move || extract_icons(&cache))
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Ok(mut i) = app.state::<SoftwareState>().icons.lock() {
+        *i = Some(icons.clone());
+    }
+    Ok(icons)
+}
+
+#[cfg(windows)]
+fn extract_icons(cache: &Path) -> Vec<IconEntry> {
+    use std::io::Write;
+    use std::process::Stdio;
+    const SCRIPT: &str = include_str!("software_icons.ps1");
+    let script = SCRIPT.replace(
+        "__CACHE_DIR__",
+        &cache.to_string_lossy().replace('\'', "''"),
+    );
+    let Ok(mut child) = proc::command(
+        "powershell",
+        &["-NoProfile", "-NonInteractive", "-Command", "-"],
+    )
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn() else {
+        return Vec::new();
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(script.as_bytes());
+    }
+    let Ok(out) = child.wait_with_output() else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let json = match (text.find('['), text.rfind(']')) {
+        (Some(a), Some(b)) if b >= a => &text[a..=b],
+        _ => return Vec::new(),
+    };
+    #[derive(Deserialize)]
+    struct Raw {
+        name: String,
+        path: String,
+    }
+    let raw: Vec<Raw> = serde_json::from_str(json).unwrap_or_default();
+    raw.into_iter()
+        .filter_map(|r| {
+            let bytes = std::fs::read(&r.path).ok()?;
+            Some(IconEntry {
+                name: r.name,
+                url: format!("data:image/png;base64,{}", base64(&bytes)),
+            })
+        })
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn extract_icons(_cache: &Path) -> Vec<IconEntry> {
+    Vec::new()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_base64() {
+        assert_eq!(base64(b"Man"), "TWFu");
+        assert_eq!(base64(b"Ma"), "TWE=");
+        assert_eq!(base64(b"M"), "TQ==");
+    }
+
+    #[test]
+    fn download_arguments() {
+        let args = download_args("Mozilla.Firefox", Some("128.0"), "C:/dl");
+        assert!(args.starts_with(&["download", "--id", "Mozilla.Firefox", "--exact"]));
+        assert!(args.windows(2).any(|w| w == ["--version", "128.0"]));
+    }
+
+    #[test]
+    fn imports_ressac_settings() {
+        let root = std::env::temp_dir().join(format!("vigil-import-{}", std::process::id()));
+        let ressac = root.join("fr.sylvain.ressac");
+        std::fs::create_dir_all(&ressac).unwrap();
+        std::fs::write(
+            ressac.join("settings.json"),
+            r#"{"policies":{"winget:Mozilla.Firefox":{"mode":"major","major":"128"}},"sources":{"choco":false},
+                "downloadDir":"D:\\Installers","background":{"enabled":true,"intervalMinutes":120,"notify":false}}"#,
+        )
+        .unwrap();
+        let s = import_ressac(Some(&root.join("app.vigil.monitor"))).unwrap();
+        assert_eq!(
+            s.policies["winget:Mozilla.Firefox"],
+            Policy::Major {
+                major: "128".into()
+            }
+        );
+        assert!(!s.sources["choco"]);
+        assert_eq!(s.download_dir.as_deref(), Some("D:\\Installers"));
+        assert_eq!(
+            (s.background.interval_minutes, s.background.notify),
+            (120, false)
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

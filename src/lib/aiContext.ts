@@ -13,6 +13,7 @@ import { scanStore } from "./scanStore";
 import { cachedInventory } from "./inventory";
 import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
+import { softwareSnapshot } from "./softwareStore";
 
 export interface AiFocus {
   view: View;
@@ -31,7 +32,7 @@ How to answer:
 - Do not recommend ending Windows system processes.
 - Use short Markdown: a few headings or a numbered list, no tables unless comparing several apps. Aim for under 250 words unless the user asks for more.`;
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, services: 5, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, services: 5, updates: 5, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -104,6 +105,10 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...storageLines());
   }
+  if (focus.view === "updates") {
+    push();
+    lines.push(...softwareLines());
+  }
   if (focus.view === "services") {
     push();
     lines.push(...servicesLines());
@@ -146,6 +151,7 @@ export const SUGGESTIONS: Record<View, string[]> = {
   overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
   apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
   memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
+  updates: ["Which updates are important?", "Is it safe to update everything now?", "Which apps do I rarely need?"],
   services: ["Which services can I set to Manual?", "What is this third-party service?", "Is anything here slowing my PC?"],
   activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
   system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
@@ -162,6 +168,7 @@ const VIEW_LABEL: Record<View, string> = {
   system: "hardware and software inventory",
   activity: "the activity history (problems, resolutions, actions)",
   services: "the list of Windows services",
+  updates: "installed software and available updates",
   insights: "Vigil's observations",
   learn: "the glossary",
 };
@@ -170,6 +177,8 @@ const INSTRUCTIONS: Record<View, string> = {
   overview: "Analyze my computer's current state. What is slowing it down, if anything, and what should I do first?",
   apps: "Review the apps currently running. Which ones are worth closing or reconfiguring, and why?",
   memory: "Analyze my memory situation. Is memory the bottleneck, where does it go, and how can I free some?",
+  updates:
+    "Look at my available software updates. Which are worth installing now (security fixes, browsers, runtimes), which can wait, and are there risks (major versions, apps that need closing first)? Mention when IT approval is likely needed on a work PC.",
   services:
     "Review my Windows services. Which running or automatic services are worth setting to Manual or Disabled to save resources, which must I keep, and what do the third-party ones do? Mention when IT approval is likely needed.",
   activity:
@@ -276,5 +285,21 @@ function servicesLines(): string[] {
       (s) =>
         `- ${s.displayName} | ${s.name} | ${s.state} | ${s.startType} | ${s.memory ? bytes(s.memory) + (s.sharedProcess ? " (shared host)" : "") : "-"} | ${s.thirdParty ? "third-party" : "Windows"} | ${s.advice ? s.advice.risk : ""}`,
     ),
+  ];
+}
+
+/** Installed apps with an update (and the user's rules). */
+function softwareLines(): string[] {
+  const { apps, policies } = softwareSnapshot();
+  if (apps.length === 0) return ["Software: not checked yet."];
+  const withUpdate = apps.filter((a) => a.hasUpdate);
+  return [
+    `Installed apps known to package managers: ${apps.length}; with an update: ${withUpdate.length}.`,
+    "Updates (name | installed → available | manager | user's rule):",
+    ...withUpdate.slice(0, 40).map((a) => {
+      const p = policies[`${a.manager}:${a.id}`];
+      const rule = !p || p.mode === "latest" ? "latest" : p.mode === "major" ? `stay on ${p.major}.x` : "ignored";
+      return `- ${a.name} | ${a.installed_version ?? "?"} → ${a.available_version ?? "?"} | ${a.manager} | ${rule}`;
+    }),
   ];
 }

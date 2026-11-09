@@ -23,6 +23,7 @@ apply optimizations automatically.
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
 | **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |
 | **System info** | AIDA64-style inventory: computer, processor, memory modules and free slots, graphics drivers, disks (type, NVMe, health), battery wear, monitors, network adapters, Windows version, startup programs, installed programs, .NET runtimes/SDKs, running services, security — each with a plain-English verdict. |
+| **Updates** | Installed software and available updates from winget and Chocolatey (merged from the former Ressac app): update one app or all, per-app rules (always latest / stay on a major version / ignore), specific versions, download installers or run them interactively, background checks with notifications. See below. |
 | **Services** | Windows services with plain-English advice (essential / be careful / safe to change / start when needed), start, stop, restart, pause, and start type (automatic, delayed, manual, disabled). Essential services are protected; changes need administrator rights ("Restart as administrator" button) and are logged in Activity. |
 | **Activity** | A timeline of what happened — problems, when they went away, what you did (ended tasks, clean-ups) and AI answers — with Windows notifications and in-app toasts. See below. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
@@ -30,6 +31,23 @@ apply optimizations automatically.
 
 Closing the window hides it to the tray; sampling continues. Hovering the tray icon shows a one-line status.
 While the window is hidden, Vigil skips sending data to the UI so that it stays light itself.
+
+## Updates (formerly Ressac)
+
+Ressac — the app that listed installed software and its updates — now lives inside Vigil, so one tray icon
+watches both the computer's health and its software.
+
+- **Sources**: winget and Chocolatey, queried in parallel; the same app known to both is shown once (strict
+  matching: same normalised name *and* same installed version). Sources can be turned off in *Settings*.
+- **Update** one app or **Update all**, one at a time, with live progress. Per-app rules: *Always latest*,
+  *Stay on 128.x* (only builds of that major version — handy for long-term-support releases), or *Ignore*.
+- Pick a **specific version**, **download the installer** (to `Downloads\Vigil` by default) or **install with the
+  app's own wizard** when its installer has no silent mode.
+- **Background checks** every few hours (configurable), even from the tray: new versions are announced once, in
+  Activity and as a notification. The tray tooltip shows how many updates are waiting.
+- **Start with Windows** (quietly, in the tray).
+- On first launch, Vigil imports Ressac's settings (rules, sources, download folder, background checks).
+- Official app icons are read from Windows (registry `DisplayIcon`), cached, with coloured initials as a fallback.
 
 ## Activity and notifications
 
