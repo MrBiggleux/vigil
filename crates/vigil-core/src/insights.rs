@@ -1,4 +1,4 @@
-//! Turns raw numbers into plain-English observations.
+//! Turns raw numbers into plain-language observations (English or French).
 //!
 //! The engine keeps a short rolling history so it can tell a one-second spike
 //! (normal) from an app that has been hogging the processor for a minute.
@@ -95,6 +95,14 @@ impl InsightEngine {
 
         if used_pct >= 80.0 {
             let critical = used_pct >= 90.0;
+            let (used, total, pct) = (
+                format::bytes(mem.used),
+                format::bytes(mem.total),
+                format::pct(used_pct),
+            );
+            let biggest = describe_list(&top, |a| {
+                format!("{} ({})", a.display_name, format::bytes(a.memory))
+            });
             out.push(Insight {
                 id: "memory-pressure".into(),
                 severity: if critical {
@@ -103,26 +111,29 @@ impl InsightEngine {
                     Severity::Warning
                 },
                 title: if critical {
-                    "Memory is almost full"
+                    crate::tr!("Memory is almost full", "La mémoire est presque pleine")
                 } else {
-                    "Memory is getting tight"
+                    crate::tr!("Memory is getting tight", "La mémoire commence à manquer")
                 }
                 .into(),
-                detail: format!(
-                    "{} of your {} of memory is in use ({:.0}%). When memory runs out, Windows \
-                     moves data to the disk, which is far slower — this is the most common \
-                     reason a computer feels sluggish.",
-                    format::bytes(mem.used),
-                    format::bytes(mem.total),
-                    used_pct
+                detail: crate::tr!(
+                    format!(
+                        "{used} of your {total} of memory is in use ({pct}). When memory runs \
+                         out, Windows moves data to the disk, which is far slower — this is the \
+                         most common reason a computer feels sluggish."
+                    ),
+                    format!(
+                        "{used} de mémoire sont utilisés sur {total} ({pct}). Quand la mémoire \
+                         vive vient à manquer, Windows déplace des données sur le disque, bien \
+                         plus lent\u{202f}: c'est la raison la plus fréquente d'un ordinateur qui rame."
+                    )
                 ),
-                suggestion: Some(format!(
-                    "Close what you are not using. The biggest right now: {}.",
-                    describe_list(&top, |a| format!(
-                        "{} ({})",
-                        a.display_name,
-                        format::bytes(a.memory)
-                    ))
+                suggestion: Some(crate::tr!(
+                    format!("Close what you are not using. The biggest right now: {biggest}."),
+                    format!(
+                        "Fermez ce que vous n'utilisez pas. Les plus gourmandes en ce \
+                         moment\u{202f}: {biggest}."
+                    )
                 )),
                 app_key: None,
             });
@@ -131,6 +142,7 @@ impl InsightEngine {
         if let (Some(commit), Some(commit_pct)) = (&mem.commit, mem.commit_percent()) {
             if commit_pct >= 80.0 {
                 let critical = commit_pct >= 90.0;
+                let (reserved, limit) = (format::bytes(commit.total), format::bytes(commit.limit));
                 out.push(Insight {
                     id: "commit-pressure".into(),
                     severity: if critical {
@@ -139,36 +151,71 @@ impl InsightEngine {
                         Severity::Warning
                     },
                     title: if critical {
-                        "Virtual memory is nearly exhausted"
+                        crate::tr!(
+                            "Virtual memory is nearly exhausted",
+                            "La mémoire virtuelle est presque épuisée"
+                        )
                     } else {
-                        "Virtual memory is running low"
+                        crate::tr!(
+                            "Virtual memory is running low",
+                            "La mémoire virtuelle commence à manquer"
+                        )
                     }
                     .into(),
-                    detail: format!(
-                        "Apps have reserved {} out of a maximum of {} (your RAM plus the page \
-                         file on disk). If it reaches the limit, apps can crash or refuse to open.",
-                        format::bytes(commit.total),
-                        format::bytes(commit.limit)
+                    detail: crate::tr!(
+                        format!(
+                            "Apps have reserved {reserved} out of a maximum of {limit} (your RAM \
+                             plus the page file on disk). If it reaches the limit, apps can \
+                             crash or refuse to open."
+                        ),
+                        format!(
+                            "Les applications ont réservé {reserved} sur un maximum de {limit} \
+                             (votre mémoire vive plus le fichier d'échange sur le disque). Si \
+                             cette limite de mémoire virtuelle est atteinte, des applications \
+                             peuvent planter ou refuser de s'ouvrir."
+                        )
                     ),
                     suggestion: Some(
-                        "Close memory-hungry apps. If this happens often, let Windows manage the \
-                         page file size automatically, or add more RAM."
-                            .into(),
+                        crate::tr!(
+                            "Close memory-hungry apps. If this happens often, let Windows manage \
+                             the page file size automatically, or add more RAM.",
+                            "Fermez les applications gourmandes en mémoire. Si cela arrive \
+                             souvent, laissez Windows gérer automatiquement la taille du fichier \
+                             d'échange, ou ajoutez de la mémoire vive."
+                        )
+                        .into(),
                     ),
                     app_key: None,
                 });
             }
         } else if mem.swap_total > 0 && percent(mem.swap_used, mem.swap_total) >= 50.0 {
+            let swapped = format::bytes(mem.swap_used);
             out.push(Insight {
                 id: "swap-pressure".into(),
                 severity: Severity::Warning,
-                title: "Your computer is relying on swap".into(),
-                detail: format!(
-                    "{} of memory has been pushed out to disk because RAM was short. Switching \
-                     back to those apps will feel slow at first.",
-                    format::bytes(mem.swap_used)
+                title: crate::tr!(
+                    "Your computer is relying on swap",
+                    "Votre ordinateur s'appuie sur l'espace d'échange"
+                )
+                .into(),
+                detail: crate::tr!(
+                    format!(
+                        "{swapped} of memory has been pushed out to disk because RAM was short. \
+                         Switching back to those apps will feel slow at first."
+                    ),
+                    format!(
+                        "{swapped} de mémoire ont été déplacés sur le disque, faute de mémoire \
+                         vive. Revenir à ces applications sera d'abord un peu lent."
+                    )
                 ),
-                suggestion: Some("Close a few heavy apps to give RAM some breathing room.".into()),
+                suggestion: Some(
+                    crate::tr!(
+                        "Close a few heavy apps to give RAM some breathing room.",
+                        "Fermez quelques applications lourdes pour redonner de l'air à la \
+                         mémoire vive."
+                    )
+                    .into(),
+                ),
                 app_key: None,
             });
         }
@@ -190,6 +237,10 @@ impl InsightEngine {
                 .collect();
             hogs.sort_by(|a, b| b.1.total_cmp(&a.1));
             hogs.truncate(2);
+            let load = format::pct(avg as f64);
+            let culprits = describe_list(&hogs, |(a, c)| {
+                format!("{} ({})", a.display_name, format::pct(*c as f64))
+            });
             out.push(Insight {
                 id: "cpu-busy".into(),
                 severity: if critical {
@@ -198,18 +249,25 @@ impl InsightEngine {
                     Severity::Warning
                 },
                 title: if critical {
-                    "The processor is maxed out"
+                    crate::tr!("The processor is maxed out", "Le processeur est saturé")
                 } else {
-                    "The processor is busy"
+                    crate::tr!("The processor is busy", "Le processeur est chargé")
                 }
                 .into(),
-                detail: format!(
-                    "Over the last {secs} seconds the processor averaged {avg:.0}% load. \
-                     Everything has to queue for it, so clicks and typing can lag."
+                detail: crate::tr!(
+                    format!(
+                        "Over the last {secs} seconds the processor averaged {load} load. \
+                         Everything has to queue for it, so clicks and typing can lag."
+                    ),
+                    format!(
+                        "Sur les {secs} dernières secondes, le processeur a été chargé à {load} \
+                         en moyenne. Tout doit attendre son tour\u{202f}: les clics et la frappe \
+                         peuvent prendre du retard."
+                    )
                 ),
-                suggestion: Some(format!(
-                    "Most of the work comes from {}.",
-                    describe_list(&hogs, |(a, c)| format!("{} ({c:.0}%)", a.display_name))
+                suggestion: Some(crate::tr!(
+                    format!("Most of the work comes from {culprits}."),
+                    format!("L'essentiel du travail vient de {culprits}.")
                 )),
                 app_key: None,
             });
@@ -222,6 +280,13 @@ impl InsightEngine {
             .collect();
         apps.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (app, app_avg) in apps.into_iter().take(3).take_while(|(_, avg)| *avg >= 20.0) {
+            let name = &app.display_name;
+            let load = format::pct(app_avg as f64);
+            let about = app
+                .description
+                .as_deref()
+                .map(|d| format!(" {d}"))
+                .unwrap_or_default();
             out.push(Insight {
                 id: format!("app-cpu:{}", app.key),
                 severity: if app_avg >= 40.0 {
@@ -229,17 +294,27 @@ impl InsightEngine {
                 } else {
                     Severity::Info
                 },
-                title: format!("{} keeps the processor busy", app.display_name),
-                detail: format!(
-                    "It has used {app_avg:.0}% of the processor on average for the last {secs} \
-                     seconds.{}",
-                    app.description
-                        .as_deref()
-                        .map(|d| format!(" {d}"))
-                        .unwrap_or_default()
+                title: crate::tr!(
+                    format!("{name} keeps the processor busy"),
+                    format!("{name} occupe le processeur")
+                ),
+                detail: crate::tr!(
+                    format!(
+                        "It has used {load} of the processor on average for the last {secs} \
+                         seconds.{about}"
+                    ),
+                    format!(
+                        "Cette application a utilisé {load} du processeur en moyenne sur les \
+                         {secs} dernières secondes.{about}"
+                    )
                 ),
                 suggestion: Some(app.tip.clone().unwrap_or_else(|| {
-                    "If you are not actively using it, closing it will free the processor.".into()
+                    crate::tr!(
+                        "If you are not actively using it, closing it will free the processor.",
+                        "Si vous ne vous en servez pas en ce moment, la fermer libérera le \
+                         processeur."
+                    )
+                    .into()
                 })),
                 app_key: Some(app.key.clone()),
             });
@@ -254,6 +329,20 @@ fn app_memory_rules(snap: &Snapshot, out: &mut Vec<Insight>) {
         if pct < 10.0 && app.memory < 2 * GB {
             continue;
         }
+        let name = &app.display_name;
+        let size = format::bytes(app.memory);
+        let share = format::share(pct);
+        let spread = if app.process_count > 1 {
+            let n = format::processes(app.process_count);
+            crate::tr!(format!(", spread over {n}"), format!(", répartie sur {n}"))
+        } else {
+            String::new()
+        };
+        let about = app
+            .description
+            .as_deref()
+            .map(|d| format!(" {d}"))
+            .unwrap_or_default();
         out.push(Insight {
             id: format!("app-mem:{}", app.key),
             severity: if pct >= 25.0 {
@@ -261,23 +350,13 @@ fn app_memory_rules(snap: &Snapshot, out: &mut Vec<Insight>) {
             } else {
                 Severity::Info
             },
-            title: format!(
-                "{} holds {} of memory",
-                app.display_name,
-                format::bytes(app.memory)
+            title: crate::tr!(
+                format!("{name} holds {size} of memory"),
+                format!("{name} occupe {size} de mémoire")
             ),
-            detail: format!(
-                "That is {} of your RAM{}.{}",
-                format::share(pct),
-                if app.process_count > 1 {
-                    format!(", spread over {}", format::processes(app.process_count))
-                } else {
-                    String::new()
-                },
-                app.description
-                    .as_deref()
-                    .map(|d| format!(" {d}"))
-                    .unwrap_or_default()
+            detail: crate::tr!(
+                format!("That is {share} of your RAM{spread}.{about}"),
+                format!("C'est {share} de votre mémoire vive{spread}.{about}")
             ),
             suggestion: app.tip.clone(),
             app_key: Some(app.key.clone()),
@@ -287,31 +366,50 @@ fn app_memory_rules(snap: &Snapshot, out: &mut Vec<Insight>) {
 
 fn app_activity_rules(snap: &Snapshot, out: &mut Vec<Insight>) {
     for app in &snap.apps {
+        let name = &app.display_name;
         let disk = app.disk_read + app.disk_write;
         if disk >= 50 * MB {
+            let (read, write) = (format::bytes(app.disk_read), format::bytes(app.disk_write));
             out.push(Insight {
                 id: format!("app-disk:{}", app.key),
                 severity: Severity::Info,
-                title: format!("{} is working the disk hard", app.display_name),
-                detail: format!(
-                    "It is reading {}/s and writing {}/s. Heavy disk activity slows down \
-                     everything else that needs the disk, including opening apps.",
-                    format::bytes(app.disk_read),
-                    format::bytes(app.disk_write)
+                title: crate::tr!(
+                    format!("{name} is working the disk hard"),
+                    format!("{name} sollicite beaucoup le disque")
+                ),
+                detail: crate::tr!(
+                    format!(
+                        "It is reading {read}/s and writing {write}/s. Heavy disk activity slows \
+                         down everything else that needs the disk, including opening apps."
+                    ),
+                    format!(
+                        "Cette application lit {read}/s et écrit {write}/s. Une forte activité \
+                         du disque ralentit tout ce qui en a besoin, y compris l'ouverture des \
+                         applications."
+                    )
                 ),
                 suggestion: app.tip.clone(),
                 app_key: Some(app.key.clone()),
             });
         }
         if app.process_count >= 25 {
+            let count = app.process_count;
             out.push(Insight {
                 id: format!("app-procs:{}", app.key),
                 severity: Severity::Info,
-                title: format!("{} runs {} processes", app.display_name, app.process_count),
-                detail: "Modern apps split themselves into many small processes (one per tab, \
-                         extension or plugin) so that one crash does not take everything down. \
-                         Each one has its own overhead, so they add up."
-                    .into(),
+                title: crate::tr!(
+                    format!("{name} runs {count} processes"),
+                    format!("{name} fait tourner {count} processus")
+                ),
+                detail: crate::tr!(
+                    "Modern apps split themselves into many small processes (one per tab, \
+                     extension or plugin) so that one crash does not take everything down. \
+                     Each one has its own overhead, so they add up.",
+                    "Les applications modernes se découpent en nombreux petits processus (un \
+                     par onglet, extension ou module) pour qu'un plantage n'emporte pas tout. \
+                     Chacun a son propre coût, et ils s'additionnent."
+                )
+                .into(),
                 suggestion: app.tip.clone(),
                 app_key: Some(app.key.clone()),
             });
@@ -324,29 +422,30 @@ fn health(snap: &Snapshot, insights: &[Insight]) -> Health {
     match worst {
         Some(Severity::Critical) => Health {
             status: HealthStatus::Strained,
-            headline: "Your PC is struggling".into(),
+            headline: crate::tr!("Your PC is struggling", "Votre PC est à la peine").into(),
             subline: first_title(insights, Severity::Critical),
         },
         Some(Severity::Warning) => Health {
             status: HealthStatus::Busy,
-            headline: "Your PC is busy".into(),
+            headline: crate::tr!("Your PC is busy", "Votre PC est chargé").into(),
             subline: first_title(insights, Severity::Warning),
         },
         _ => {
             let cpu = snap.cpu.usage;
             let effort = if cpu < 10.0 {
-                "mostly resting"
+                crate::tr!("mostly resting", "presque au repos")
             } else if cpu < 30.0 {
-                "lightly loaded"
+                crate::tr!("lightly loaded", "peu sollicité")
             } else {
-                "doing a fair amount of work"
+                crate::tr!("doing a fair amount of work", "assez occupé")
             };
+            let free = format::bytes(snap.memory.available);
             Health {
                 status: HealthStatus::Good,
-                headline: "Your PC is running smoothly".into(),
-                subline: format!(
-                    "{} of memory is free and the processor is {effort}.",
-                    format::bytes(snap.memory.available)
+                headline: crate::tr!("Your PC is running smoothly", "Votre PC tourne bien").into(),
+                subline: crate::tr!(
+                    format!("{free} of memory is free and the processor is {effort}."),
+                    format!("{free} de mémoire sont libres et le processeur est {effort}.")
                 ),
             }
         }
@@ -368,14 +467,10 @@ fn top_by(apps: &[AppGroup], key: impl Fn(&AppGroup) -> u64, n: usize) -> Vec<&A
     sorted
 }
 
-/// `["A", "B", "C"]` → `"A, B and C"`.
+/// `["A", "B", "C"]` → `"A, B and C"` (French: `"A, B et C"`).
 fn describe_list<T>(items: &[T], f: impl Fn(&T) -> String) -> String {
     let parts: Vec<String> = items.iter().map(f).collect();
-    match parts.as_slice() {
-        [] => "nothing in particular".into(),
-        [one] => one.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
-    }
+    format::list(&parts)
 }
 
 #[cfg(test)]

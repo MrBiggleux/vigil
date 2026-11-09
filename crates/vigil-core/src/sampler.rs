@@ -33,14 +33,16 @@ impl Sampler {
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, process_refresh_kind());
 
         let machine = MachineInfo {
-            host_name: System::host_name().unwrap_or_else(|_| "This computer".into()),
-            os_name: System::long_os_version().unwrap_or_else(|_| "Unknown OS".into()),
+            host_name: System::host_name()
+                .unwrap_or_else(|_| crate::tr!("This computer", "Cet ordinateur").into()),
+            os_name: System::long_os_version()
+                .unwrap_or_else(|_| crate::tr!("Unknown OS", "Système inconnu").into()),
             cpu_brand: sys
                 .cpus()
                 .first()
                 .map(|c| c.brand().trim().to_owned())
                 .filter(|b| !b.is_empty())
-                .unwrap_or_else(|| "Processor".into()),
+                .unwrap_or_else(|| crate::tr!("Processor", "Processeur").into()),
             logical_cores: sys.cpus().len().max(1),
             physical_cores: System::physical_core_count().ok(),
         };
@@ -241,13 +243,15 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
         .map(|(key, procs)| {
             let procs = as_tree(procs);
             let known = catalog::lookup(&key);
-            let display_name = known.map(|k| k.name.to_owned()).unwrap_or_else(|| {
-                let main = procs
-                    .iter()
-                    .find(|p| catalog::normalize(&p.name) == key)
-                    .unwrap_or(&procs[0]);
-                catalog::fallback_name(&main.name)
-            });
+            let display_name = known
+                .map(|k| k.display_name().to_owned())
+                .unwrap_or_else(|| {
+                    let main = procs
+                        .iter()
+                        .find(|p| catalog::normalize(&p.name) == key)
+                        .unwrap_or(&procs[0]);
+                    catalog::fallback_name(&main.name)
+                });
             let category = known
                 .map(|k| k.category)
                 .unwrap_or_else(|| guess_category(&procs));
@@ -262,8 +266,8 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
                 summary: summarize(memory, total_memory, cpu, procs.len()),
                 key,
                 display_name,
-                description: known.map(|k| k.description.to_owned()),
-                tip: known.and_then(|k| k.tip).map(str::to_owned),
+                description: known.map(|k| k.description().to_owned()),
+                tip: known.and_then(|k| k.tip()).map(str::to_owned),
                 category,
                 cpu,
                 memory,
@@ -335,18 +339,29 @@ fn guess_category(procs: &[ProcessInfo]) -> Category {
 
 fn summarize(memory: u64, total_memory: u64, cpu: f32, count: usize) -> String {
     let mem_pct = percent(memory, total_memory);
-    let mut text = format!(
-        "Holds {} of memory ({} of your RAM)",
-        format::bytes(memory),
-        format::share(mem_pct)
+    let (size, share) = (format::bytes(memory), format::share(mem_pct));
+    let mut text = crate::tr!(
+        format!("Holds {size} of memory ({share} of your RAM)"),
+        format!("Occupe {size} de mémoire ({share} de votre mémoire vive)")
     );
     if cpu >= 1.0 {
-        text.push_str(&format!(" and uses {:.0}% of the processor", cpu));
+        let load = format::pct(cpu as f64);
+        text.push_str(&crate::tr!(
+            format!(" and uses {load} of the processor"),
+            format!(" et utilise {load} du processeur")
+        ));
     } else {
-        text.push_str(" and is barely using the processor");
+        text.push_str(crate::tr!(
+            " and is barely using the processor",
+            " et sollicite à peine le processeur"
+        ));
     }
     if count > 1 {
-        text.push_str(&format!(", spread over {}", format::processes(count)));
+        let n = format::processes(count);
+        text.push_str(&crate::tr!(
+            format!(", spread over {n}"),
+            format!(", le tout réparti sur {n}")
+        ));
     }
     text.push('.');
     text

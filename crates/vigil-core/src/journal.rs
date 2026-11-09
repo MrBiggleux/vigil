@@ -156,8 +156,12 @@ impl Detector {
                     at_ms: now,
                     kind: EventKind::Resolved,
                     level: EventLevel::Success,
-                    title: format!("Resolved: {}", lower_first(&t.title)),
-                    body: "This is no longer happening.".into(),
+                    title: crate::tr!(
+                        format!("Resolved: {}", lower_first(&t.title)),
+                        format!("Résolu\u{202f}: {}", lower_first(&t.title))
+                    ),
+                    body: crate::tr!("This is no longer happening.", "Ce n'est plus le cas.")
+                        .into(),
                     subject: Some(id.clone()),
                     read: false,
                 });
@@ -188,7 +192,11 @@ impl Detector {
                         at_ms: now,
                         kind: EventKind::Status,
                         level: EventLevel::Success,
-                        title: "Your PC is back to normal".into(),
+                        title: crate::tr!(
+                            "Your PC is back to normal",
+                            "Votre PC est revenu à la normale"
+                        )
+                        .into(),
                         body: report.health.subline.clone(),
                         subject: None,
                         read: false,
@@ -200,14 +208,20 @@ impl Detector {
     }
 }
 
+/// First words of the insight titles that are not proper nouns.
+const SENTENCE_STARTS: &[&str] = &[
+    "Memory", "Virtual", "The", "Your", "La", "Le", "Les", "Votre",
+];
+
 fn lower_first(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
-        // Keep proper nouns ("Microsoft Teams…") capitalised.
+        // Keep proper nouns ("Microsoft Teams…") capitalised; only lower the
+        // first word of our own sentences (English or French).
         Some(f)
             if s.split_whitespace()
                 .next()
-                .is_some_and(|w| ["Memory", "Virtual", "The", "Your"].contains(&w)) =>
+                .is_some_and(|w| SENTENCE_STARTS.contains(&w)) =>
         {
             f.to_lowercase().chain(c).collect()
         }
