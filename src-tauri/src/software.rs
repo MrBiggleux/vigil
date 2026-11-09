@@ -260,7 +260,7 @@ fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
         .ok()
         .and_then(|mut c| c.replace(scan.clone()));
     if let Some(previous) = previous {
-        report_version_changes(app, &previous.apps, &scan.apps);
+        report_changes(app, &previous, &scan);
     }
     let _ = app.emit("software-scan", &scan);
     if announce && settings.background.notify {
@@ -309,14 +309,24 @@ fn mark_updated(app: &AppHandle, manager: &str, id: &str, version: Option<&str>)
     let _ = app.emit("software-scan", &scan);
 }
 
-/// Puts in Activity the apps whose version changed since the last check.
-/// Vigil's own updates are already in the stored scan, so what is left was
-/// done elsewhere — except installers Vigil opened, which the user finished.
-fn report_version_changes(app: &AppHandle, before: &[ScannedApp], after: &[ScannedApp]) {
+/// Puts in Activity what changed since the last check: apps updated,
+/// installed or uninstalled. Vigil's own updates are already in the stored
+/// scan, so what is left was done elsewhere — except installers Vigil opened,
+/// which the user finished.
+fn report_changes(app: &AppHandle, before: &Scan, after: &Scan) {
     let state = app.state::<SoftwareState>();
-    let changes = changes::version_changes(before, after);
-    let (finished, outside): (Vec<_>, Vec<_>) =
-        changes.into_iter().partition(|c| state.take_opened(&c.id));
+    let diff = changes::diff(&before.apps, &before.errors, &after.apps, &after.errors);
+    if diff.is_empty() {
+        return;
+    }
+    let (finished, updated): (Vec<_>, Vec<_>) = diff
+        .versions
+        .into_iter()
+        .partition(|c| state.take_opened(&c.id));
+    let (finished_installs, installed): (Vec<_>, Vec<_>) = diff
+        .installed
+        .into_iter()
+        .partition(|a| state.take_opened(&a.id));
 
     for c in &finished {
         crate::activity::record_action(
@@ -329,49 +339,130 @@ fn report_version_changes(app: &AppHandle, before: &[ScannedApp], after: &[Scann
             ),
         );
     }
-    if outside.is_empty() {
-        return;
+    for a in &finished_installs {
+        crate::activity::record_action(
+            app,
+            EventLevel::Success,
+            format!("Finished installing {}", a.name),
+            "With the installer opened from Vigil.".to_owned(),
+        );
     }
-    let line = |c: &changes::VersionChange| {
-        format!(
-            "{}: {} → {}{}",
-            c.name,
-            c.from,
-            c.to,
-            if c.newer { "" } else { " (older version)" }
-        )
+
+    const WHY: &str = "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.";
+    let version = |a: &changes::AppRef| {
+        a.version
+            .as_deref()
+            .map(|v| format!(" {v}"))
+            .unwrap_or_default()
     };
-    let why = "Updated without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator or another tool.";
-    let (title, body) = if outside.len() == 1 {
-        let c = &outside[0];
-        (
-            if c.newer {
-                format!("{} was updated to {}", c.name, c.to)
-            } else {
-                format!("{} went back to version {}", c.name, c.to)
-            },
-            format!("Was {}.\n\n{why}", c.from),
-        )
-    } else {
-        let mut lines: Vec<String> = outside.iter().take(12).map(line).collect();
-        if outside.len() > 12 {
-            lines.push(format!("…and {} more", outside.len() - 12));
-        }
-        (
-            format!("{} apps were updated", outside.len()),
+
+    if !updated.is_empty() {
+        let line = |c: &changes::VersionChange| {
             format!(
-                "{}\n\n{}\n\n{why}",
-                outside
-                    .iter()
-                    .take(3)
-                    .map(|c| c.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-                    + if outside.len() > 3 { "…" } else { "" },
-                lines.join("\n")
-            ),
-        )
-    };
+                "{}: {} → {}{}",
+                c.name,
+                c.from,
+                c.to,
+                if c.newer { "" } else { " (older version)" }
+            )
+        };
+        let (title, detail) = if let [c] = updated.as_slice() {
+            (
+                if c.newer {
+                    format!("{} was updated to {}", c.name, c.to)
+                } else {
+                    format!("{} went back to version {}", c.name, c.to)
+                },
+                format!("Was {}.", c.from),
+            )
+        } else {
+            (
+                format!("{} apps were updated", updated.len()),
+                listing(
+                    updated.iter().map(|c| c.name.as_str()),
+                    updated.iter().map(line),
+                ),
+            )
+        };
+        record_software(app, title, format!("{detail}\n\n{WHY}"));
+    }
+    if !installed.is_empty() {
+        let (title, detail) = if let [a] = installed.as_slice() {
+            (
+                format!("{} was installed", a.name),
+                format!(
+                    "Version{}{}.",
+                    if version(a).is_empty() {
+                        " unknown".to_owned()
+                    } else {
+                        version(a)
+                    },
+                    a.publisher
+                        .as_deref()
+                        .map(|p| format!(", by {p}"))
+                        .unwrap_or_default()
+                ),
+            )
+        } else {
+            (
+                format!("{} apps were installed", installed.len()),
+                listing(
+                    installed.iter().map(|a| a.name.as_str()),
+                    installed
+                        .iter()
+                        .map(|a| format!("{}{}", a.name, version(a))),
+                ),
+            )
+        };
+        record_software(app, title, format!("{detail}\n\n{WHY}"));
+    }
+    if !diff.removed.is_empty() {
+        let removed = &diff.removed;
+        let (title, detail) = if let [a] = removed.as_slice() {
+            (
+                format!("{} was uninstalled", a.name),
+                format!(
+                    "It was on version{}.",
+                    if version(a).is_empty() {
+                        " unknown".to_owned()
+                    } else {
+                        version(a)
+                    }
+                ),
+            )
+        } else {
+            (
+                format!("{} apps were uninstalled", removed.len()),
+                listing(
+                    removed.iter().map(|a| a.name.as_str()),
+                    removed.iter().map(|a| format!("{}{}", a.name, version(a))),
+                ),
+            )
+        };
+        record_software(app, title, format!("{detail}\n\n{WHY}"));
+    }
+}
+
+/// "A, B, C…" then one line per app (at most 12).
+fn listing<'a>(
+    names: impl Iterator<Item = &'a str>,
+    lines: impl Iterator<Item = String>,
+) -> String {
+    let names: Vec<&str> = names.collect();
+    let mut head = names.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > 3 {
+        head.push('…');
+    }
+    let mut lines: Vec<String> = lines.collect();
+    if lines.len() > 12 {
+        let more = lines.len() - 12;
+        lines.truncate(12);
+        lines.push(format!("…and {more} more"));
+    }
+    format!("{head}\n\n{}", lines.join("\n"))
+}
+
+fn record_software(app: &AppHandle, title: String, body: String) {
     crate::activity::record(
         app,
         vigil_core::journal::Event {

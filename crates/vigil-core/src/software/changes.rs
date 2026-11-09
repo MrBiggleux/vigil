@@ -1,12 +1,16 @@
-//! Version changes between two scans: how Vigil notices apps that were
-//! updated without it (by their own updater, Windows Update, the Microsoft
-//! Store, an administrator, another tool…).
+//! What changed between two scans: how Vigil notices apps that were updated,
+//! installed or uninstalled without it (by their own updater, Windows Update,
+//! the Microsoft Store, an administrator, another tool…).
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::policy::compare_versions;
-use super::ScannedApp;
+use super::{ScannedApp, SourceError};
+
+/// More apps than this appearing or vanishing at once for one manager looks
+/// like a glitch (a source answering partially), not real installs.
+const MAX_ARRIVALS: usize = 25;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionChange {
@@ -20,6 +24,29 @@ pub struct VersionChange {
     pub newer: bool,
 }
 
+/// An app that appeared or disappeared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppRef {
+    pub key: String,
+    pub id: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub publisher: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct InventoryChanges {
+    pub versions: Vec<VersionChange>,
+    pub installed: Vec<AppRef>,
+    pub removed: Vec<AppRef>,
+}
+
+impl InventoryChanges {
+    pub fn is_empty(&self) -> bool {
+        self.versions.is_empty() && self.installed.is_empty() && self.removed.is_empty()
+    }
+}
+
 /// winget shows "Unknown", "< 1.2" or "> 3.0" when it can't tell exactly:
 /// such versions can't be compared.
 fn exact(version: Option<&str>) -> Option<&str> {
@@ -31,30 +58,129 @@ fn exact(version: Option<&str>) -> Option<&str> {
     usable.then_some(v)
 }
 
-/// Apps present in both scans whose installed version changed. Apps that
-/// appeared or disappeared are left out (a source may simply have failed).
+fn version_change(key: String, was: &ScannedApp, now: &ScannedApp) -> Option<VersionChange> {
+    let from = exact(was.package.installed_version.as_deref())?;
+    let to = exact(now.package.installed_version.as_deref())?;
+    let ord = compare_versions(to, from);
+    (ord != Ordering::Equal).then(|| VersionChange {
+        key,
+        id: now.package.id.clone(),
+        name: now.package.name.clone(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        newer: ord == Ordering::Greater,
+    })
+}
+
+fn app_ref(a: &ScannedApp) -> AppRef {
+    AppRef {
+        key: a.package.key(),
+        id: a.package.id.clone(),
+        name: a.package.name.clone(),
+        version: exact(a.package.installed_version.as_deref()).map(str::to_owned),
+        publisher: a.package.publisher.clone(),
+    }
+}
+
+/// Apps present in both scans whose installed version changed.
 pub fn version_changes(before: &[ScannedApp], after: &[ScannedApp]) -> Vec<VersionChange> {
+    diff(before, &[], after, &[]).versions
+}
+
+/// Everything that changed between two scans.
+///
+/// Installs and uninstalls are only reported for package managers that
+/// answered without error both times and listed apps both times: a source
+/// that failed, was just turned on or turned off would otherwise look like
+/// apps appearing or vanishing.
+pub fn diff(
+    before: &[ScannedApp],
+    before_errors: &[SourceError],
+    after: &[ScannedApp],
+    after_errors: &[SourceError],
+) -> InventoryChanges {
     let old: HashMap<String, &ScannedApp> = before.iter().map(|a| (a.package.key(), a)).collect();
-    let mut out: Vec<VersionChange> = after
+    let new: HashMap<String, &ScannedApp> = after.iter().map(|a| (a.package.key(), a)).collect();
+
+    let mut versions: Vec<VersionChange> = after
         .iter()
         .filter_map(|now| {
             let key = now.package.key();
-            let was = old.get(&key)?;
-            let from = exact(was.package.installed_version.as_deref())?;
-            let to = exact(now.package.installed_version.as_deref())?;
-            let ord = compare_versions(to, from);
-            (ord != Ordering::Equal).then(|| VersionChange {
-                key,
-                id: now.package.id.clone(),
-                name: now.package.name.clone(),
-                from: from.to_owned(),
-                to: to.to_owned(),
-                newer: ord == Ordering::Greater,
-            })
+            version_change(key.clone(), old.get(&key)?, now)
         })
         .collect();
-    out.sort_by_key(|c| c.name.to_lowercase());
-    out
+
+    let failed: HashSet<&str> = before_errors
+        .iter()
+        .chain(after_errors)
+        .map(|e| e.manager.as_str())
+        .collect();
+    let managers = |apps: &[ScannedApp]| -> HashSet<String> {
+        apps.iter().map(|a| a.package.manager.clone()).collect()
+    };
+    let eligible: HashSet<String> = if failed.contains("*") {
+        HashSet::new()
+    } else {
+        managers(before)
+            .intersection(&managers(after))
+            .filter(|m| !failed.contains(m.as_str()))
+            .cloned()
+            .collect()
+    };
+
+    let mut arrived: Vec<&ScannedApp> = after
+        .iter()
+        .filter(|a| eligible.contains(&a.package.manager) && !old.contains_key(&a.package.key()))
+        .collect();
+    let mut gone: Vec<&ScannedApp> = before
+        .iter()
+        .filter(|a| eligible.contains(&a.package.manager) && !new.contains_key(&a.package.key()))
+        .collect();
+
+    // Same name under a new id (winget sometimes renames packages): the same
+    // app, so at most a version change.
+    let mut paired: HashSet<String> = HashSet::new();
+    for now in &arrived {
+        let name = now.package.name.to_lowercase();
+        if let Some(was) = gone
+            .iter()
+            .find(|g| g.package.name.to_lowercase() == name && !paired.contains(&g.package.key()))
+        {
+            paired.insert(was.package.key());
+            paired.insert(now.package.key());
+            versions.extend(version_change(now.package.key(), was, now));
+        }
+    }
+    arrived.retain(|a| !paired.contains(&a.package.key()));
+    gone.retain(|a| !paired.contains(&a.package.key()));
+
+    // A flood for one manager is more likely a glitch than real changes.
+    let calm = |list: &mut Vec<&ScannedApp>| {
+        let mut per: HashMap<&str, usize> = HashMap::new();
+        for a in list.iter() {
+            *per.entry(a.package.manager.as_str()).or_default() += 1;
+        }
+        let noisy: HashSet<String> = per
+            .into_iter()
+            .filter(|(_, n)| *n > MAX_ARRIVALS)
+            .map(|(m, _)| m.to_owned())
+            .collect();
+        list.retain(|a| !noisy.contains(&a.package.manager));
+    };
+    calm(&mut arrived);
+    calm(&mut gone);
+
+    let by_name = |a: &AppRef| a.name.to_lowercase();
+    versions.sort_by_key(|c| c.name.to_lowercase());
+    let mut installed: Vec<AppRef> = arrived.into_iter().map(app_ref).collect();
+    let mut removed: Vec<AppRef> = gone.into_iter().map(app_ref).collect();
+    installed.sort_by_key(by_name);
+    removed.sort_by_key(by_name);
+    InventoryChanges {
+        versions,
+        installed,
+        removed,
+    }
 }
 
 #[cfg(test)]
@@ -62,12 +188,12 @@ mod tests {
     use super::*;
     use crate::software::Package;
 
-    fn app(id: &str, installed: Option<&str>) -> ScannedApp {
+    fn on(manager: &str, id: &str, name: &str, installed: Option<&str>) -> ScannedApp {
         ScannedApp {
             package: Package {
-                name: id.to_uppercase(),
+                name: name.into(),
                 id: id.into(),
-                manager: "winget".into(),
+                manager: manager.into(),
                 installed_version: installed.map(Into::into),
                 available_version: None,
                 source: None,
@@ -76,6 +202,17 @@ mod tests {
             },
             has_update: false,
             also_in: vec![],
+        }
+    }
+
+    fn app(id: &str, installed: Option<&str>) -> ScannedApp {
+        on("winget", id, &id.to_uppercase(), installed)
+    }
+
+    fn error(manager: &str) -> SourceError {
+        SourceError {
+            manager: manager.into(),
+            message: "failed".into(),
         }
     }
 
@@ -106,17 +243,67 @@ mod tests {
     }
 
     #[test]
-    fn ignores_new_removed_and_unknown_versions() {
+    fn ignores_unknown_versions() {
+        let before = [app("vague", Some("< 2.0")), app("teams", Some("Unknown"))];
+        let after = [app("vague", Some("2.1")), app("teams", Some("24.1"))];
+        assert!(version_changes(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn finds_installs_and_uninstalls() {
+        let before = [app("git", Some("2.47.1")), app("zoom", Some("6.2"))];
+        let after = [app("git", Some("2.47.1")), app("obs", Some("31.0"))];
+        let d = diff(&before, &[], &after, &[]);
+        assert_eq!(d.installed.len(), 1);
+        assert_eq!(d.installed[0].name, "OBS");
+        assert_eq!(d.installed[0].version.as_deref(), Some("31.0"));
+        assert_eq!(d.removed.len(), 1);
+        assert_eq!(d.removed[0].name, "ZOOM");
+    }
+
+    #[test]
+    fn a_failing_new_or_disabled_source_is_not_a_mass_uninstall() {
         let before = [
-            app("old", Some("1.0")),
-            app("vague", Some("< 2.0")),
-            app("teams", Some("Unknown")),
+            app("git", Some("1")),
+            on("choco", "7zip", "7-Zip", Some("24")),
+        ];
+        // Chocolatey failed this time: its apps are missing, not uninstalled.
+        let after = [app("git", Some("1"))];
+        assert!(diff(&before, &[], &after, &[error("choco")]).is_empty());
+        // Chocolatey was turned off (no error, no apps): same.
+        assert!(diff(&before, &[], &after, &[]).is_empty());
+        // Chocolatey was just turned on: its apps are not new installs.
+        assert!(diff(&after, &[], &before, &[]).is_empty());
+        // Everything failed: nothing to say.
+        assert!(diff(&before, &[], &after, &[error("*")]).is_empty());
+    }
+
+    #[test]
+    fn a_renamed_package_is_the_same_app() {
+        let before = [
+            app("git", Some("1")),
+            on(
+                "winget",
+                "ARP\\Machine\\Zoom",
+                "Zoom Workplace",
+                Some("6.2"),
+            ),
         ];
         let after = [
-            app("new", Some("1.0")),
-            app("vague", Some("2.1")),
-            app("teams", Some("24.1")),
+            app("git", Some("1")),
+            on("winget", "Zoom.Zoom", "Zoom Workplace", Some("6.3")),
         ];
-        assert!(version_changes(&before, &after).is_empty());
+        let d = diff(&before, &[], &after, &[]);
+        assert!(d.installed.is_empty() && d.removed.is_empty());
+        assert_eq!(d.versions.len(), 1);
+        assert_eq!(d.versions[0].to, "6.3");
+    }
+
+    #[test]
+    fn a_flood_is_ignored() {
+        let before: Vec<ScannedApp> = vec![app("git", Some("1"))];
+        let mut after = before.clone();
+        after.extend((0..40).map(|i| app(&format!("app{i}"), Some("1.0"))));
+        assert!(diff(&before, &[], &after, &[]).installed.is_empty());
     }
 }

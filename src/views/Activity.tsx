@@ -8,11 +8,11 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Everything" },
   { id: "alerts", label: "Problems" },
   { id: "resolved", label: "Back to normal" },
-  { id: "updates", label: "App updates" },
+  { id: "updates", label: "Installed apps" },
   { id: "actions", label: "Your actions & AI" },
 ];
 
-const SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished updating |Opened (the|a downloaded) installer)/;
+const SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
 
 export function Activity() {
   const { events, unread } = useActivity();
@@ -29,7 +29,7 @@ export function Activity() {
     const list = [...events].reverse().filter((e) => {
       if (filter === "alerts") return e.kind === "problem";
       if (filter === "resolved") return e.kind === "resolved" || e.kind === "status";
-      // New versions, updates made elsewhere, and the ones you ran from Vigil.
+      // New versions; updates, installs and uninstalls made elsewhere; the ones you ran from Vigil.
       if (filter === "updates") return e.kind === "updates" || (e.kind === "action" && SOFTWARE_ACTION.test(e.title));
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;

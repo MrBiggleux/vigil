@@ -132,8 +132,10 @@ const preview = {
     ev(6, 31 * min, "action", "success", "Ended Docker Desktop.exe (8120)", "4 process(es) ended."),
     ev(7, 30 * min, "ai", "info", "AI analysis ready", "Memory is the bottleneck: WSL/Docker and Chrome hold more than a third of your RAM…"),
     ev(8, 24 * min, "status", "success", "Your PC is back to normal", "2.7 GB of memory is free and the processor is lightly loaded."),
-    ev(9, 20 * min, "updates", "info", "Google Chrome was updated to 131.0.6778.109", "Was 131.0.6778.86.\n\nUpdated without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator or another tool."),
-    ev(10, 12 * min, "updates", "info", "3 apps were updated", "Microsoft Teams, Slack, Zoom Workplace\n\nMicrosoft Teams: 24295.605.3225.8804 → 24310.711.3237.1015\nSlack: 4.41.97 → 4.41.105\nZoom Workplace: 6.2.11 → 6.3.0\n\nUpdated without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator or another tool."),
+    ev(9, 20 * min, "updates", "info", "Google Chrome was updated to 131.0.6778.109", "Was 131.0.6778.86.\n\nDone without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."),
+    ev(11, 8 * 60 * min, "updates", "info", "OBS Studio was installed", "Version 31.0.0, by OBS Project.\n\nDone without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."),
+    ev(12, 7 * 60 * min, "updates", "info", "Zoom Workplace was uninstalled", "It was on version 6.2.11.\n\nDone without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."),
+    ev(10, 12 * min, "updates", "info", "3 apps were updated", "Microsoft Teams, Slack, Zoom Workplace\n\nMicrosoft Teams: 24295.605.3225.8804 → 24310.711.3237.1015\nSlack: 4.41.97 → 4.41.105\nZoom Workplace: 6.2.11 → 6.3.0\n\nDone without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."),
   ],
   live: () =>
     ev(100, 0, "problem", "warning", "Microsoft Teams holds 2.1 GB of memory", "That is about a seventh of your RAM, spread over 9 processes.\n\nFully quitting and restarting Teams once a day releases memory it no longer needs."),
