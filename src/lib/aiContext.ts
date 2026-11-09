@@ -11,6 +11,7 @@ import { bytes, duration, pct, ratio, rate } from "./format";
 import type { AppGroup, Report } from "./types";
 import { scanStore } from "./scanStore";
 import { cachedInventory } from "./inventory";
+import { cachedHealth, healthLines } from "./health";
 import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
 import { softwareSnapshot } from "./softwareStore";
@@ -239,9 +240,13 @@ function mask(path: string): string {
 
 /** Hardware/software inventory, without private fields; big tables trimmed. */
 function systemLines(detailed: boolean): string[] {
+  // The health check (verdict, problems, what to plan for) comes first: it is
+  // what the user sees at the top of System info.
+  const health = cachedHealth();
+  const checks = detailed && health ? [...healthLines(health), ""] : [];
   const inv = cachedInventory();
-  if (!inv) return [];
-  const out = ["Hardware & software inventory:"];
+  if (!inv) return checks;
+  const out = [...checks, "Hardware & software inventory:"];
   for (const section of inv.sections) {
     for (const g of section.groups) {
       if (!detailed && g.id !== "overview") continue;

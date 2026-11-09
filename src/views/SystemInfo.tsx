@@ -1,10 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { RequestAi } from "../App";
 import { SearchIcon, SparkleIcon } from "../components/Icons";
 import { getLocale, intlTag, useLocale, useT } from "../i18n";
 import { num } from "../lib/format";
 import { inventoryText, loadInventory, type Group, type Inventory, type Table } from "../lib/inventory";
+import { loadHealth, onHealth, type HealthReport } from "../lib/health";
+import { HealthCheck } from "../components/HealthCheck";
 
 export function SystemInfo({ onAskAi }: { onAskAi: RequestAi }) {
   const all = useT();
@@ -29,6 +31,30 @@ export function SystemInfo({ onAskAi }: { onAskAi: RequestAi }) {
   };
   // Reloaded when the language changes, so the texts follow it.
   useEffect(() => load(false), [locale]);
+
+  // The health check loads on its own: the verdict shows as soon as it's ready.
+  const [health, setHealth] = useState<HealthReport | null>(null);
+  const [healthBusy, setHealthBusy] = useState(true);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const checkHealth = (refresh: boolean) => {
+    setHealthBusy(true);
+    setHealthError(null);
+    loadHealth(refresh)
+      .then(setHealth)
+      .catch((e) => setHealthError(String(e)))
+      .finally(() => setHealthBusy(false));
+  };
+  useEffect(() => checkHealth(false), [locale]);
+  useEffect(() => onHealth(setHealth), []);
+
+  // A health card opens its inventory group and scrolls down to it.
+  const details = useRef<HTMLHeadingElement>(null);
+  const openGroup = (id: string) => {
+    if (!groups.some((g) => g.id === id)) return;
+    setQuery("");
+    setSelected(id);
+    requestAnimationFrame(() => details.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   const groups = useMemo(() => inventory?.sections.flatMap((s) => s.groups) ?? [], [inventory]);
   const matches = useMemo(() => (q ? groups.map((g) => filterGroup(g, q)).filter((g): g is Group => g !== null) : []), [groups, q]);
@@ -63,6 +89,8 @@ export function SystemInfo({ onAskAi }: { onAskAi: RequestAi }) {
         </div>
       </header>
 
+      <HealthCheck report={health} loading={healthBusy} error={healthError} onRecheck={() => checkHealth(true)} onOpen={openGroup} />
+
       {error && <p className="notice error">{error}</p>}
       {!inventory && loading && (
         <div className="card empty-state">
@@ -71,6 +99,7 @@ export function SystemInfo({ onAskAi }: { onAskAi: RequestAi }) {
         </div>
       )}
 
+      {inventory && <h3 className="sysinfo-heading sysinfo-anchor" ref={details}>{t.health.inventory}</h3>}
       {inventory && (
         <div className="sysinfo">
           <aside className="card sysinfo-nav">

@@ -17,6 +17,42 @@ export const system: typeof en = {
   privateField: "Privé : jamais envoyé à l'IA",
   rows: (n: number) => `${n} ${n > 1 ? "lignes" : "ligne"}`,
 
+  health: {
+    title: "Bilan de santé",
+    checking: "Vérification du matériel et de Windows…",
+    checked: (ago: string) => `Vérifié ${ago}`,
+    counts: (problems: number, watch: number, good: number) =>
+      [problems && `${problems} ${problems === 1 ? "problème" : "problèmes"}`, watch && `${watch} à surveiller`, good && `${good} en ordre`]
+        .filter(Boolean)
+        .join(" · "),
+    recheck: "Revérifier",
+    rechecking: "Vérification…",
+    status: { good: "En ordre", watch: "À surveiller", problem: "Problème" },
+    anticipate: "À anticiper",
+    anticipateHint: "Rien de cassé aujourd'hui, mais à prévoir avant que cela devienne un problème.",
+    inOrder: "En ordre",
+    seeDetails: "Voir le détail",
+    needsAdmin: (list: string) => `Lancez Vigil en administrateur pour vérifier aussi\u202f: ${list}.`,
+    inventory: "Inventaire détaillé",
+    failed: "Le bilan de santé n'a pas pu être fait.",
+    preview: {
+      headline: "4 points à surveiller",
+      checks: {
+        space: { title: "Espace sur C:", figure: "96 Go libres", summary: "Au rythme des derniers jours, le disque sera plein dans 7 semaine(s) environ.", advice: "Regardez ce qui a grossi récemment dans Stockage." },
+        battery: { title: "Batterie", figure: "74\u202f% · 412 cycles", summary: "Elle garde 74\u202f% de sa charge d'origine\u202f: usée, mais utilisable.", advice: "En dessous de 60\u202f%, demandez un remplacement. Éviter de rester à 100\u202f% toute la journée ralentit l'usure." },
+        restart: { title: "Redémarrage", figure: "il y a 12 jour(s)", summary: "Des mises à jour attendent un redémarrage pour finir de s'installer.", advice: "Redémarrez quand cela vous arrange (Démarrer → Marche/Arrêt → Redémarrer)." },
+        stability: { title: "Stabilité", figure: "1 incident(s)", summary: "1 écran bleu en 30 jours. 11 plantages d'applications cette semaine, surtout ms-teams.exe (7 fois).", advice: "Un appui long sur le bouton d'alimentation compte comme un arrêt inattendu. Sinon, gardez Windows et les pilotes à jour." },
+        disk: { title: "SAMSUNG MZVL2512HCJQ", figure: "usé à 6\u202f%", summary: "En bonne santé\u202f; 6\u202f% de son endurance consommée." },
+        memory: { title: "Mémoire", figure: "16 Go", summary: "16 Go\u202f: confortable pour un usage professionnel." },
+        windows: { title: "Support de Windows", figure: "octobre 2027", summary: "Windows 11 24H2 reçoit les mises à jour de sécurité jusqu'en octobre 2027." },
+        updates: { title: "Mises à jour Windows", figure: "il y a 5 jour(s)", summary: "Windows a installé des mises à jour récemment." },
+        antivirus: { title: "Antivirus", figure: "Defender", summary: "Microsoft Defender protège cet ordinateur en temps réel." },
+        firewall: { title: "Pare-feu", figure: "Actif", summary: "Le pare-feu est actif pour tous les types de réseau." },
+        bitlocker: { title: "Chiffrement du disque", figure: "BitLocker", summary: "Le disque système est chiffré par BitLocker\u202f: un PC perdu n'expose pas vos fichiers." },
+      },
+    },
+  },
+
   preview: {
     sections: { summary: "Résumé", hardware: "Matériel", software: "Logiciels" },
     groups: {

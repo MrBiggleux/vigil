@@ -1,0 +1,82 @@
+/* Health check (System info). Colours come from the theme tokens in styles.css;
+   each card sets --tone to its status colour (calm / busy / hot). */
+
+.health { display: flex; flex-direction: column; gap: 14px; margin-bottom: 26px; }
+
+/* ---------- Verdict ---------- */
+.health-hero { display: flex; align-items: center; gap: 20px; padding: 18px 22px; }
+.health-loading { gap: 14px; }
+.health-head { flex: 1; min-width: 0; }
+.health-head h2 { font: 600 21px var(--font-display); letter-spacing: -0.01em; margin: 2px 0 4px; }
+.health-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); }
+.health-orb { position: relative; width: 56px; height: 56px; flex: none; display: grid; place-items: center; }
+.health-core {
+  position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  font: 700 20px var(--font-display); color: var(--bg);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tone) 55%, white), var(--tone) 65%);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--tone) 45%, transparent);
+}
+/* The ring pulses with transform + opacity only (composited, no repaint). */
+.health-ring {
+  position: absolute; inset: 6px; border-radius: 50%; border: 2px solid var(--tone); opacity: 0;
+  animation: health-ripple 2.8s ease-out infinite; will-change: transform, opacity;
+}
+.verdict-good .health-ring { animation-duration: 4s; }
+@keyframes health-ripple { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.55); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .health-ring { animation: none; } }
+
+/* ---------- To plan for ---------- */
+.health-anticipate {
+  display: flex; gap: 18px; align-items: flex-start; padding: 14px 18px; border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--busy) 55%, var(--border-strong));
+  background: color-mix(in srgb, var(--busy) 6%, transparent);
+}
+.health-anticipate-head { display: flex; gap: 10px; align-items: flex-start; width: 210px; flex: none; color: var(--busy); }
+.health-anticipate-head > svg { flex: none; margin-top: 1px; }
+.health-anticipate-head > div { display: flex; flex-direction: column; gap: 2px; }
+.health-anticipate-head strong { color: var(--text); font-size: 13.5px; }
+.health-anticipate-head small { color: var(--text-3); font-size: 11.5px; line-height: 1.4; }
+.health-anticipate ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.health-anticipate li button { display: flex; align-items: baseline; gap: 8px; text-align: left; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.health-anticipate li button:hover { color: var(--text); }
+.health-anticipate li strong { color: var(--text); font-weight: 600; white-space: nowrap; }
+.health-anticipate .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+
+/* ---------- Cards that need attention ---------- */
+.health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.health-card { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-top: 3px solid var(--tone); }
+.hc-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hc-top h3 { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.hc-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; flex: none; color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); }
+.health-card .status-chip { flex: none; }
+.hc-figure { font: 600 22px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.hc-bar { position: relative; height: 6px; border-radius: 6px; background: var(--border); overflow: hidden; }
+.hc-bar span { position: absolute; inset: 0; border-radius: 6px; background: var(--tone); transform-origin: left; transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+.hc-summary { font-size: 13px; color: var(--text); line-height: 1.5; }
+.hc-advice { font-size: 12.5px; color: var(--text-2); line-height: 1.5; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--tone) 50%, transparent); }
+.hc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 4px; }
+.hc-foot .link { margin-left: auto; font-size: 12.5px; }
+.hc-flag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--busy); }
+
+/* ---------- In order: compact tiles ---------- */
+.health-good h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin: 6px 0 8px; font-weight: 600; }
+.health-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.health-tile {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 11px; text-align: left; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); transition: border-color 0.15s, background 0.15s;
+}
+.health-tile:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.tile-icon { color: var(--calm); display: grid; place-items: center; flex: none; }
+.tile-text { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: 13px; color: var(--text); }
+.tile-text small { font-size: 11.5px; color: var(--text-3); }
+.tile-ok { color: var(--calm); font-weight: 700; font-size: 13px; flex: none; }
+
+.health-admin { margin-top: -2px; }
+.sysinfo-heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin: 0 0 10px; font-weight: 600; }
+.sysinfo-anchor { scroll-margin-top: 16px; }
+
+@media (max-width: 760px) {
+  .health-hero { flex-wrap: wrap; }
+  .health-anticipate { flex-direction: column; gap: 10px; }
+  .health-anticipate-head { width: auto; }
+}

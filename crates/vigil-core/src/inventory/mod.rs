@@ -6,7 +6,7 @@
 //! other platforms fall back to what `sysinfo` knows.
 
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 use serde::Serialize;
 

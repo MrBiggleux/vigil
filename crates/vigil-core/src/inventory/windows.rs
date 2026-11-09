@@ -17,21 +17,21 @@ use super::{
 use crate::format;
 use crate::tr;
 
-type Row = HashMap<String, Variant>;
+pub(crate) type Row = HashMap<String, Variant>;
 
-struct Wmi {
-    cimv2: Option<WMIConnection>,
+pub(crate) struct Wmi {
+    pub(crate) cimv2: Option<WMIConnection>,
 }
 
 impl Wmi {
-    fn query(&self, q: &str) -> Vec<Row> {
+    pub(crate) fn query(&self, q: &str) -> Vec<Row> {
         self.cimv2
             .as_ref()
             .and_then(|c| c.raw_query(q).ok())
             .unwrap_or_default()
     }
 
-    fn query_ns(namespace: &str, q: &str) -> Vec<Row> {
+    pub(crate) fn query_ns(namespace: &str, q: &str) -> Vec<Row> {
         WMIConnection::with_namespace_path(namespace)
             .ok()
             .and_then(|c| c.raw_query(q).ok())
@@ -39,7 +39,7 @@ impl Wmi {
     }
 }
 
-fn s(row: &Row, key: &str) -> String {
+pub(crate) fn s(row: &Row, key: &str) -> String {
     match row.get(key) {
         Some(Variant::String(v)) => v.trim().to_owned(),
         Some(Variant::Bool(b)) => b.to_string(),
@@ -48,7 +48,7 @@ fn s(row: &Row, key: &str) -> String {
     }
 }
 
-fn n(row: &Row, key: &str) -> Option<u64> {
+pub(crate) fn n(row: &Row, key: &str) -> Option<u64> {
     row.get(key).and_then(n_of)
 }
 
@@ -68,7 +68,7 @@ fn n_of(v: &Variant) -> Option<u64> {
     }
 }
 
-fn b(row: &Row, key: &str) -> Option<bool> {
+pub(crate) fn b(row: &Row, key: &str) -> Option<bool> {
     match row.get(key) {
         Some(Variant::Bool(v)) => Some(*v),
         _ => None,

@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 mod activity;
 mod ai;
+mod health;
 mod language;
 mod services;
 mod software;
@@ -130,12 +131,14 @@ pub fn run() {
         .manage(state.clone())
         .manage(Arc::new(storage::StorageState::default()))
         .manage(storage::InventoryState::default())
+        .manage(health::HealthState::default())
         .setup(move |app| {
             language::init(app.handle());
             app.manage(ai::AiState::load(app.handle()));
             app.manage(activity::ActivityState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
             software::start_watcher(app.handle());
+            health::start_watcher(app.handle());
             build_tray(app.handle())?;
             if std::env::args().any(|a| a == MINIMIZED_ARG) {
                 // Started with Windows: stay quietly in the tray.
@@ -183,6 +186,7 @@ pub fn run() {
             storage::cleanup_estimate,
             storage::cleanup_run,
             storage::system_inventory,
+            health::health_check,
             storage::end_processes,
             activity::activity_list,
             activity::activity_mark_read,

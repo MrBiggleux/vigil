@@ -16,6 +16,43 @@ export const system = {
   privateField: "Private: never sent to the AI",
   rows: (n: number) => `${n} ${n === 1 ? "row" : "rows"}`,
 
+  health: {
+    title: "Health check",
+    checking: "Checking the hardware and Windows…",
+    checked: (ago: string) => `Checked ${ago}`,
+    counts: (problems: number, watch: number, good: number) =>
+      [problems && `${problems} ${problems === 1 ? "problem" : "problems"}`, watch && `${watch} to keep an eye on`, good && `${good} fine`]
+        .filter(Boolean)
+        .join(" · "),
+    recheck: "Check again",
+    rechecking: "Checking…",
+    status: { good: "Fine", watch: "Keep an eye on", problem: "Problem" },
+    anticipate: "To plan for",
+    anticipateHint: "Nothing broken today, but worth planning before it becomes a problem.",
+    inOrder: "In order",
+    seeDetails: "See the details",
+    needsAdmin: (list: string) => `Run Vigil as administrator to also check: ${list}.`,
+    inventory: "Detailed inventory",
+    failed: "The health check could not run.",
+    // Browser preview only (the desktop app works these out from Windows)
+    preview: {
+      headline: "4 points to keep an eye on",
+      checks: {
+        space: { title: "Space on C:", figure: "96 GB free", summary: "At the pace of recent days, the disk will be full in about 7 weeks.", advice: "Look at what has grown recently in Storage." },
+        battery: { title: "Battery", figure: "74% · 412 cycles", summary: "It holds 74% of its original charge: worn, but usable.", advice: "Below 60%, ask for a replacement. Avoiding staying at 100% all day slows the wear." },
+        restart: { title: "Restart", figure: "12 day(s) ago", summary: "Updates are waiting for a restart to finish installing.", advice: "Restart when convenient (Start → Power → Restart)." },
+        stability: { title: "Stability", figure: "1 incident(s)", summary: "1 blue screen in 30 days. 11 app crashes this week, mostly ms-teams.exe (7 times).", advice: "Holding the power button counts as an unexpected shutdown. Otherwise, keep Windows and drivers up to date." },
+        disk: { title: "SAMSUNG MZVL2512HCJQ", figure: "6% worn", summary: "In good health; 6% of its endurance used." },
+        memory: { title: "Memory", figure: "16 GB", summary: "16 GB: comfortable for professional work." },
+        windows: { title: "Windows support", figure: "October 2027", summary: "Windows 11 24H2 receives security updates until October 2027." },
+        updates: { title: "Windows updates", figure: "5 day(s) ago", summary: "Windows installed updates recently." },
+        antivirus: { title: "Antivirus", figure: "Defender", summary: "Microsoft Defender protects this computer in real time." },
+        firewall: { title: "Firewall", figure: "On", summary: "The firewall is on for every network type." },
+        bitlocker: { title: "Disk encryption", figure: "BitLocker", summary: "The system drive is encrypted with BitLocker: a lost PC doesn't expose your files." },
+      },
+    },
+  },
+
   // Browser preview only (the desktop app reads all this from Windows)
   preview: {
     sections: { summary: "Summary", hardware: "Hardware", software: "Software" },
