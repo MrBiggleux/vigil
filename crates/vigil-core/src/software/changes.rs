@@ -82,6 +82,39 @@ fn app_ref(a: &ScannedApp) -> AppRef {
     }
 }
 
+/// One entry per key. Some packages are installed several times under the same
+/// id: frameworks such as Windows App Runtime or VCLibs keep side-by-side
+/// versions, and winget lists each one. Comparing copy by copy, in an order that
+/// varies between scans, reported "updates" that never happened: keep the
+/// highest version of each key instead.
+fn latest_by_key(apps: &[ScannedApp]) -> (Vec<String>, HashMap<String, &ScannedApp>) {
+    let mut order = Vec::new();
+    let mut map: HashMap<String, &ScannedApp> = HashMap::new();
+    for a in apps {
+        let key = a.package.key();
+        match map.get(&key) {
+            None => {
+                order.push(key.clone());
+                map.insert(key, a);
+            }
+            Some(kept) => {
+                let newer = match (
+                    exact(a.package.installed_version.as_deref()),
+                    exact(kept.package.installed_version.as_deref()),
+                ) {
+                    (Some(v), Some(k)) => compare_versions(v, k) == Ordering::Greater,
+                    (Some(_), None) => true,
+                    _ => false,
+                };
+                if newer {
+                    map.insert(key, a);
+                }
+            }
+        }
+    }
+    (order, map)
+}
+
 /// Apps present in both scans whose installed version changed.
 pub fn version_changes(before: &[ScannedApp], after: &[ScannedApp]) -> Vec<VersionChange> {
     diff(before, &[], after, &[]).versions
@@ -99,15 +132,12 @@ pub fn diff(
     after: &[ScannedApp],
     after_errors: &[SourceError],
 ) -> InventoryChanges {
-    let old: HashMap<String, &ScannedApp> = before.iter().map(|a| (a.package.key(), a)).collect();
-    let new: HashMap<String, &ScannedApp> = after.iter().map(|a| (a.package.key(), a)).collect();
+    let (old_keys, old) = latest_by_key(before);
+    let (new_keys, new) = latest_by_key(after);
 
-    let mut versions: Vec<VersionChange> = after
+    let mut versions: Vec<VersionChange> = new_keys
         .iter()
-        .filter_map(|now| {
-            let key = now.package.key();
-            version_change(key.clone(), old.get(&key)?, now)
-        })
+        .filter_map(|key| version_change(key.clone(), old.get(key)?, new[key]))
         .collect();
 
     let failed: HashSet<&str> = before_errors
@@ -128,13 +158,17 @@ pub fn diff(
             .collect()
     };
 
-    let mut arrived: Vec<&ScannedApp> = after
+    let mut arrived: Vec<&ScannedApp> = new_keys
         .iter()
-        .filter(|a| eligible.contains(&a.package.manager) && !old.contains_key(&a.package.key()))
+        .filter(|k| !old.contains_key(*k))
+        .map(|k| new[k])
+        .filter(|a| eligible.contains(&a.package.manager))
         .collect();
-    let mut gone: Vec<&ScannedApp> = before
+    let mut gone: Vec<&ScannedApp> = old_keys
         .iter()
-        .filter(|a| eligible.contains(&a.package.manager) && !new.contains_key(&a.package.key()))
+        .filter(|k| !new.contains_key(*k))
+        .map(|k| old[k])
+        .filter(|a| eligible.contains(&a.package.manager))
         .collect();
 
     // Same name under a new id (winget sometimes renames packages): the same
@@ -214,6 +248,36 @@ mod tests {
             manager: manager.into(),
             message: "failed".into(),
         }
+    }
+
+    #[test]
+    fn side_by_side_versions_are_not_updates() {
+        // Windows App Runtime keeps several versions under one id; winget lists
+        // them all, in an order that changes between scans.
+        let rt = |v: &str| {
+            on(
+                "winget",
+                "Microsoft.WindowsAppRuntime.2",
+                "WindowsAppRuntime.2",
+                Some(v),
+            )
+        };
+        let before = [rt("2.6.5.0"), rt("2.4.0.0"), rt("2.5.1.0"), rt("2.6.4.0")];
+        let after = [rt("2.4.0.0"), rt("2.6.4.0"), rt("2.6.5.0"), rt("2.5.1.0")];
+        assert!(diff(&before, &[], &after, &[]).is_empty());
+
+        // A real new version still shows, once, from the previous highest.
+        let after = [rt("2.4.0.0"), rt("2.6.5.0"), rt("2.7.0.0"), rt("2.5.1.0")];
+        let changes = diff(&before, &[], &after, &[]);
+        assert_eq!(changes.versions.len(), 1);
+        assert_eq!(
+            (
+                changes.versions[0].from.as_str(),
+                changes.versions[0].to.as_str()
+            ),
+            ("2.6.5.0", "2.7.0.0")
+        );
+        assert!(changes.installed.is_empty() && changes.removed.is_empty());
     }
 
     #[test]
