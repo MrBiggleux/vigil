@@ -60,12 +60,10 @@ pub fn private_memory(pid: u32) -> Option<(u64, u64)> {
             counters.cb,
         );
         CloseHandle(handle);
-        (ok != 0).then(|| {
-            (
-                counters.PrivateWorkingSetSize as u64,
-                counters.PrivateUsage as u64,
-            )
-        })
+        (ok != 0).then_some((
+            counters.PrivateWorkingSetSize as u64,
+            counters.PrivateUsage as u64,
+        ))
     }
 }
 
