@@ -231,6 +231,46 @@ fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
     Ok(scan)
 }
 
+/// After a successful update, the stored scan shows the new version right
+/// away (on disk too), so leaving the Updates view and coming back, or
+/// restarting Vigil, doesn't list the app again until the next check.
+fn mark_updated(app: &AppHandle, manager: &str, id: &str, version: Option<&str>) {
+    let state = app.state::<SoftwareState>();
+    let Some(scan) = state.cache.lock().ok().and_then(|mut c| {
+        let scan = c.as_mut()?;
+        let entry = scan
+            .apps
+            .iter_mut()
+            .find(|a| a.package.manager == manager && a.package.id == id)?;
+        let pkg = &mut entry.package;
+        let installed = version
+            .map(str::to_owned)
+            .or_else(|| pkg.available_version.clone());
+        // A specific older version: a newer one may still be available.
+        entry.has_update = match (&installed, &pkg.available_version) {
+            (Some(now), Some(latest)) => {
+                policy::compare_versions(latest, now) == std::cmp::Ordering::Greater
+            }
+            _ => false,
+        };
+        if installed.is_some() {
+            pkg.installed_version = installed;
+        }
+        if !entry.has_update {
+            pkg.available_version = None;
+        }
+        Some(scan.clone())
+    }) else {
+        return;
+    };
+    state.write(CACHE_FILE, &scan);
+    state.update_count.store(
+        count_updates(&scan.apps, &state.settings().policies),
+        Ordering::Relaxed,
+    );
+    let _ = app.emit("software-scan", &scan);
+}
+
 /// Adds an Activity event (and so a notification) for updates not seen before.
 fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
     let state = app.state::<SoftwareState>();
@@ -441,6 +481,9 @@ pub async fn software_upgrade(
     })
     .await
     .map_err(|e| e.to_string())?;
+    if matches!(result, Ok(true)) {
+        mark_updated(&app, &manager, &id, version.as_deref());
+    }
     match &result {
         Ok(true) => crate::activity::record_action(
             &app,
