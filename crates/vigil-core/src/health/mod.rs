@@ -500,8 +500,8 @@ fn space(volumes: &[VolumeFacts], history: &[SpaceSample], now_ms: u64) -> Vec<C
             } else if let Some(days) = full_in.filter(|d| *d < 60.0) {
                 let weeks = (days / 7.0).round().max(1.0) as u64;
                 check(id, Area::Space, Status::Watch, title, tr!(
-                    format!("At the pace of recent days, the disk will be full in about {weeks} week(s)."),
-                    format!("Au rythme des derniers jours, le disque sera plein dans {weeks} semaine(s) environ.")
+                    format!("At the pace of recent days, the disk will be full in about {}.", n(weeks, "week", "weeks")),
+                    format!("Au rythme des derniers jours, le disque sera plein dans {} environ.", n(weeks, "semaine", "semaines"))
                 ))
                 .advice(tr!(
                     "Look at what has grown recently in Storage.",
@@ -665,8 +665,16 @@ fn stability(s: &StabilityFacts) -> Check {
     };
     let c = if s.blue_screens >= 2 || s.unexpected_shutdowns >= 5 {
         check("stability", Area::Stability, Status::Problem, title, tr!(
-            format!("{} blue screen(s) and {} unexpected shutdown(s) in 30 days.{crashes}", s.blue_screens, s.unexpected_shutdowns),
-            format!("{} écran(s) bleu(s) et {} arrêt(s) inattendu(s) en 30 jours.{crashes}", s.blue_screens, s.unexpected_shutdowns)
+            format!(
+                "{} and {} in 30 days.{crashes}",
+                n(s.blue_screens, "blue screen", "blue screens"),
+                n(s.unexpected_shutdowns, "unexpected shutdown", "unexpected shutdowns")
+            ),
+            format!(
+                "{} et {} en 30 jours.{crashes}",
+                n(s.blue_screens, "écran bleu", "écrans bleus"),
+                n(s.unexpected_shutdowns, "arrêt inattendu", "arrêts inattendus")
+            )
         ))
         .advice(tr!(
             "Install pending driver and Windows updates; if it continues, contact IT (it can be a hardware fault).",
@@ -679,8 +687,16 @@ fn stability(s: &StabilityFacts) -> Check {
         }
         if s.unexpected_shutdowns > 0 {
             parts.push(tr!(
-                format!("{} unexpected shutdown(s)", s.unexpected_shutdowns),
-                format!("{} arrêt(s) inattendu(s)", s.unexpected_shutdowns)
+                n(
+                    s.unexpected_shutdowns,
+                    "unexpected shutdown",
+                    "unexpected shutdowns"
+                ),
+                n(
+                    s.unexpected_shutdowns,
+                    "arrêt inattendu",
+                    "arrêts inattendus"
+                )
             ));
         }
         let head = if parts.is_empty() {
@@ -713,8 +729,11 @@ fn stability(s: &StabilityFacts) -> Check {
     let figure = if s.blue_screens + s.unexpected_shutdowns == 0 {
         tr!("0 incidents", "0 incident").to_owned()
     } else {
-        let n = s.blue_screens + s.unexpected_shutdowns;
-        tr!(format!("{n} incident(s)"), format!("{n} incident(s)"))
+        let total = s.blue_screens + s.unexpected_shutdowns;
+        tr!(
+            n(total, "incident", "incidents"),
+            n(total, "incident", "incidents")
+        )
     };
     c.figure(figure).group("os")
 }
@@ -844,8 +863,8 @@ fn restart(w: &WindowsFacts) -> Check {
         tr!("Today", "Aujourd'hui").to_owned()
     } else {
         tr!(
-            format!("{days} day(s) ago"),
-            format!("il y a {days} jour(s)")
+            format!("{} ago", n(days, "day", "days")),
+            format!("il y a {}", n(days, "jour", "jours"))
         )
     };
     let c = if w.pending_reboot == Some(true) {
@@ -892,8 +911,8 @@ fn updates(w: &WindowsFacts, now_ms: u64) -> Option<Check> {
     let days = now_ms.saturating_sub(last) / DAY_MS;
     let title = tr!("Windows updates", "Mises à jour Windows");
     let figure = tr!(
-        format!("{days} day(s) ago"),
-        format!("il y a {days} jour(s)")
+        format!("{} ago", n(days, "day", "days")),
+        format!("il y a {}", n(days, "jour", "jours"))
     );
     let c = if days > 90 {
         check("updates", Area::Updates, Status::Problem, title, tr!(
@@ -1505,4 +1524,12 @@ mod tests {
         let same = r.checks.iter().map(|c| (c.id.clone(), c.status)).collect();
         assert!(changes(&same, &r).is_empty());
     }
+}
+
+/// "1 day", "3 days": the count with the right form of the word (French and
+/// English both use the singular for 0 and 1… except English says "0 days";
+/// counts of 0 are worded separately where they appear).
+fn n(count: impl Into<u64>, one: &str, many: &str) -> String {
+    let count = count.into();
+    format!("{count} {}", if count <= 1 { one } else { many })
 }

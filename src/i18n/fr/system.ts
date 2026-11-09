@@ -38,14 +38,14 @@ export const system: typeof en = {
     preview: {
       headline: "4 points à surveiller",
       checks: {
-        space: { title: "Espace sur C:", figure: "96 Go libres", summary: "Au rythme des derniers jours, le disque sera plein dans 7 semaine(s) environ.", advice: "Regardez ce qui a grossi récemment dans Stockage." },
+        space: { title: "Espace sur C:", figure: "96 Go libres", summary: "Au rythme des derniers jours, le disque sera plein dans 7 semaines environ.", advice: "Regardez ce qui a grossi récemment dans Stockage." },
         battery: { title: "Batterie", figure: "74\u202f% · 412 cycles", summary: "Elle garde 74\u202f% de sa charge d'origine\u202f: usée, mais utilisable.", advice: "En dessous de 60\u202f%, demandez un remplacement. Éviter de rester à 100\u202f% toute la journée ralentit l'usure." },
-        restart: { title: "Redémarrage", figure: "il y a 12 jour(s)", summary: "Des mises à jour attendent un redémarrage pour finir de s'installer.", advice: "Redémarrez quand cela vous arrange (Démarrer → Marche/Arrêt → Redémarrer)." },
-        stability: { title: "Stabilité", figure: "1 incident(s)", summary: "1 écran bleu en 30 jours. 11 plantages d'applications cette semaine, surtout ms-teams.exe (7 fois).", advice: "Un appui long sur le bouton d'alimentation compte comme un arrêt inattendu. Sinon, gardez Windows et les pilotes à jour." },
+        restart: { title: "Redémarrage", figure: "il y a 12 jours", summary: "Des mises à jour attendent un redémarrage pour finir de s'installer.", advice: "Redémarrez quand cela vous arrange (Démarrer → Marche/Arrêt → Redémarrer)." },
+        stability: { title: "Stabilité", figure: "1 incident", summary: "1 écran bleu en 30 jours. 11 plantages d'applications cette semaine, surtout ms-teams.exe (7 fois).", advice: "Un appui long sur le bouton d'alimentation compte comme un arrêt inattendu. Sinon, gardez Windows et les pilotes à jour." },
         disk: { title: "SAMSUNG MZVL2512HCJQ", figure: "usé à 6\u202f%", summary: "En bonne santé\u202f; 6\u202f% de son endurance consommée." },
         memory: { title: "Mémoire", figure: "16 Go", summary: "16 Go\u202f: confortable pour un usage professionnel." },
         windows: { title: "Support de Windows", figure: "octobre 2027", summary: "Windows 11 24H2 reçoit les mises à jour de sécurité jusqu'en octobre 2027." },
-        updates: { title: "Mises à jour Windows", figure: "il y a 5 jour(s)", summary: "Windows a installé des mises à jour récemment." },
+        updates: { title: "Mises à jour Windows", figure: "il y a 5 jours", summary: "Windows a installé des mises à jour récemment." },
         antivirus: { title: "Antivirus", figure: "Defender", summary: "Microsoft Defender protège cet ordinateur en temps réel." },
         firewall: { title: "Pare-feu", figure: "Actif", summary: "Le pare-feu est actif pour tous les types de réseau." },
         bitlocker: { title: "Chiffrement du disque", figure: "BitLocker", summary: "Le disque système est chiffré par BitLocker\u202f: un PC perdu n'expose pas vos fichiers." },
