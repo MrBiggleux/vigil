@@ -46,6 +46,15 @@ export interface SoftwareView {
   downloadDir: string;
 }
 
+export interface InstallerFile {
+  /** Package id (its folder), when Vigil downloaded it. */
+  id: string | null;
+  name: string;
+  path: string;
+  bytes: number;
+  modifiedMs: number;
+}
+
 export interface DetailField {
   label: string;
   value: string;
@@ -114,8 +123,11 @@ export const softwareApi = {
     if (!isDesktop) return preview.upgrade(onLine).then(() => undefined);
     const ch = new Channel<string>();
     ch.onmessage = onLine;
-    return invoke("software_install_interactive", { id: a.id, version: version ?? null, onProgress: ch });
+    return invoke("software_install_interactive", { id: a.id, name: a.name, version: version ?? null, onProgress: ch });
   },
+  /** Installers in the download folder, newest first. */
+  installers: (): Promise<InstallerFile[]> => (isDesktop ? invoke("software_installers") : Promise.resolve(previewInstallers)),
+  runInstaller: (path: string) => (isDesktop ? invoke<void>("software_run_installer", { path }) : Promise.resolve()),
   setPolicy: (key: string, policy: Policy | null) =>
     isDesktop ? invoke<void>("software_set_policy", { key, policy }) : Promise.resolve(),
   setSources: (sources: Record<string, boolean>) =>
@@ -168,6 +180,11 @@ const previewApps: SoftwareApp[] = [
   pkg("Spotify", "Spotify.Spotify", "1.2.50", null, "Spotify AB"),
   pkg("VLC media player", "VideoLAN.VLC", "3.0.20", "3.0.21", "VideoLAN"),
   pkg("Zoom Workplace", "Zoom.Zoom", "6.2.11", null, "Zoom Communications, Inc."),
+];
+
+const previewInstallers: InstallerFile[] = [
+  { id: "Docker.DockerDesktop", name: "Docker Desktop_4.37.1_Machine_X64_exe.exe", path: "C:\\Users\\alex\\Downloads\\Vigil\\Docker.DockerDesktop\\Docker Desktop_4.37.1_Machine_X64_exe.exe", bytes: 498 * 1024 * 1024, modifiedMs: Date.now() - 3 * 3600_000 },
+  { id: "Notepad++.Notepad++", name: "Notepad++_8.7.4_Machine_X64_nullsoft.exe", path: "C:\\Users\\alex\\Downloads\\Vigil\\Notepad++.Notepad++\\Notepad++_8.7.4_Machine_X64_nullsoft.exe", bytes: 5 * 1024 * 1024, modifiedMs: Date.now() - 26 * 3600_000 },
 ];
 
 const previewSettings: SoftwareSettings = {

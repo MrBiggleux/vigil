@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { RequestAi } from "../App";
 import { SearchIcon, SparkleIcon } from "../components/Icons";
+import { bytes } from "../lib/format";
 import {
   appKey,
   latestOfMajor,
@@ -10,6 +11,7 @@ import {
   softwareApi,
   wantsUpdate,
   type DetailField,
+  type InstallerFile,
   type Policy,
   type SoftwareApp,
   type SoftwareView,
@@ -18,7 +20,7 @@ import { onSoftwareSettings, setSoftwareSnapshot } from "../lib/softwareStore";
 import { agoLabel } from "./Activity";
 import type { SettingsTab } from "../components/SettingsDialog";
 
-type Tab = "updates" | "all" | "held";
+type Tab = "updates" | "all" | "held" | "downloaded";
 type Phase = { state: "running"; line: string } | { state: "done"; ok: boolean; line: string };
 
 export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpenSettings: (tab: SettingsTab) => void }) {
@@ -32,6 +34,11 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
   const [updateAll, setUpdateAll] = useState<{ done: number; total: number; current: string } | null>(null);
   const [icons, setIcons] = useState<Map<string, string>>(new Map());
   const q = useDeferredValue(query.trim().toLowerCase());
+  const [installers, setInstallers] = useState<InstallerFile[]>([]);
+  const loadInstallers = useCallback(() => softwareApi.installers().then(setInstallers).catch(() => {}), []);
+  useEffect(() => {
+    loadInstallers();
+  }, [loadInstallers]);
 
   const scan = useCallback(async () => {
     setScanning(true);
@@ -121,6 +128,28 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
     return ok;
   };
 
+  /** For installers that can't run silently: open the app's own setup wizard. */
+  const runWizard = async (a: SoftwareApp, version?: string) => {
+    const key = appKey(a);
+    setPhases((p) => ({ ...p, [key]: { state: "running", line: "Getting the installer…" } }));
+    try {
+      await softwareApi.installInteractive(a, version, (line) => setPhases((p) => ({ ...p, [key]: { state: "running", line } })));
+      setPhases((p) => ({ ...p, [key]: { state: "done", ok: true, line: "Installer opened — finish it in its window, then press Check now." } }));
+    } catch (e) {
+      setPhases((p) => ({ ...p, [key]: { state: "done", ok: false, line: String(e) } }));
+    }
+    loadInstallers();
+  };
+
+  const runInstaller = async (f: InstallerFile) => {
+    try {
+      await softwareApi.runInstaller(f.path);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   /** Like Ressac: one at a time, following each app's rule. */
   const runUpdateAll = async () => {
     const targets = offered.filter((a) => a.can_upgrade);
@@ -186,6 +215,9 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
           <button className={tab === "updates" ? "on" : ""} onClick={() => setTab("updates")}>Updates ({offered.length})</button>
           <button className={tab === "all" ? "on" : ""} onClick={() => setTab("all")}>All apps ({apps.length})</button>
           <button className={tab === "held" ? "on" : ""} onClick={() => setTab("held")}>Pinned & ignored ({held.length})</button>
+          <button className={tab === "downloaded" ? "on" : ""} onClick={() => { setTab("downloaded"); loadInstallers(); }} title="Installers downloaded for updates that can't run silently">
+            Downloaded ({installers.length})
+          </button>
         </div>
         <label className="search">
           <SearchIcon />
@@ -193,6 +225,17 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
         </label>
       </div>
 
+      {tab === "downloaded" ? (
+        <DownloadedList
+          installers={installers.filter((f) => !q || `${f.name} ${f.id ?? ""}`.toLowerCase().includes(q))}
+          appFor={(f) => apps.find((a) => a.id === f.id)}
+          iconFor={iconFor}
+          onRun={runInstaller}
+          onReveal={() => softwareApi.openDownloads()}
+          onCheck={scan}
+          scanning={scanning}
+        />
+      ) : (
       <div className={`updates-layout ${selectedApp ? "with-detail" : ""}`}>
         <div className="card sw-list">
           {scanning && apps.length === 0 && <p className="empty">Asking winget and Chocolatey what is installed… (this takes a few seconds)</p>}
@@ -226,7 +269,18 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
                   {phase?.state === "running" ? (
                     <span className="sw-progress ellipsis" title={phase.line}><span className="scan-spinner tiny" /> {phase.line}</span>
                   ) : phase?.state === "done" ? (
-                    <span className={phase.ok ? "ok-text" : "error-text"}>{phase.ok ? "✓ Updated" : "Failed"}</span>
+                    phase.ok ? (
+                      <span className="ok-text">✓ {phase.line === "Updated" ? "Updated" : "Wizard opened"}</span>
+                    ) : (
+                      <span className="sw-failed">
+                        <span className="error-text" title={phase.line}>Failed</span>
+                        {a.manager === "winget" && (
+                          <button className="btn small-btn" title="Some installers can't run silently: open the app's own setup wizard instead" onClick={() => runWizard(a)}>
+                            Use its wizard
+                          </button>
+                        )}
+                      </span>
+                    )
                   ) : wantsUpdate(a, policy) && a.can_upgrade ? (
                     <button className="btn small-btn" disabled={!!updateAll} onClick={() => runUpgrade(a)}>Update</button>
                   ) : null}
@@ -245,12 +299,62 @@ export function Updates({ onAskAi, onOpenSettings }: { onAskAi: RequestAi; onOpe
                 policy={policyOf(selectedApp) ?? { mode: "latest" }}
                 onPolicy={(p) => setPolicy(selectedApp, p)}
                 onUpgrade={(v) => runUpgrade(selectedApp, v)}
+                onWizard={(v) => runWizard(selectedApp, v)}
+                installer={installers.find((f) => f.id === selectedApp.id)}
+                onRunInstaller={runInstaller}
+                onDownloaded={loadInstallers}
                 phase={phases[appKey(selectedApp)]}
                 onClose={() => setSelected(null)}
               />
             </motion.aside>
           )}
         </AnimatePresence>
+      </div>
+      )}
+    </div>
+  );
+}
+
+function DownloadedList({ installers, appFor, iconFor, onRun, onReveal, onCheck, scanning }: {
+  installers: InstallerFile[];
+  appFor: (f: InstallerFile) => SoftwareApp | undefined;
+  iconFor: (a: SoftwareApp) => string | undefined;
+  onRun: (f: InstallerFile) => void;
+  onReveal: () => void;
+  onCheck: () => void;
+  scanning: boolean;
+}) {
+  return (
+    <div className="card sw-list">
+      <p className="muted small sw-installers-hint">
+        Some apps can't be updated silently: their installer needs you to click through it. Run it from here, finish it in
+        its window, then <button className="link" onClick={onCheck} disabled={scanning}>{scanning ? "checking…" : "check again"}</button>.
+      </p>
+      {installers.length === 0 ? (
+        <div className="empty-state">
+          <h2>No installers downloaded</h2>
+          <p className="muted">Open an app in Updates and choose “Install with its own wizard” or “Download installer”.</p>
+        </div>
+      ) : (
+        installers.map((f) => {
+          const app = appFor(f);
+          return (
+            <div key={f.path} className="sw-row">
+              <AppIcon name={app?.name ?? f.id ?? f.name} url={app ? iconFor(app) : undefined} />
+              <div className="sw-main">
+                <strong className="ellipsis">{app?.name ?? f.id ?? f.name}</strong>
+                <span className="muted small ellipsis" title={f.path}>{f.name}</span>
+              </div>
+              <span className="muted small">{bytes(f.bytes)} · {agoLabel(f.modifiedMs)}</span>
+              <span className="sw-action">
+                <button className="btn small-btn" onClick={() => onRun(f)}>Run installer</button>
+              </span>
+            </div>
+          );
+        })
+      )}
+      <div className="sw-buttons sw-installers-foot">
+        <button className="btn" onClick={onReveal}>Open download folder</button>
       </div>
     </div>
   );
@@ -271,11 +375,15 @@ interface DetailProps {
   policy: Policy;
   onPolicy: (p: Policy) => void;
   onUpgrade: (version?: string) => Promise<boolean>;
+  onWizard: (version?: string) => void;
+  installer?: InstallerFile;
+  onRunInstaller: (f: InstallerFile) => void;
+  onDownloaded: () => void;
   phase?: Phase;
   onClose: () => void;
 }
 
-function Detail({ app, icon, policy, onPolicy, onUpgrade, phase, onClose }: DetailProps) {
+function Detail({ app, icon, policy, onPolicy, onUpgrade, onWizard, installer, onRunInstaller, onDownloaded, phase, onClose }: DetailProps) {
   const [fields, setFields] = useState<DetailField[] | null>(null);
   const [versions, setVersions] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState("");
@@ -363,14 +471,14 @@ function Detail({ app, icon, policy, onPolicy, onUpgrade, phase, onClose }: Deta
             )
           )}
           {phase && <p className={`small ${phase.state === "done" ? (phase.ok ? "ok-text" : "error-text") : "muted"}`}>{phase.line}</p>}
-          {app.manager === "winget" && (
-            <div className="sw-buttons">
-              <button className="btn" onClick={() => runTask("Download", (cb) => softwareApi.download(app, chosen || undefined, cb))}>Download installer</button>
-              <button className="btn" onClick={() => runTask("Interactive install", (cb) => softwareApi.installInteractive(app, chosen || undefined, cb))}>Install with its own wizard</button>
+          {phase?.state === "done" && !phase.ok && app.manager === "winget" && (
+            <div className="notice sw-wizard-tip">
+              <p>Some installers ask for confirmation or can't run silently. Open its own setup wizard instead and click through it.</p>
+              <button className="btn primary" onClick={() => onWizard(chosen || undefined)}>Install with its own wizard</button>
             </div>
           )}
           {versions === null ? (
-            <button className="link small" onClick={loadVersions}>Choose a specific version…</button>
+            <button className="btn wide" onClick={loadVersions}>Choose a specific version…</button>
           ) : versions.length > 0 ? (
             <div className="sw-versions">
               <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
@@ -383,6 +491,25 @@ function Detail({ app, icon, policy, onPolicy, onUpgrade, phase, onClose }: Deta
             <p className="muted small">This package manager doesn't list older versions.</p>
           )}
           {task && <p className="muted small">{task}</p>}
+        </div>
+      )}
+
+      {app.manager === "winget" && (app.hasUpdate || installer) && (
+        <div className="sw-section">
+          <span className="footer-label">Installer</span>
+          <p className="muted small">
+            For apps that can't update silently: Vigil gets the installer and opens it, and you finish it in its window.
+          </p>
+          {installer && (
+            <button className="btn primary wide" onClick={() => onRunInstaller(installer)} title={installer.path}>
+              Run the downloaded installer
+              <small className="sw-installer-name">{installer.name}</small>
+            </button>
+          )}
+          <div className="sw-buttons">
+            <button className="btn" disabled={phase?.state === "running"} onClick={() => onWizard(chosen || undefined)}>Install with its own wizard</button>
+            <button className="btn" onClick={() => runTask("Download", (cb) => softwareApi.download(app, chosen || undefined, cb).then(onDownloaded))}>Download only</button>
+          </div>
         </div>
       )}
 

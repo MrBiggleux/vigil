@@ -164,6 +164,8 @@ pub fn run() {
             software::software_upgrade,
             software::software_download,
             software::software_install_interactive,
+            software::software_installers,
+            software::software_run_installer,
             software::software_set_policy,
             software::software_set_sources,
             software::software_set_background,

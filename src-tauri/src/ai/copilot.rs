@@ -652,7 +652,10 @@ mod tests {
         assert_eq!(auth.login.as_deref(), Some("alex"));
         assert_eq!(auth.source, AuthSource::Login);
         let old = r#"{ "last_logged_in_user": { "login": "sam" } }"#;
-        assert_eq!(login_from_config(old).unwrap().login.as_deref(), Some("sam"));
+        assert_eq!(
+            login_from_config(old).unwrap().login.as_deref(),
+            Some("sam")
+        );
         let tokens = login_from_config(r#"{ "copilot_tokens": { "https://github.com:x": "…" } }"#);
         assert!(tokens.is_some_and(|a| a.login.is_none()));
         assert_eq!(login_from_config(r#"{ "loggedInUsers": [] }"#), None);
@@ -661,9 +664,16 @@ mod tests {
 
     #[test]
     fn reads_github_cli_account() {
-        let hosts = "github.com:\n    oauth_token: secret\n    user: alex\n    git_protocol: https\n";
-        assert_eq!(login_from_gh_hosts(hosts).unwrap().login.as_deref(), Some("alex"));
-        assert_eq!(login_from_gh_hosts("ghe.example.com:\n    user: bob\n"), None);
+        let hosts =
+            "github.com:\n    oauth_token: secret\n    user: alex\n    git_protocol: https\n";
+        assert_eq!(
+            login_from_gh_hosts(hosts).unwrap().login.as_deref(),
+            Some("alex")
+        );
+        assert_eq!(
+            login_from_gh_hosts("ghe.example.com:\n    user: bob\n"),
+            None
+        );
     }
 
     #[test]

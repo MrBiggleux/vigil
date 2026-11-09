@@ -831,3 +831,19 @@ nav { display: flex; flex-direction: column; gap: 2px; }
   .settings-nav { flex-direction: row; width: auto; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
 }
 .setting-row .segmented button { padding: 5px 12px; }
+.sw-failed { display: inline-flex; align-items: center; gap: 8px; }
+.sw-wizard-tip { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sw-wizard-tip p { margin: 0; }
+.sw-installer-name { display: block; font-weight: 400; font-size: 11px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-installers-hint { padding: 10px 14px 4px; }
+.sw-installers-foot { padding: 10px 14px; }
+/* Detail panel: every command spans the panel, like the Update button. */
+.sw-detail .segmented { display: flex; width: 100%; }
+.sw-detail .segmented button { flex: 1; }
+.sw-detail .sw-buttons { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.sw-detail .sw-buttons .btn,
+.sw-detail .sw-versions select,
+.sw-detail .sw-versions .btn { width: 100%; }
+.sw-detail .sw-versions { display: flex; flex-direction: column; gap: 8px; }
+.sw-detail .btn.wide { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sw-detail .sw-installer-name { max-width: 100%; }

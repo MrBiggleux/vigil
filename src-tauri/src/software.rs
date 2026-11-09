@@ -517,6 +517,50 @@ fn download_args<'a>(id: &'a str, version: Option<&'a str>, dir: &'a str) -> Vec
     args
 }
 
+/// Folder name for an app's installers: `Mozilla.Firefox` stays as is.
+fn safe_name(id: &str) -> String {
+    id.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Downloads an app's installer into its own folder of the download folder.
+fn download_into(
+    base: &str,
+    id: &str,
+    version: Option<&str>,
+    progress: &mut dyn FnMut(&str),
+) -> Result<PathBuf, String> {
+    let dir = Path::new(base).join(safe_name(id));
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    let dir_s = dir.to_string_lossy().into_owned();
+    if !proc::stream("winget", &download_args(id, version, &dir_s), &mut |l| {
+        progress(l)
+    })? {
+        return Err("winget could not download the installer.".into());
+    }
+    Ok(dir)
+}
+
+/// The installer of `version` (or the newest one) already in the app's folder.
+/// winget names files `<Name>_<Version>_<Scope>_<Arch>_<Type>.<ext>`.
+fn downloaded_installer(base: &str, id: &str, version: Option<&str>) -> Option<PathBuf> {
+    let dir = Path::new(base).join(safe_name(id));
+    let mut found = installers_in(&dir, 3);
+    found.sort_by_key(|f| std::cmp::Reverse(f.modified_ms));
+    found
+        .into_iter()
+        .find(|f| version.is_none_or(|v| f.name.contains(&format!("_{v}_"))))
+        .map(|f| PathBuf::from(f.path))
+}
+
 #[tauri::command]
 pub async fn software_download(
     id: String,
@@ -524,68 +568,170 @@ pub async fn software_download(
     on_progress: Channel<String>,
     app: AppHandle,
 ) -> Result<String, String> {
-    let dir = download_dir(&app);
+    let base = download_dir(&app);
     tauri::async_runtime::spawn_blocking(move || {
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {dir}: {e}"))?;
         let mut progress = throttled(on_progress);
-        let ok = proc::stream(
-            "winget",
-            &download_args(&id, version.as_deref(), &dir),
-            &mut |l| progress(l),
-        )?;
-        if ok {
-            Ok(dir)
-        } else {
-            Err("winget could not download the installer.".into())
-        }
+        let dir = download_into(&base, &id, version.as_deref(), &mut |l| progress(l))?;
+        Ok(dir.to_string_lossy().into_owned())
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Downloads the installer and opens it, for installers without a silent mode.
+/// For installers without a silent mode: opens the installer (downloading it
+/// first unless that version is already there) so the user goes through its
+/// own wizard, like a double-click.
 #[tauri::command]
 pub async fn software_install_interactive(
     id: String,
+    name: Option<String>,
     version: Option<String>,
     on_progress: Channel<String>,
     app: AppHandle,
 ) -> Result<(), String> {
     let base = download_dir(&app);
-    tauri::async_runtime::spawn_blocking(move || {
-        let safe: String = id
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '.' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let dir = Path::new(&base).join(format!("{safe}-interactive"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let dir_s = dir.to_string_lossy().into_owned();
-        let mut progress = throttled(on_progress.clone());
-        if !proc::stream(
-            "winget",
-            &download_args(&id, version.as_deref(), &dir_s),
-            &mut |l| progress(l),
-        )? {
-            return Err("winget could not download the installer.".into());
+    let installer = tauri::async_runtime::spawn_blocking({
+        let (id, version) = (id.clone(), version.clone());
+        move || {
+            if let Some(found) = downloaded_installer(&base, &id, version.as_deref()) {
+                let _ = on_progress.send("Using the installer downloaded earlier.".into());
+                return open_installer(&found).map(|_| found);
+            }
+            let mut progress = throttled(on_progress.clone());
+            let dir = download_into(&base, &id, version.as_deref(), &mut |l| progress(l))?;
+            let found = find_installer(&dir, 3).ok_or("Downloaded, but no installer was found.")?;
+            open_installer(&found)?;
+            let _ = on_progress
+                .send("Installer opened — finish the installation in its window.".into());
+            Ok(found)
         }
-        let installer = find_installer(&dir, 3).ok_or("Downloaded, but no installer was found.")?;
-        proc::command("explorer", &[])
-            .arg(&installer)
-            .spawn()
-            .map_err(|e| format!("Could not open the installer: {e}"))?;
-        let _ =
-            on_progress.send("Installer opened — finish the installation in its window.".into());
-        Ok(())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    let label = name.unwrap_or(id);
+    crate::activity::record_action(
+        &app,
+        EventLevel::Info,
+        format!("Opened the installer for {label}"),
+        format!(
+            "{} — finish in its window, then press “Check now” in Updates.",
+            installer
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ),
+    );
+    Ok(())
+}
+
+fn open_installer(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    let started = proc::command("explorer", &[]).arg(path).spawn().map(|_| ());
+    #[cfg(not(windows))]
+    let started = open::that_detached(path);
+    started.map_err(|e| format!("Could not open the installer: {e}"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallerFile {
+    /// Package id (the folder it is in), when it was downloaded by Vigil.
+    id: Option<String>,
+    name: String,
+    path: String,
+    bytes: u64,
+    modified_ms: u64,
+}
+
+fn installers_in(dir: &Path, depth: u8) -> Vec<InstallerFile> {
+    let mut out = Vec::new();
+    let mut stack = vec![(dir.to_path_buf(), depth)];
+    while let Some((d, depth)) = stack.pop() {
+        for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if depth > 0 {
+                    stack.push((path, depth - 1));
+                }
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_lowercase())
+                .unwrap_or_default();
+            if !INSTALLER_EXTENSIONS.contains(&ext.as_str()) {
+                continue;
+            }
+            let meta = entry.metadata().ok();
+            out.push(InstallerFile {
+                id: None,
+                name: entry.file_name().to_string_lossy().into_owned(),
+                path: path.to_string_lossy().into_owned(),
+                bytes: meta.as_ref().map_or(0, |m| m.len()),
+                modified_ms: meta
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_millis() as u64),
+            });
+        }
+    }
+    out
+}
+
+/// Installers in the download folder, newest first.
+#[tauri::command]
+pub fn software_installers(app: AppHandle) -> Vec<InstallerFile> {
+    let base = PathBuf::from(download_dir(&app));
+    let mut list = installers_in(&base, 3);
+    for f in &mut list {
+        // `<base>/<package id>/…`: the first folder names the package.
+        f.id = Path::new(&f.path)
+            .strip_prefix(&base)
+            .ok()
+            .and_then(|rest| rest.components().next())
+            .filter(|_| Path::new(&f.path).parent() != Some(base.as_path()))
+            .map(|c| {
+                c.as_os_str()
+                    .to_string_lossy()
+                    .trim_end_matches("-interactive")
+                    .to_owned()
+            });
+    }
+    list.sort_by_key(|f| std::cmp::Reverse(f.modified_ms));
+    list
+}
+
+/// Opens an installer from the download folder (and only from there).
+#[tauri::command]
+pub fn software_run_installer(path: String, app: AppHandle) -> Result<(), String> {
+    let base = Path::new(&download_dir(&app))
+        .canonicalize()
+        .map_err(|_| "The download folder doesn't exist.".to_owned())?;
+    let file = Path::new(&path)
+        .canonicalize()
+        .map_err(|_| "This installer no longer exists.".to_owned())?;
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    if !file.starts_with(&base) || !INSTALLER_EXTENSIONS.contains(&ext.as_str()) {
+        return Err("Vigil only opens installers from its download folder.".into());
+    }
+    open_installer(&file)?;
+    crate::activity::record_action(
+        &app,
+        EventLevel::Info,
+        "Opened a downloaded installer".to_owned(),
+        format!(
+            "{} — finish in its window, then press “Check now” in Updates.",
+            file.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ),
+    );
+    Ok(())
 }
 
 fn find_installer(dir: &Path, depth: u8) -> Option<PathBuf> {
