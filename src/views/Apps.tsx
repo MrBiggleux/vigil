@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { LineChart, type Series } from "../components/LineChart";
+import type { HistoryPoint } from "../hooks/useReport";
 import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
 import type { RequestAi } from "../App";
 import { describeReport, endProcesses } from "../lib/control";
@@ -18,7 +20,50 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 const metric = (a: AppGroup, key: SortKey) => (key === "disk" ? a.diskRead + a.diskWrite : a[key]);
 
-export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }) {
+/** Position of each measure in a history sample (`AppSample`). */
+const SAMPLE_INDEX: Record<SortKey, number> = { cpu: 0, memory: 1, virtualMemory: 2, disk: 3 };
+const FORMAT: Record<SortKey, (v: number) => string> = {
+  cpu: (v) => pct(v, v < 10 ? 1 : 0),
+  memory: (v) => bytes(v),
+  virtualMemory: (v) => bytes(v),
+  disk: (v) => rate(v),
+};
+const CHART_TITLE: Record<SortKey, string> = {
+  cpu: "Processor use",
+  memory: "Memory use",
+  virtualMemory: "Virtual memory",
+  disk: "Disk activity",
+};
+const SLOTS = 4;
+
+/**
+ * Gives each charted app a colour slot that it keeps while it stays in the
+ * chart: colour follows the app, never its rank.
+ *
+ * React tip: a ref holds data that must survive renders without causing one.
+ */
+function useStableSlots(keys: string[]): Map<string, number> {
+  const slots = useRef(new Map<string, number>());
+  const signature = keys.join("\n"); // same apps → same result, even from a new array
+  return useMemo(() => {
+    const prev = slots.current;
+    const next = new Map<string, number>();
+    const list = signature ? signature.split("\n") : [];
+    for (const k of list) if (prev.has(k)) next.set(k, prev.get(k)!);
+    const used = new Set(next.values());
+    for (const k of list) {
+      if (next.has(k)) continue;
+      let slot = 1;
+      while (used.has(slot)) slot++;
+      next.set(k, slot);
+      used.add(slot);
+    }
+    slots.current = next;
+    return next;
+  }, [signature]);
+}
+
+export function Apps({ report, history, onAskAi }: { report: Report; history: HistoryPoint[]; onAskAi: RequestAi }) {
   const [sort, setSort] = useState<SortKey>("memory");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -35,6 +80,8 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
   }, [report.apps, sort, deferredQuery]);
 
   const max = Math.max(1, ...apps.map((a) => metric(a, sort)));
+  const charted = useMemo(() => apps.slice(0, SLOTS).filter((a) => metric(a, sort) > 0).map((a) => a.key), [apps, sort]);
+  const slots = useStableSlots(charted);
   const total = report.memory.total;
 
   return (
@@ -63,20 +110,22 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
         </div>
       </div>
 
+      <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} />
+
       <div className="table card">
         <div className="table-row table-header">
           <span>App</span>
           <span className="num">
-            Processor <InfoTip text="Share of the whole processor this app uses right now." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-cpu)", background: "var(--m-cpu)" } as React.CSSProperties} /> Processor <InfoTip text="Share of the whole processor this app uses right now." />
           </span>
           <span className="num">
-            Memory <InfoTip text="RAM used by the app and the helper processes it started (private working set) — the same figure as Task Manager." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> Memory <InfoTip text="RAM used by the app and the helper processes it started (private working set) — the same figure as Task Manager." />
           </span>
           <span className="num">
-            Virtual <InfoTip text="Memory the app has reserved. It counts against the commit limit even when not in RAM." />
+            <span className="metric-dot hollow" style={{ "--metric": "var(--m-memory)", background: "var(--m-memory)" } as React.CSSProperties} /> Virtual <InfoTip text="Memory the app has reserved. It counts against the commit limit even when not in RAM." />
           </span>
           <span className="num">
-            Disk <InfoTip text="Data read from and written to the drive each second." />
+            <span className="metric-dot" style={{ "--metric": "var(--m-disk)", background: "var(--m-disk)" } as React.CSSProperties} /> Disk <InfoTip text="Data read from and written to the drive each second." />
           </span>
         </div>
 
@@ -90,6 +139,9 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
                     <ChevronIcon className="chev" />
                     <span className={`cat-dot cat-${app.category}`} />
                     <span className="name-text">
+                      {slots.has(app.key) && (
+                        <span className="series-swatch" style={{ background: `var(--series-${slots.get(app.key)})` }} title="Shown in the chart above" />
+                      )}
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
                     </span>
@@ -122,6 +174,7 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
                         <p className="muted small">
                           {pct(ratio(app.memory, total), 1)} of your RAM · category: {app.category}
                         </p>
+                        <AppOverTime app={app} history={history} />
                         <ProcessTable app={app} />
                       </div>
                     </motion.div>
@@ -132,6 +185,86 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
           })}
         </AnimatePresence>
         {apps.length === 0 && <p className="empty">No app matches “{query}”.</p>}
+      </div>
+    </div>
+  );
+}
+
+function AppsOverTime({ history, apps, keys, slots, sort }: {
+  history: HistoryPoint[];
+  apps: AppGroup[];
+  keys: string[];
+  slots: Map<string, number>;
+  sort: SortKey;
+}) {
+  const idx = SAMPLE_INDEX[sort];
+  const series: Series[] = useMemo(
+    () =>
+      keys.map((key) => ({
+        id: key,
+        label: apps.find((a) => a.key === key)?.displayName ?? key,
+        color: `var(--series-${slots.get(key)})`,
+        values: history.map((h) => h.apps[key]?.[idx] ?? null),
+      })),
+    [keys, slots, history, idx, apps],
+  );
+  const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0;
+  return (
+    <section className="card apps-chart">
+      <header className="card-head">
+        <div>
+          <h2>{CHART_TITLE[sort]} over time</h2>
+          <p className="muted small">
+            The {keys.length} biggest by {SORTS.find((s) => s.key === sort)?.label.toLowerCase()}
+            {minutes > 0 ? `, over the last ${minutes} min` : ""} — since Vigil opened, up to 10 minutes. Hover to compare.
+          </p>
+        </div>
+      </header>
+      {history.length < 3 || series.length === 0 ? (
+        <p className="empty">Collecting a few measurements…</p>
+      ) : (
+        <LineChart
+          series={series}
+          times={history.map((h) => h.t)}
+          format={FORMAT[sort]}
+          binary={sort === "memory" || sort === "virtualMemory"}
+          height={200}
+          label={`${CHART_TITLE[sort]} over time for ${series.map((s) => s.label).join(", ")}`}
+        />
+      )}
+    </section>
+  );
+}
+
+/** One app's processor and memory over time, in the measure colours. */
+function AppOverTime({ app, history }: { app: AppGroup; history: HistoryPoint[] }) {
+  const times = history.map((h) => h.t);
+  if (history.length < 3) return null;
+  const pick = (i: number) => history.map((h) => h.apps[app.key]?.[i] ?? null);
+  return (
+    <div className="app-charts">
+      <div>
+        <h4><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />Processor</h4>
+        <LineChart
+          series={[{ id: "cpu", label: "Processor", color: "var(--m-cpu)", values: pick(0) }]}
+          times={times}
+          format={FORMAT.cpu}
+          height={120}
+          legend={false}
+          label={`${app.displayName}: processor use over time`}
+        />
+      </div>
+      <div>
+        <h4><span className="metric-dot" style={{ background: "var(--m-memory)" }} />Memory</h4>
+        <LineChart
+          series={[{ id: "memory", label: "Memory", color: "var(--m-memory)", values: pick(1) }]}
+          times={times}
+          format={FORMAT.memory}
+          binary
+          height={120}
+          legend={false}
+          label={`${app.displayName}: memory use over time`}
+        />
       </div>
     </div>
   );

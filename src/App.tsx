@@ -145,7 +145,7 @@ export default function App() {
                   onAskInsight={askAboutInsight}
                 />
               )}
-              {view === "apps" && <Apps report={report} onAskAi={requestAi} />}
+              {view === "apps" && <Apps report={report} history={history} onAskAi={requestAi} />}
               {view === "memory" && <Memory report={report} />}
               {view === "storage" && <Storage />}
               {view === "updates" && <Updates onAskAi={requestAi} onOpenSettings={openSettings} />}

@@ -7,7 +7,7 @@ import { InsightCard } from "../components/InsightCard";
 import { Sparkline } from "../components/Sparkline";
 import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
-import { bytes, pct, ratio, tone } from "../lib/format";
+import { bytes, pct, rate, ratio, tone } from "../lib/format";
 import type { AppGroup, Insight, Report } from "../lib/types";
 import type { RequestAi } from "../App";
 import { SparkleIcon } from "../components/Icons";
@@ -28,6 +28,11 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
   const busyCores = cpu.perCore.filter((c) => c >= 50).length;
 
   const top = topConsumers(report.apps, memory.total);
+  const diskRead = report.apps.reduce((n, a) => n + a.diskRead, 0);
+  const diskWrite = report.apps.reduce((n, a) => n + a.diskWrite, 0);
+  const diskTop = [...report.apps].sort((a, b) => b.diskRead + b.diskWrite - (a.diskRead + a.diskWrite))[0];
+  // Disk activity has no 0–100% scale: the sparkline is relative to its own peak.
+  const diskPeak = Math.max(1, ...history.map((h) => h.disk));
   const alerts = report.insights.slice(0, 3);
 
   return (
@@ -43,6 +48,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
       <div className="metric-grid">
         <MetricCard
           title="Processor"
+          color="var(--m-cpu)"
           tip="How hard the processor is working right now. Sustained values above 80% make everything feel slow."
           value={cpu.usage}
           big={pct(cpu.usage)}
@@ -55,6 +61,7 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
         />
         <MetricCard
           title="Physical memory"
+          color="var(--m-memory)"
           tip="RAM: the fast memory apps use for what they are working on. Above ~85%, Windows starts pushing data to the disk."
           value={memPct}
           busyAt={75}
@@ -65,6 +72,8 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
         />
         <MetricCard
           title={commit ? "Virtual memory" : "Swap"}
+          color="var(--m-memory)"
+          dashed
           tip={
             commit
               ? "Memory apps have reserved (RAM + page file). If it reaches the limit, apps crash or refuse to open."
@@ -81,12 +90,27 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
               : [`${bytes(memory.swapUsed)} of ${bytes(memory.swapTotal)} used`]
           }
         />
+        <MetricCard
+          title="Disk activity"
+          color="var(--m-disk)"
+          tip="Data apps read from and write to your drives each second. Long bursts make apps slow to open and save."
+          big={rate(diskRead + diskWrite)}
+          spark={history.map((h) => (h.disk / diskPeak) * 100)}
+          lines={[
+            `${rate(diskRead)} read · ${rate(diskWrite)} written`,
+            diskTop && diskTop.diskRead + diskTop.diskWrite > 0 ? `Busiest: ${diskTop.displayName}` : "Nothing is using the disk much.",
+          ]}
+        />
       </div>
 
       <div className="two-col">
         <section className="card">
           <header className="card-head">
             <h2>Who is using what</h2>
+            <span className="mini-legend">
+              <span><span className="metric-dot" style={{ background: "var(--m-memory)" }} />Memory</span>
+              <span><span className="metric-dot" style={{ background: "var(--m-cpu)" }} />Processor</span>
+            </span>
             <button className="link" onClick={() => onNavigate("apps")}>All apps →</button>
           </header>
           <ul className="consumer-list">
@@ -136,7 +160,12 @@ export function Overview({ report, history, onNavigate, onAskAi, onAskInsight }:
 interface MetricCardProps {
   title: string;
   tip: string;
-  value: number;
+  /** Identity colour of the measure (same everywhere in Vigil). */
+  color: string;
+  /** Virtual memory: memory's colour, told apart by dashes. */
+  dashed?: boolean;
+  /** 0–100; without it the card shows the figure alone (no gauge, no status). */
+  value?: number;
   big: string;
   spark: number[];
   lines: string[];
@@ -144,18 +173,33 @@ interface MetricCardProps {
   hotAt?: number;
 }
 
-function MetricCard({ title, tip, value, big, spark, lines, busyAt, hotAt }: MetricCardProps) {
+const STATUS: Record<string, string> = { busy: "Busy", hot: "Very high" };
+
+function MetricCard({ title, tip, color, dashed, value, big, spark, lines, busyAt, hotAt }: MetricCardProps) {
+  const state = value === undefined ? "calm" : tone(value, busyAt, hotAt);
   return (
-    <section className={`card metric tone-${tone(value, busyAt, hotAt)}`}>
+    // React tip: a CSS variable set in `style` flows to every child, so the gauge
+    // and the sparkline pick the measure's colour without extra props.
+    <section className={`card metric tone-${state} ${dashed ? "dashed" : ""}`} style={{ "--metric": color } as React.CSSProperties}>
       <header className="card-head">
         <h2>
+          <span className={`metric-dot ${dashed ? "hollow" : ""}`} />
           {title} <InfoTip text={tip} />
         </h2>
+        {STATUS[state] && (
+          <span className={`status-chip tone-${state}`}>
+            <span aria-hidden>{state === "hot" ? "▲" : "●"}</span> {STATUS[state]}
+          </span>
+        )}
       </header>
       <div className="metric-body">
-        <Gauge value={value} busyAt={busyAt} hotAt={hotAt}>
-          <span className="gauge-value-text">{big}</span>
-        </Gauge>
+        {value !== undefined ? (
+          <Gauge value={value} busyAt={busyAt} hotAt={hotAt}>
+            <span className="gauge-value-text">{big}</span>
+          </Gauge>
+        ) : (
+          <div className="metric-figure">{big}</div>
+        )}
         <div className="metric-lines">
           {lines.map((l) => (
             <p key={l}>{l}</p>

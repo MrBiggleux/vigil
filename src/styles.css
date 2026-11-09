@@ -32,12 +32,30 @@
   --cat-background: #64748b;
   --cat-other: #cbd5e1;
 
+  /* Measures (identity colours, validated: first three of the reference
+     categorical palette; virtual memory shares memory's hue, dashed). */
+  --m-cpu: #3987e5;
+  --m-memory: #199e70;
+  --m-disk: #d95926;
+  /* Chart series (apps), in fixed order. */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f4f5f8;
+    --m-cpu: #2a78d6;
+    --m-memory: #1baf7a;
+    --m-disk: #eb6834;
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --series-3: #1baf7a;
+    --series-4: #eda100;
     --bg-elev: #ffffff;
     --surface: #ffffff;
     --surface-hover: #f7f8fb;
@@ -193,7 +211,9 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .status-strained .orb-ring { animation-duration: 1.6s; }
 
 /* ---------- Metrics ---------- */
-.metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+@media (min-width: 1680px) { .metric-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 760px) { .metric-grid { grid-template-columns: 1fr; } }
 .metric { position: relative; overflow: hidden; padding-bottom: 0; --tone: var(--calm); }
 .metric.tone-busy, .gauge.tone-busy { --tone: var(--busy); }
 .metric.tone-hot, .gauge.tone-hot { --tone: var(--hot); }
@@ -848,3 +868,50 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .sw-detail .btn.wide { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .sw-detail .sw-installer-name { max-width: 100%; }
 .tl-body p { white-space: pre-line; }
+
+/* ---------- Line chart ---------- */
+.line-chart { position: relative; width: 100%; }
+.line-chart svg { display: block; touch-action: none; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-tick { font-size: 11px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.chart-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-crosshair { stroke: var(--border-strong); stroke-width: 1; }
+.chart-dot { stroke: var(--bg-elev); stroke-width: 2; }
+.chart-end-label { font-size: 11.5px; fill: var(--text-2); font-weight: 500; paint-order: stroke; stroke: var(--bg-elev); stroke-width: 3px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0 0 6px; padding: 0; font-size: 12.5px; color: var(--text-2); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.legend-swatch { display: inline-block; flex: none; width: 14px; height: 0; border-top: 3px solid currentColor; border-radius: 2px; }
+.legend-swatch.dashed { border-top-style: dashed; }
+.chart-tooltip {
+  position: absolute; pointer-events: none; width: 180px; padding: 8px 10px; border-radius: 10px; font-size: 12px;
+  background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px;
+}
+.chart-tooltip-time { color: var(--text-3); font-size: 11px; }
+.chart-tooltip-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; color: var(--text-2); }
+.chart-tooltip-row strong { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Apps: consumption over time */
+.apps-chart { padding: 16px 18px 12px; margin-bottom: 14px; }
+.apps-chart .card-head { margin-bottom: 8px; }
+.apps-chart .card-head p { margin: 2px 0 0; }
+.series-swatch { display: inline-block; width: 10px; height: 3px; border-radius: 2px; flex: none; }
+.app-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 4px 0 10px; }
+.app-charts h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.metric-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+
+/* Overview: each measure keeps its identity colour; state is a labelled chip. */
+.metric .gauge-value { stroke: var(--metric, var(--tone)); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--metric, var(--tone)) 40%, transparent)); }
+.metric .metric-spark { color: var(--metric, var(--tone)); }
+.metric.dashed .metric-spark path:last-child { stroke-dasharray: 5 4; }
+.metric.dashed .gauge-value { stroke-dasharray: none; }
+.metric .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.metric .card-head h2 { display: flex; align-items: center; gap: 8px; }
+.metric .card-head .metric-dot { background: var(--metric); }
+.metric-dot.hollow { background: transparent !important; box-shadow: inset 0 0 0 2px var(--metric); }
+.status-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--text); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.status-chip > span { color: var(--tone); font-size: 9px; }
+.metric-figure { font: 600 26px var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; min-width: 112px; }
+.bar-mem { background: var(--m-memory) !important; }
+.bar-cpu { background: var(--m-cpu) !important; opacity: 1 !important; }
+.mini-legend { display: inline-flex; gap: 12px; margin-left: auto; margin-right: 12px; font-size: 12px; color: var(--text-2); }
+.mini-legend > span { display: inline-flex; align-items: center; gap: 5px; }

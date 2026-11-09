@@ -2,14 +2,20 @@ import { useEffect, useState } from "react";
 import { source } from "../lib/backend";
 import type { Report } from "../lib/types";
 
-const HISTORY_LENGTH = 90;
+/** About 10 minutes at the default 1.5 s refresh. */
+export const HISTORY_LENGTH = 400;
 
 export interface HistoryPoint {
   t: number;
   cpu: number;
   memory: number; // % of RAM used
   commit: number | null; // % of commit limit
+  disk: number; // bytes/s read + written, all apps
+  /** Per app (by key): [cpu %, memory bytes, virtual bytes, disk bytes/s]. */
+  apps: Record<string, AppSample>;
 }
+
+export type AppSample = [cpu: number, memory: number, virtual: number, disk: number];
 
 export interface ReportState {
   report: Report | null;
@@ -53,5 +59,7 @@ function toPoint(r: Report): HistoryPoint {
     cpu: r.cpu.usage,
     memory: memory.total ? (memory.used / memory.total) * 100 : 0,
     commit: memory.commit ? (memory.commit.total / memory.commit.limit) * 100 : null,
+    disk: r.apps.reduce((sum, a) => sum + a.diskRead + a.diskWrite, 0),
+    apps: Object.fromEntries(r.apps.map((a) => [a.key, [a.cpu, a.memory, a.virtualMemory, a.diskRead + a.diskWrite]])),
   };
 }
