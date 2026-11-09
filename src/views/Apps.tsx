@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
 import type { RequestAi } from "../App";
+import { describeReport, endProcesses } from "../lib/control";
 import { InfoTip } from "../components/InfoTip";
 import { bytes, pct, rate, ratio } from "../lib/format";
 import type { AppGroup, Report } from "../lib/types";
@@ -69,7 +70,7 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
             Processor <InfoTip text="Share of the whole processor this app uses right now." />
           </span>
           <span className="num">
-            Memory <InfoTip text="Physical memory (RAM) the app occupies right now — its working set." />
+            Memory <InfoTip text="RAM used by the app and the helper processes it started (private working set) — the same figure as Task Manager." />
           </span>
           <span className="num">
             Virtual <InfoTip text="Memory the app has reserved. It counts against the commit limit even when not in RAM." />
@@ -136,29 +137,122 @@ export function Apps({ report, onAskAi }: { report: Report; onAskAi: RequestAi }
   );
 }
 
+interface PendingEnd {
+  pids: number[];
+  tree: boolean;
+  title: string;
+  detail: string;
+}
+
 function ProcessTable({ app }: { app: AppGroup }) {
-  const rows = app.processes.slice(0, 12);
+  const [showAll, setShowAll] = useState(false);
+  const [pending, setPending] = useState<PendingEnd | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rows = showAll ? app.processes : app.processes.slice(0, 15);
+  const hasChildren = (pid: number) => app.processes.some((p) => p.parentPid === pid);
+  const roots = app.processes.filter((p) => p.depth === 0).map((p) => p.pid);
+
+  const confirm = async () => {
+    if (!pending) return;
+    setBusy(true);
+    const report = await endProcesses(pending.pids, pending.tree);
+    setResult(describeReport(report));
+    setPending(null);
+    setBusy(false);
+  };
+
   return (
-    <div className="proc-table">
-      <div className="proc-row proc-header">
-        <span>PID</span>
-        <span>Name</span>
-        <span className="num">CPU</span>
-        <span className="num">Memory</span>
-        <span className="num">Virtual</span>
+    <>
+      <div className="proc-actions">
+        <button
+          className="btn danger-ghost"
+          onClick={() =>
+            setPending({
+              pids: roots,
+              tree: true,
+              title: `End ${app.displayName}?`,
+              detail: `All ${app.processCount} of its processes will be closed. Unsaved work in ${app.displayName} will be lost.`,
+            })
+          }
+        >
+          End task
+        </button>
+        {result && <span className="muted small">{result}</span>}
       </div>
-      {rows.map((p) => (
-        <div key={p.pid} className="proc-row" title={p.exe ?? undefined}>
-          <span className="mono">{p.pid}</span>
-          <span className="ellipsis">{p.name}</span>
-          <span className="num">{pct(p.cpu, 1)}</span>
-          <span className="num">{bytes(p.memory)}</span>
-          <span className="num">{bytes(p.virtualMemory)}</span>
+      <div className="proc-table">
+        <div className="proc-row proc-header">
+          <span>Process</span>
+          <span className="num">PID</span>
+          <span className="num">CPU</span>
+          <span className="num">Memory</span>
+          <span>Command line</span>
+          <span />
         </div>
-      ))}
-      {app.processes.length > rows.length && (
-        <p className="muted small">…and {app.processes.length - rows.length} more processes.</p>
-      )}
-    </div>
+        {rows.map((p) => (
+          <div key={p.pid} className="proc-row" title={p.exe ?? undefined}>
+            <span className="ellipsis proc-name" style={{ paddingLeft: Math.min(p.depth, 6) * 16 }}>
+              {p.depth > 0 && <span className="tree-elbow">└</span>}
+              {p.name}
+            </span>
+            <span className="num mono">{p.pid}</span>
+            <span className="num">{pct(p.cpu, 1)}</span>
+            <span className="num">{bytes(p.memory)}</span>
+            <span
+              className="ellipsis mono cmdline"
+              title={p.commandLine ? `${p.commandLine}\n\nClick to copy` : "Not available (protected process)"}
+              onClick={() => p.commandLine && navigator.clipboard.writeText(p.commandLine)}
+            >
+              {p.commandLine || "—"}
+            </span>
+            <span className="proc-buttons">
+              <button
+                className="mini-btn danger"
+                onClick={() =>
+                  setPending({ pids: [p.pid], tree: false, title: `End ${p.name}?`, detail: `Process ${p.pid} will be closed immediately.` })
+                }
+              >
+                End
+              </button>
+              {hasChildren(p.pid) && (
+                <button
+                  className="mini-btn danger"
+                  onClick={() =>
+                    setPending({
+                      pids: [p.pid],
+                      tree: true,
+                      title: `End ${p.name} and everything it started?`,
+                      detail: `Process ${p.pid} and all its child processes will be closed immediately.`,
+                    })
+                  }
+                >
+                  End tree
+                </button>
+              )}
+            </span>
+          </div>
+        ))}
+        {app.processes.length > rows.length && (
+          <button className="link small more-procs" onClick={() => setShowAll(true)}>
+            Show {app.processes.length - rows.length} more processes
+          </button>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {pending && (
+          <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPending(null)}>
+            <motion.div className="modal" initial={{ scale: 0.96, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 10 }} onClick={(e) => e.stopPropagation()}>
+              <h2>{pending.title}</h2>
+              <p className="muted">{pending.detail} Protected Windows processes are never ended.</p>
+              <div className="modal-actions">
+                <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
+                <button className="btn danger" disabled={busy} onClick={confirm}>{busy ? "Ending…" : "End"}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

@@ -90,7 +90,8 @@ pub fn run() {
             storage::cleanup_targets,
             storage::cleanup_estimate,
             storage::cleanup_run,
-            storage::system_inventory
+            storage::system_inventory,
+            storage::end_processes
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vigil");

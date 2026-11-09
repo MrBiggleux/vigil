@@ -72,17 +72,26 @@ impl Sampler {
             .filter(|p| p.pid().as_u32() != 0)
             .map(|p| {
                 let disk = p.disk_usage();
+                let pid = p.pid().as_u32();
+                // Task Manager's "Memory" column is the private working set;
+                // sysinfo's figure includes shared pages. Prefer the former.
+                let (memory, virtual_memory) =
+                    platform::private_memory(pid).unwrap_or((p.memory(), p.virtual_memory()));
                 ProcessInfo {
-                    pid: p.pid().as_u32(),
+                    pid,
                     parent_pid: p.parent().map(|pp| pp.as_u32()),
                     name: p.name().to_string_lossy().into_owned(),
                     exe: p.exe().map(|e| e.to_string_lossy().into_owned()),
                     cpu: (p.cpu_usage() / cores).clamp(0.0, 100.0),
-                    memory: p.memory(),
-                    virtual_memory: p.virtual_memory(),
+                    memory,
+                    working_set: p.memory(),
+                    virtual_memory,
                     disk_read: (disk.read_bytes as f64 / elapsed) as u64,
                     disk_write: (disk.written_bytes as f64 / elapsed) as u64,
                     run_time_secs: p.run_time(),
+                    started_at: p.start_time(),
+                    command_line: join_command_line(p.cmd()),
+                    depth: 0,
                 }
             })
             .collect();
@@ -122,26 +131,123 @@ fn process_refresh_kind() -> ProcessRefreshKind {
         .with_memory()
         .with_disk_usage()
         .with_exe(UpdateKind::OnlyIfNotSet)
+        .with_cmd(UpdateKind::OnlyIfNotSet)
 }
 
-/// Folds processes into apps, keyed by executable name. Sorted by memory, biggest first.
+fn join_command_line(args: &[std::ffi::OsString]) -> String {
+    args.iter()
+        .map(|a| {
+            let a = a.to_string_lossy();
+            if a.contains(' ') && !a.starts_with('"') {
+                format!("\"{a}\"")
+            } else {
+                a.into_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Processes whose children belong to the children themselves, not to them:
+/// the Windows shell and service hosts, terminals and shells.
+const LAUNCHERS: &[&str] = &[
+    "system",
+    "smss",
+    "csrss",
+    "wininit",
+    "winlogon",
+    "services",
+    "svchost",
+    "lsass",
+    "explorer",
+    "sihost",
+    "userinit",
+    "runtimebroker",
+    "dllhost",
+    "taskhostw",
+    "startmenuexperiencehost",
+    "searchhost",
+    "shellexperiencehost",
+    "applicationframehost",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "windowsterminal",
+    "openconsole",
+    "wt",
+    "wsl",
+    "wslhost",
+    "init",
+    "systemd",
+    "launchd",
+    "bash",
+    "zsh",
+    "sh",
+    "fish",
+    "login",
+    "sudo",
+];
+
+/// Helper processes that always count towards the app that started them.
+const HELPERS: &[&str] = &["msedgewebview2", "conhost", "crashpad_handler", "werfault"];
+
+/// Finds the process that represents the app `pid` belongs to, the way Task
+/// Manager does: climb the parent chain until reaching a launcher (Explorer,
+/// a service host, a terminal) or another stand-alone app.
+fn app_root(pid: u32, by_pid: &HashMap<u32, &ProcessInfo>) -> u32 {
+    let mut current = pid;
+    for _ in 0..64 {
+        let child = by_pid[&current];
+        let Some(parent) = child.parent_pid.and_then(|pp| by_pid.get(&pp)) else {
+            break;
+        };
+        // A parent that started after the child is a recycled PID, not a parent.
+        if parent.pid == current || parent.started_at > child.started_at {
+            break;
+        }
+        let parent_name = catalog::normalize(&parent.name);
+        let child_name = catalog::normalize(&child.name);
+        if LAUNCHERS.contains(&parent_name.as_str()) {
+            break;
+        }
+        let stand_alone =
+            catalog::lookup(&child_name).is_some() && !HELPERS.contains(&child_name.as_str());
+        if parent_name != child_name && stand_alone {
+            break;
+        }
+        current = parent.pid;
+    }
+    current
+}
+
+/// Folds processes into apps: each process joins the app that started it
+/// (see `app_root`), so Teams includes its WebView2 helpers like in Task
+/// Manager. Apps are keyed by their main executable. Sorted by memory.
 pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGroup> {
+    let keys: Vec<String> = {
+        let by_pid: HashMap<u32, &ProcessInfo> = processes.iter().map(|p| (p.pid, p)).collect();
+        processes
+            .iter()
+            .map(|p| catalog::normalize(&by_pid[&app_root(p.pid, &by_pid)].name))
+            .collect()
+    };
     let mut groups: HashMap<String, Vec<ProcessInfo>> = HashMap::new();
-    for p in processes {
-        groups
-            .entry(catalog::normalize(&p.name))
-            .or_default()
-            .push(p);
+    for (p, key) in processes.into_iter().zip(keys) {
+        groups.entry(key).or_default().push(p);
     }
 
     let mut apps: Vec<AppGroup> = groups
         .into_iter()
-        .map(|(key, mut procs)| {
-            procs.sort_by_key(|p| std::cmp::Reverse(p.memory));
+        .map(|(key, procs)| {
+            let procs = as_tree(procs);
             let known = catalog::lookup(&key);
-            let display_name = known
-                .map(|k| k.name.to_owned())
-                .unwrap_or_else(|| catalog::fallback_name(&procs[0].name));
+            let display_name = known.map(|k| k.name.to_owned()).unwrap_or_else(|| {
+                let main = procs
+                    .iter()
+                    .find(|p| catalog::normalize(&p.name) == key)
+                    .unwrap_or(&procs[0]);
+                catalog::fallback_name(&main.name)
+            });
             let category = known
                 .map(|k| k.category)
                 .unwrap_or_else(|| guess_category(&procs));
@@ -172,6 +278,45 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
 
     apps.sort_by_key(|a| std::cmp::Reverse(a.memory));
     apps
+}
+
+/// Orders an app's processes as a tree (parents before children, biggest
+/// branches first) and records each one's depth.
+fn as_tree(mut procs: Vec<ProcessInfo>) -> Vec<ProcessInfo> {
+    let pids: std::collections::HashSet<u32> = procs.iter().map(|p| p.pid).collect();
+    procs.sort_by_key(|p| std::cmp::Reverse(p.memory));
+    let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut roots = Vec::new();
+    for (i, p) in procs.iter().enumerate() {
+        match p.parent_pid.filter(|pp| pids.contains(pp) && *pp != p.pid) {
+            Some(pp) => children.entry(pp).or_default().push(i),
+            None => roots.push(i),
+        }
+    }
+    let mut order = Vec::with_capacity(procs.len());
+    let mut stack: Vec<(usize, u32)> = roots.into_iter().rev().map(|i| (i, 0)).collect();
+    let mut seen = vec![false; procs.len()];
+    while let Some((i, depth)) = stack.pop() {
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        order.push((i, depth));
+        if let Some(kids) = children.get(&procs[i].pid) {
+            stack.extend(kids.iter().rev().map(|&k| (k, depth + 1)));
+        }
+    }
+    // Anything left (parent cycles) goes at the end, flat.
+    order.extend((0..procs.len()).filter(|&i| !seen[i]).map(|i| (i, 0)));
+    let mut slots: Vec<Option<ProcessInfo>> = procs.into_iter().map(Some).collect();
+    order
+        .into_iter()
+        .filter_map(|(i, depth)| {
+            slots[i].take().map(|mut p| {
+                p.depth = depth;
+                p
+            })
+        })
+        .collect()
 }
 
 fn guess_category(procs: &[ProcessInfo]) -> Category {
@@ -220,10 +365,67 @@ mod tests {
             cpu,
             memory,
             virtual_memory: memory * 2,
+            working_set: memory,
             disk_read: 0,
             disk_write: 0,
             run_time_secs: 10,
+            started_at: 1000 + pid as u64,
+            command_line: String::new(),
+            depth: 0,
         }
+    }
+
+    fn child(pid: u32, parent: u32, name: &str, memory: u64) -> ProcessInfo {
+        ProcessInfo {
+            parent_pid: Some(parent),
+            ..proc(pid, name, 1.0, memory)
+        }
+    }
+
+    #[test]
+    fn helpers_join_the_app_that_started_them() {
+        let mb = 1024 * 1024;
+        let apps = group_by_app(
+            vec![
+                proc(10, "explorer.exe", 0.0, 50 * mb),
+                child(20, 10, "ms-teams.exe", 100 * mb),
+                child(21, 20, "msedgewebview2.exe", 400 * mb),
+                child(22, 21, "msedgewebview2.exe", 500 * mb),
+                // Started from Teams, but a stand-alone app: stays Chrome.
+                child(30, 20, "chrome.exe", 300 * mb),
+                child(31, 30, "chrome.exe", 200 * mb),
+                // Started from a terminal: its own app.
+                child(40, 10, "WindowsTerminal.exe", 20 * mb),
+                child(41, 40, "pwsh.exe", 30 * mb),
+                child(42, 41, "node.exe", 250 * mb),
+            ],
+            16 * 1024 * mb,
+        );
+        let find = |key: &str| apps.iter().find(|a| a.key == key).unwrap();
+        let teams = find("ms-teams");
+        assert_eq!(teams.process_count, 3);
+        assert_eq!(teams.memory, 1000 * mb);
+        assert_eq!(teams.processes[0].pid, 20, "main process first");
+        assert_eq!(
+            teams.processes.iter().map(|p| p.depth).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
+        assert_eq!(find("chrome").process_count, 2);
+        assert_eq!(find("node").process_count, 1);
+        assert!(apps.iter().all(|a| a.key != "msedgewebview2"));
+    }
+
+    #[test]
+    fn recycled_parent_pids_are_ignored() {
+        let mb = 1024 * 1024;
+        // PID 50 was reused by a process that started after its "child".
+        let mut parent = proc(50, "ms-teams.exe", 0.0, 10 * mb);
+        parent.started_at = 9999;
+        let apps = group_by_app(
+            vec![parent, child(60, 50, "unknown-tool.exe", mb)],
+            16 * 1024 * mb,
+        );
+        assert_eq!(apps.len(), 2);
     }
 
     #[test]

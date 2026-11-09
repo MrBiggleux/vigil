@@ -46,6 +46,10 @@ export interface ProcessInfo {
   diskRead: number;
   diskWrite: number;
   runTimeSecs: number;
+  workingSet: number;
+  startedAt: number;
+  commandLine: string;
+  depth: number;
 }
 
 export type Category =

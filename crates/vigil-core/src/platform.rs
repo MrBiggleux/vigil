@@ -33,3 +33,43 @@ pub fn commit_stats() -> Option<CommitStats> {
 pub fn commit_stats() -> Option<CommitStats> {
     None
 }
+
+/// (private working set, private commit) of a process, as Task Manager
+/// reports them. None when the process cannot be opened (protected ones).
+#[cfg(windows)]
+pub fn private_memory(pid: u32) -> Option<(u64, u64)> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    // SAFETY: plain Win32 calls with a correctly sized, zeroed struct; the
+    // handle is closed before returning.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = zeroed();
+        counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+        let ok = K32GetProcessMemoryInfo(
+            handle,
+            &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX2 as *mut PROCESS_MEMORY_COUNTERS,
+            counters.cb,
+        );
+        CloseHandle(handle);
+        (ok != 0).then(|| {
+            (
+                counters.PrivateWorkingSetSize as u64,
+                counters.PrivateUsage as u64,
+            )
+        })
+    }
+}
+
+#[cfg(not(windows))]
+pub fn private_memory(_pid: u32) -> Option<(u64, u64)> {
+    None
+}

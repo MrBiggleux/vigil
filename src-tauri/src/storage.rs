@@ -205,3 +205,14 @@ pub async fn system_inventory(
     }
     Ok(inventory)
 }
+
+/// Ends processes (and optionally everything they started).
+#[tauri::command]
+pub async fn end_processes(
+    pids: Vec<u32>,
+    tree: bool,
+) -> Result<vigil_core::control::EndReport, String> {
+    tauri::async_runtime::spawn_blocking(move || vigil_core::control::end_processes(&pids, tree))
+        .await
+        .map_err(|e| e.to_string())
+}

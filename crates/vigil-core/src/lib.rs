@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod cleanup;
+pub mod control;
 pub mod disk;
 pub mod format;
 pub mod insights;

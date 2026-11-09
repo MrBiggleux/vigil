@@ -394,9 +394,13 @@ mod tests {
             cpu,
             memory,
             virtual_memory: memory,
+            working_set: memory,
             disk_read: 0,
             disk_write: 0,
             run_time_secs: 60,
+            started_at: 0,
+            command_line: String::new(),
+            depth: 0,
         }
     }
 

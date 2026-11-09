@@ -73,8 +73,11 @@ pub struct ProcessInfo {
     pub exe: Option<String>,
     /// Share of the *whole* processor, 0–100 (same convention as Task Manager).
     pub cpu: f32,
-    /// Physical memory in use (working set), bytes.
+    /// Physical memory used by this process alone, bytes. On Windows this is
+    /// the *private working set*, the figure Task Manager shows.
     pub memory: u64,
+    /// Total working set, including memory shared with other processes.
+    pub working_set: u64,
     /// Virtual / private committed memory, bytes.
     pub virtual_memory: u64,
     /// Bytes per second.
@@ -82,6 +85,12 @@ pub struct ProcessInfo {
     /// Bytes per second.
     pub disk_write: u64,
     pub run_time_secs: u64,
+    /// Unix time the process started (used to detect recycled parent PIDs).
+    pub started_at: u64,
+    /// Full command line. Shown locally only; never sent to the AI assistant.
+    pub command_line: String,
+    /// Depth in the app's process tree (0 = the app's main process).
+    pub depth: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]

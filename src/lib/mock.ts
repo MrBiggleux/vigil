@@ -66,11 +66,23 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
   const processes: ProcessInfo[] = Array.from({ length: seed.processes }, (_, i) => {
     const weight = i === 0 ? 0.4 : 0.6 / Math.max(1, seed.processes - 1);
     const m = seed.processes === 1 ? memory : memory * weight;
+    const helper = seed.key === "ms-teams" && i > 0;
+    const name = helper ? "msedgewebview2.exe" : `${seed.key}.exe`;
+    const exe = `C:\\Program Files\\${seed.name}\\${name}`;
     return {
       pid: pidBase + i * 4,
       parentPid: i === 0 ? null : pidBase,
-      name: `${seed.key}.exe`,
-      exe: `C:\\Program Files\\${seed.name}\\${seed.key}.exe`,
+      name,
+      exe,
+      workingSet: m * 1.4,
+      startedAt: 1_700_000_000 + i,
+      depth: i === 0 ? 0 : 1,
+      commandLine:
+        i === 0
+          ? `"${exe}"`
+          : helper
+            ? `"${exe}" --embedded-browser-webview=1 --webview-exe-name=ms-teams.exe --type=renderer --lang=en-US`
+            : `"${exe}" --type=renderer --enable-features=MemorySaver --renderer-client-id=${i + 4}`,
       cpu: seed.processes === 1 ? cpu : cpu * weight,
       memory: m,
       virtualMemory: m * 1.6,
