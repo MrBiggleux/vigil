@@ -1201,6 +1201,14 @@ pub fn changes(
         .collect()
 }
 
+/// "1 day", "3 days": the count with the right form of the word (French and
+/// English both use the singular for 0 and 1… except English says "0 days";
+/// counts of 0 are worded separately where they appear).
+fn n(count: impl Into<u64>, one: &str, many: &str) -> String {
+    let count = count.into();
+    format!("{count} {}", if count <= 1 { one } else { many })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1524,12 +1532,4 @@ mod tests {
         let same = r.checks.iter().map(|c| (c.id.clone(), c.status)).collect();
         assert!(changes(&same, &r).is_empty());
     }
-}
-
-/// "1 day", "3 days": the count with the right form of the word (French and
-/// English both use the singular for 0 and 1… except English says "0 days";
-/// counts of 0 are worded separately where they appear).
-fn n(count: impl Into<u64>, one: &str, many: &str) -> String {
-    let count = count.into();
-    format!("{count} {}", if count <= 1 { one } else { many })
 }
