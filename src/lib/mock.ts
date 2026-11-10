@@ -59,6 +59,29 @@ const SEEDS: Seed[] = [
 /** `?nonettrace` in the address previews a PC where per-app network bytes aren't measured. */
 const NET_TRACE = typeof location === "undefined" || !new URLSearchParams(location.search).has("nonettrace");
 
+const PARAMS = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
+/**
+ * `?stress`: a busy work PC at real scale (about 120 apps and 350 processes),
+ * to measure Vigil's own footprint. `?tick=250` speeds the reports up to
+ * simulate hours in minutes.
+ */
+const STRESS = PARAMS.has("stress");
+const TICK_MS = Number(PARAMS.get("tick")) || 1500;
+
+const STRESS_CATEGORIES: Category[] = ["background", "system", "other", "development", "office", "media"];
+const STRESS_SEEDS: Seed[] = STRESS
+  ? Array.from({ length: 104 }, (_, i) => ({
+      key: `tool-${i}`,
+      name: `Tool ${i}`,
+      category: STRESS_CATEGORIES[i % STRESS_CATEGORIES.length],
+      processes: i % 9 === 0 ? 8 : i % 3 === 0 ? 3 : 1,
+      memory: (20 + ((i * 37) % 300)) * MB,
+      cpu: (i % 7) * 0.15,
+      disk: i % 11 === 0 ? 400_000 : undefined,
+      net: i % 13 === 0 ? 30_000 : undefined,
+    }))
+  : [];
+
 const jitter = (value: number, amount: number) => Math.max(0, value * (1 + (Math.random() - 0.5) * amount));
 
 function buildApp(seed: Seed, pidBase: number): AppGroup {
@@ -130,7 +153,7 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
 
 function buildReport(): Report {
   const t = getT().overview.mock;
-  const apps = SEEDS.map((s, i) => buildApp(s, 1000 + i * 400)).sort((a, b) => b.memory - a.memory);
+  const apps = [...SEEDS, ...STRESS_SEEDS].map((s, i) => buildApp(s, 1000 + i * 400)).sort((a, b) => b.memory - a.memory);
   const usedByApps = apps.reduce((sum, a) => sum + a.memory, 0);
   const used = jitter(TOTAL * 0.84, 0.02);
   const cpuUsage = Math.min(100, apps.reduce((s, a) => s + a.cpu, 0) + jitter(4, 1));
@@ -251,7 +274,7 @@ function backgroundOf(apps: AppGroup[]): BackgroundView {
 }
 
 export class MockSource implements ReportSource {
-  private interval = 1500;
+  private interval = TICK_MS;
   private details = new Map<number, ProcessDetails>();
 
   /** Like the desktop app: paths and command lines stay out of the live report. */

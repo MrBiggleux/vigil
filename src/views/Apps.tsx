@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { source } from "../lib/backend";
 import { useMoved } from "../hooks/useMoved";
 import { LineChart, type Series } from "../components/LineChart";
-import type { HistoryPoint } from "../hooks/useReport";
+import type { AppHistory, HistoryPoint } from "../hooks/useReport";
 import { ChevronIcon, SearchIcon, SparkleIcon } from "../components/Icons";
 import type { RequestAi } from "../App";
 import { describeReport, endProcesses } from "../lib/control";
@@ -53,9 +53,9 @@ function wholePc(h: HistoryPoint, sort: SortKey): number {
     case "disk":
       return h.disk;
     case "virtualMemory":
-      return Object.values(h.apps).reduce((sum, a) => sum + a[2], 0);
+      return h.virtualAll;
     case "network":
-      return h.netPerApp ? h.net : Object.values(h.apps).reduce((sum, a) => sum + (a[CONNECTIONS_INDEX] ?? 0), 0);
+      return h.netPerApp ? h.net : h.connections;
   }
 }
 
@@ -92,7 +92,7 @@ function useStableSlots(keys: string[]): Map<string, number> {
   }, [signature]);
 }
 
-export function Apps({ report, history, onAskAi }: { report: Report; history: HistoryPoint[]; onAskAi: RequestAi }) {
+export function Apps({ report, history, appHistory, onAskAi }: { report: Report; history: HistoryPoint[]; appHistory: AppHistory; onAskAi: RequestAi }) {
   const t = useT();
   const m = t.apps;
   const [sort, setSort] = useState<SortKey>("memory");
@@ -185,7 +185,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
 
       <BackgroundBanner report={report} />
 
-      <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} perApp={perApp} />
+      <AppsOverTime history={history} appHistory={appHistory} apps={apps} keys={charted} slots={slots} sort={sort} perApp={perApp} />
 
       <div className="table card">
         <div className="table-row table-header">
@@ -269,7 +269,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                         <p className="muted small">
                           {m.ramShare(pct(ratio(app.memory, total), 1), m.categories[app.category])}
                         </p>
-                        <AppOverTime app={app} history={history} perApp={perApp} />
+                        <AppOverTime app={app} history={history} appHistory={appHistory} perApp={perApp} />
                         <ProcessTable app={app} perApp={perApp} />
                       </div>
                     </motion.div>
@@ -314,8 +314,9 @@ function BackgroundBanner({ report }: { report: Report }) {
   );
 }
 
-function AppsOverTime({ history, apps, keys, slots, sort, perApp }: {
+function AppsOverTime({ history, appHistory, apps, keys, slots, sort, perApp }: {
   history: HistoryPoint[];
+  appHistory: AppHistory;
   apps: AppGroup[];
   keys: string[];
   slots: Map<string, number>;
@@ -332,7 +333,7 @@ function AppsOverTime({ history, apps, keys, slots, sort, perApp }: {
         id: key,
         label: apps.find((a) => a.key === key)?.displayName ?? key,
         color: `var(--series-${slots.get(key)})`,
-        values: history.map((h) => h.apps[key]?.[idx] ?? null) as (number | null)[],
+        values: appHistory.values(key, idx, history.length),
       })).concat({
         // The overall figure, in neutral grey so the apps keep the colours.
         id: "__total",
@@ -340,7 +341,7 @@ function AppsOverTime({ history, apps, keys, slots, sort, perApp }: {
         color: "var(--series-total)",
         values: history.map((h) => wholePc(h, sort)),
       }),
-    [keys, slots, history, idx, apps, sort, t, connections],
+    [keys, slots, history, appHistory, idx, apps, sort, t, connections],
   );
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0;
   return (
@@ -368,11 +369,12 @@ function AppsOverTime({ history, apps, keys, slots, sort, perApp }: {
 }
 
 /** One app's processor and memory over time, in the measure colours. */
-function AppOverTime({ app, history, perApp }: { app: AppGroup; history: HistoryPoint[]; perApp: boolean }) {
+function AppOverTime({ app, history, appHistory, perApp }: { app: AppGroup; history: HistoryPoint[]; appHistory: AppHistory; perApp: boolean }) {
   const t = useT();
   const times = history.map((h) => h.t);
   if (history.length < 3) return null;
-  const pick = (i: number) => history.map((h) => h.apps[app.key]?.[i] ?? null);
+  const pick = (i: number) => appHistory.values(app.key, i, history.length);
+  const net = perApp ? pick(4) : [];
   return (
     <div className="app-charts">
       <div>
@@ -404,12 +406,12 @@ function AppOverTime({ app, history, perApp }: { app: AppGroup; history: History
           label={t.apps.chart.appMemoryLabel(app.displayName)}
         />
       </div>
-      {perApp && history.some((h) => (h.apps[app.key]?.[4] ?? 0) > 0) && (
+      {perApp && net.some((v) => (v ?? 0) > 0) && (
         <div>
           <h4><span className="metric-dot" style={{ background: "var(--m-net)" }} />{t.apps.chart.network}</h4>
           <LineChart
             series={[
-              { id: "net", label: app.displayName, color: "var(--m-net)", values: pick(4) },
+              { id: "net", label: app.displayName, color: "var(--m-net)", values: net },
               { id: "total", label: t.common.chart.wholePc, color: "var(--series-total)", values: history.map((h) => h.net) },
             ]}
             times={times}

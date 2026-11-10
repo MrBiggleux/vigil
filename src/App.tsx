@@ -1,13 +1,13 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiPanel, type AiAsk } from "./components/AiPanel";
 import { Sidebar, type View } from "./components/Sidebar";
-import { useReport } from "./hooks/useReport";
+import { live, useLive, useLiveValue, type LiveState } from "./hooks/useReport";
 import { ai, type AiSettingsView } from "./lib/ai";
 import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
 import { getT, useT } from "./i18n";
 import { isDesktop, source } from "./lib/backend";
-import type { HealthStatus, Insight } from "./lib/types";
+import type { HealthStatus, Insight, Report } from "./lib/types";
 import { Apps } from "./views/Apps";
 import { Insights } from "./views/Insights";
 import { Learn } from "./views/Learn";
@@ -18,6 +18,7 @@ import { Activity } from "./views/Activity";
 import { Services } from "./views/Services";
 import { Updates } from "./views/Updates";
 import { Toasts } from "./components/Toasts";
+import { PerfOverlay } from "./components/PerfOverlay";
 import { activity, useActivity } from "./lib/activity";
 import { SystemInfo } from "./views/SystemInfo";
 import { Timeline } from "./views/Timeline";
@@ -28,10 +29,26 @@ const LIVE_COOLDOWN_MS = 5 * 60 * 1000;
 
 export type RequestAi = (ask: Omit<AiAsk, "nonce">) => void;
 
+/**
+ * Renders its children with the live report, and re-renders them at each
+ * report — without App itself re-rendering (see `live` in hooks/useReport).
+ */
+function WithLive({ children }: { children: (live: LiveState & { report: Report }) => ReactNode }) {
+  const state = useLive();
+  return state.report ? children(state as LiveState & { report: Report }) : null;
+}
+
+const alertsOf = (r: Report | null) => r?.insights.filter((i) => i.severity !== "info").length ?? 0;
+const statusOf = (r: Report | null) => r?.health.status;
+const readyOf = (r: Report | null) => r !== null;
+
 export default function App() {
   // React tip: reading the language here re-renders the whole tree when it changes.
   const t = useT();
-  const { report, history } = useReport();
+  // Only what App shows itself: re-rendered when these change, not at each report.
+  const ready = useLiveValue(readyOf);
+  const status = useLiveValue(statusOf);
+  const alertCount = useLiveValue(alertsOf);
   const [view, setView] = useState<View>("overview");
   /** The weekly report to open (from an Activity event); the latest otherwise. */
   const [reportId, setReportId] = useState<string | null>(null);
@@ -87,7 +104,6 @@ export default function App() {
   );
 
   // Live analysis: when health gets worse, ask the AI on its own (throttled).
-  const status = report?.health.status;
   const previous = useRef<HealthStatus | undefined>(undefined);
   const lastLive = useRef(0);
   useEffect(() => {
@@ -97,11 +113,11 @@ export default function App() {
     if (!worse || !aiSettings?.settings.liveAnalysis) return;
     if (Date.now() - lastLive.current < LIVE_COOLDOWN_MS) return;
     lastLive.current = Date.now();
-    setAsk({ nonce: Date.now(), reason: getT().ai.statusChanged(report!.health.headline) });
-  }, [status, aiSettings, report]);
+    const headline = live.current.report?.health.headline ?? "";
+    setAsk({ nonce: Date.now(), reason: getT().ai.statusChanged(headline) });
+  }, [status, aiSettings]);
 
   const changeInterval = (ms: number) => source.setInterval(ms).then(setIntervalMs);
-  const alertCount = report?.insights.filter((i) => i.severity !== "info").length ?? 0;
   const { unread } = useActivity();
   const markUnseen = useCallback((answer: string) => {
     setAiUnseen(true);
@@ -120,7 +136,7 @@ export default function App() {
         unreadCount={unread}
         onOpenSettings={() => openSettings()}
         settingsOpen={settingsTab !== null}
-        live={report !== null}
+        live={ready}
         preview={!isDesktop}
         aiOpen={aiOpen}
         aiUnseen={aiUnseen}
@@ -130,7 +146,7 @@ export default function App() {
         }}
       />
       <main className="content">
-        {report === null ? (
+        {!ready ? (
           <div className="loading">
             <span className="live-dot on" /> {t.common.firstMeasurements}
           </div>
@@ -144,21 +160,21 @@ export default function App() {
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
               {view === "overview" && (
-                <Overview
-                  report={report}
-                  history={history}
-                  onNavigate={setView}
-                  onAskAi={requestAi}
-                  onAskInsight={askAboutInsight}
-                />
+                <WithLive>
+                  {({ report, history }) => (
+                    <Overview report={report} history={history} onNavigate={setView} onAskAi={requestAi} onAskInsight={askAboutInsight} />
+                  )}
+                </WithLive>
               )}
-              {view === "apps" && <Apps report={report} history={history} onAskAi={requestAi} />}
-              {view === "memory" && <Memory report={report} />}
+              {view === "apps" && (
+                <WithLive>{({ report, history, apps }) => <Apps report={report} history={history} appHistory={apps} onAskAi={requestAi} />}</WithLive>
+              )}
+              {view === "memory" && <WithLive>{({ report }) => <Memory report={report} />}</WithLive>}
               {view === "storage" && <Storage />}
               {view === "updates" && <Updates onAskAi={requestAi} onOpenSettings={openSettings} />}
               {view === "services" && <Services onAskAi={requestAi} />}
               {view === "system" && <SystemInfo onAskAi={requestAi} />}
-              {view === "insights" && <Insights report={report} onAskInsight={askAboutInsight} />}
+              {view === "insights" && <WithLive>{({ report }) => <Insights report={report} onAskInsight={askAboutInsight} />}</WithLive>}
               {view === "activity" && (
                 <Activity
                   onOpenReport={(id) => {
@@ -188,12 +204,11 @@ export default function App() {
         aiSettings={aiSettings}
         onAiSettingsChange={setAiSettings}
       />
+      <PerfOverlay />
       <Toasts onOpen={openActivity} suppressed={view === "activity"} />
       <AiPanel
         open={aiOpen}
         onClose={() => setAiOpen(false)}
-        report={report}
-        history={history}
         view={view}
         ask={ask}
         settings={aiSettings}

@@ -113,19 +113,29 @@ export function LineChart({ series, times, format, max, height = 200, label, leg
   const x = (i: number) => PAD.left + (n <= 1 ? plotW : (i / (n - 1)) * plotW);
   const y = (v: number) => PAD.top + plotH - (Math.min(v, top) / top) * plotH;
 
-  const paths = series.map((s) => {
-    let d = "";
-    let pen = false;
-    s.values.forEach((v, i) => {
-      if (v === null) {
-        pen = false;
-        return;
-      }
-      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-      pen = true;
-    });
-    return d;
-  });
+  // React tip: hovering re-renders the chart at every pointer move. The paths
+  // (hundreds of points per line) only depend on the data and the size, so
+  // useMemo builds them once per report instead of once per mouse move.
+  const paths = useMemo(
+    () =>
+      series.map((s) => {
+        const parts: string[] = [];
+        let pen = false;
+        for (let i = 0; i < s.values.length; i++) {
+          const v = s.values[i];
+          if (v === null || v === undefined) {
+            pen = false;
+            continue;
+          }
+          const px = PAD.left + (n <= 1 ? plotW : (i / (n - 1)) * plotW);
+          const py = PAD.top + plotH - (Math.min(v, top) / top) * plotH;
+          parts.push(`${pen ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`);
+          pen = true;
+        }
+        return parts.join("");
+      }),
+    [series, n, plotW, plotH, top],
+  );
 
   // Direct labels at the right end, nudged apart so they never overlap.
   const ends = series

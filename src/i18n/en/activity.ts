@@ -12,6 +12,7 @@ export const activity = {
     actions: "Your actions & AI",
   },
   empty: "Nothing to report",
+  showMore: (n: number) => `Show ${n} older ${n === 1 ? "event" : "events"}`,
   emptyText: "Vigil records an event when something lasts long enough to matter.",
   ago: {
     justNow: "just now",

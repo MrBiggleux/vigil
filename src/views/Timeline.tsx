@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RequestAi } from "../App";
+import { useVisibleInterval } from "../hooks/useVisibleInterval";
 import { SparkleIcon } from "../components/Icons";
 import { LineChart, type ChartBand, type Series } from "../components/LineChart";
 import { intlTag, useT } from "../i18n";
@@ -56,22 +57,25 @@ export function Timeline({ onAskAi }: { onAskAi: RequestAi }) {
   const [moment, setMoment] = useState<Moment | null | "loading">(null);
 
   // Reload when the period changes, then every minute: the newest samples arrive.
+  // `request` numbers the loads: an answer to an older one is ignored.
+  const request = useRef(0);
+  const reload = () => {
+    const id = ++request.current;
+    const to = Date.now();
+    historyApi
+      .timeline(to - RANGES[range], to)
+      .then((d) => id === request.current && (setData(d), setError(null)))
+      .catch((e) => id === request.current && setError(String(e)));
+  };
   useEffect(() => {
-    let live = true;
-    const load = () => {
-      const to = Date.now();
-      historyApi
-        .timeline(to - RANGES[range], to)
-        .then((d) => live && (setData(d), setError(null)))
-        .catch((e) => live && setError(String(e)));
-    };
-    load();
-    const timer = window.setInterval(load, REFRESH_MS);
+    reload();
     return () => {
-      live = false;
-      window.clearInterval(timer);
+      request.current++;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range, all]);
+  // Hidden or minimised: no reading of history files for nobody.
+  useVisibleInterval(reload, REFRESH_MS, [range, all]);
 
   useEffect(() => {
     if (picked === null) return setMoment(null);

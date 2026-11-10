@@ -13,6 +13,7 @@ export const activity: typeof en = {
     actions: "Vos actions et l'IA",
   },
   empty: "Rien à signaler",
+  showMore: (n: number) => `Afficher ${n === 1 ? "l'événement plus ancien" : `les ${n} événements plus anciens`}`,
   emptyText: "Vigil enregistre un événement quand quelque chose dure assez longtemps pour compter.",
   ago: {
     justNow: "à l'instant",

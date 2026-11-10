@@ -10,6 +10,9 @@ const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "background",
 // Older journals: software actions recorded before they carried the "updates" subject.
 const LEGACY_SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
 
+/** Events rendered at first, then per click on "show more". */
+const PAGE = 80;
+
 export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) => void }) {
   const t = useT();
   const a = t.activity;
@@ -23,8 +26,13 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
     return () => window.clearTimeout(t);
   }, [unread]);
 
-  const shown = useMemo(() => {
-    const list = [...events].reverse().filter((e) => {
+  // React tip: rendering 500 animated rows costs memory and time even when
+  // nobody scrolls that far. Show the newest ones and grow the list on demand.
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [filter]);
+
+  const { shown, hidden } = useMemo(() => {
+    const all = [...events].reverse().filter((e) => {
       if (filter === "alerts") return e.kind === "problem";
       if (filter === "resolved") return e.kind === "resolved" || e.kind === "status" || e.kind === "report";
       // New versions; updates, installs and uninstalls made elsewhere; the ones you ran from Vigil.
@@ -35,13 +43,16 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;
     });
+    const list = all.slice(0, limit);
     const days = new Map<string, ActivityEvent[]>();
     for (const e of list) {
       const key = dayLabel(e.atMs, t.common.time);
-      days.set(key, [...(days.get(key) ?? []), e]);
+      const day = days.get(key);
+      if (day) day.push(e);
+      else days.set(key, [e]);
     }
-    return [...days.entries()];
-  }, [events, filter, t]);
+    return { shown: [...days.entries()], hidden: all.length - list.length };
+  }, [events, filter, t, limit]);
 
   return (
     <div className="view">
@@ -104,6 +115,11 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
               </ol>
             </div>
           ))}
+          {hidden > 0 && (
+            <button className="btn ghost show-more" onClick={() => setLimit((l) => l + PAGE)}>
+              {a.showMore(Math.min(hidden, PAGE))}
+            </button>
+          )}
         </section>
 
         <NotificationSettings />

@@ -1,11 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import type { HistoryPoint } from "../hooks/useReport";
+import { live, useLiveValue } from "../hooks/useReport";
 import { ai, providerInfo, type AiSettingsView, type ChatMessage } from "../lib/ai";
 import { analyzeInstruction, buildContext, suggestions, systemPrompt, type AiFocus } from "../lib/aiContext";
 import { useT } from "../i18n";
-import type { Report } from "../lib/types";
 import { SparkleIcon } from "./Icons";
 import type { View } from "./Sidebar";
 
@@ -31,8 +30,6 @@ interface Turn {
 interface Props {
   open: boolean;
   onClose: () => void;
-  report: Report | null;
-  history: HistoryPoint[];
   view: View;
   ask: AiAsk | null;
   /** Loaded and saved by the app (the Settings dialog edits them). */
@@ -45,7 +42,7 @@ interface Props {
 let counter = 0;
 const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
-export function AiPanel({ open, onClose, report, history, view, ask, settings, onOpenSettings, onAnswerWhileClosed }: Props) {
+export function AiPanel({ open, onClose, view, ask, settings, onOpenSettings, onAnswerWhileClosed }: Props) {
   const all = useT();
   const msg = all.ai.panel;
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -55,8 +52,11 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
 
   // React tip: refs hold the latest values without re-running effects —
   // handy for callbacks fired later (live analysis, external asks).
-  const latest = useRef({ report, history, view, open, turns });
-  latest.current = { report, history, view, open, turns };
+  // The live report is read from its store when a question is sent: the panel
+  // doesn't need to re-render at every report.
+  const hasReport = useLiveValue((r) => r !== null);
+  const latest = useRef({ view, open, turns });
+  latest.current = { view, open, turns };
 
 
   const busy = turns.some((t) => t.status === "streaming");
@@ -66,7 +66,8 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
 
   const send = useCallback(
     (display: string, instruction: string, focus: AiFocus) => {
-      const { report, history, turns } = latest.current;
+      const { turns } = latest.current;
+      const { report, history } = live.current;
       if (!report || !settings) return;
       if (!ready) {
         onOpenSettings(msg.setupFirst(providerInfo(settings.settings.provider).needsKey));
@@ -86,6 +87,16 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
 
       const answerId = newId();
       let answer = "";
+      // Tokens arrive dozens of times per second: apply them at most once per
+      // frame, so the Markdown is re-rendered ~60 times/s at most, not per token.
+      let pending = "";
+      let frame = 0;
+      const flush = () => {
+        frame = 0;
+        const text = pending;
+        pending = "";
+        if (text) patch((t) => ({ ...t, text: t.text + text }));
+      };
       setTurns((prev) => [
         ...prev,
         { id: newId(), role: "user", text: display, context },
@@ -101,15 +112,20 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
           switch (event.type) {
             case "delta":
               answer += event.text;
-              patch((t) => ({ ...t, text: t.text + event.text }));
+              pending += event.text;
+              if (!frame) frame = requestAnimationFrame(flush);
               break;
             case "notice":
               patch((t) => ({ ...t, notices: [...(t.notices ?? []), event.message] }));
               break;
             case "error":
+              if (frame) cancelAnimationFrame(frame);
+              flush();
               patch((t) => ({ ...t, status: "error", notices: [...(t.notices ?? []), event.message] }));
               break;
             case "done":
+              if (frame) cancelAnimationFrame(frame);
+              flush();
               patch((t) => ({ ...t, status: "done" }));
               if (!latest.current.open) onAnswerWhileClosed(answer);
               break;
@@ -126,7 +142,8 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
   };
 
   const analyze = (appKey?: string) => {
-    const { report, view } = latest.current;
+    const { view } = latest.current;
+    const { report } = live.current;
     if (!report) return;
     const focus: AiFocus = { view, appKey };
     const app = appKey ? report.apps.find((a) => a.key === appKey) : undefined;
@@ -147,7 +164,8 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
     handled.current = ask.nonce;
     if (ask.question) askQuestion(ask.question);
     else if (ask.reason) {
-      const { report, view } = latest.current;
+      const { view } = latest.current;
+      const { report } = live.current;
       if (report) send(msg.liveAnalysis(ask.reason), `${ask.reason} ${analyzeInstruction({ view }, report)}`, { view });
     } else analyze(ask.appKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +219,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                     <p className="muted">
                       {msg.emptyText}
                     </p>
-                    <button className="btn primary" onClick={() => analyze()} disabled={!report}>
+                    <button className="btn primary" onClick={() => analyze()} disabled={!hasReport}>
                       <SparkleIcon width={15} height={15} /> {msg.analyzeView}
                     </button>
                     {!ready && settings && (
@@ -214,37 +232,7 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
                     </div>
                   </div>
                 ) : (
-                  turns.map((t) =>
-                    t.role === "user" ? (
-                      <div key={t.id} className="turn-user">
-                        <p>{t.text}</p>
-                        {t.context && (
-                          <details className="data-sent">
-                            <summary>{msg.dataSent}</summary>
-                            <pre>{t.context}</pre>
-                          </details>
-                        )}
-                      </div>
-                    ) : (
-                      <motion.div key={t.id} className={`turn-ai ${t.status}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-                        {t.text ? (
-                          <div className="md">
-                            <Markdown>{t.text}</Markdown>
-                          </div>
-                        ) : (
-                          t.status === "streaming" && (
-                            <div className="thinking-dots"><span /><span /><span /></div>
-                          )
-                        )}
-                        {t.status === "streaming" && t.text && <span className="caret" />}
-                        {t.notices?.map((n) => (
-                          <p key={n} className={`notice ${t.status === "error" ? "error" : ""}`}>{n}</p>
-                        ))}
-                        {t.status === "stopped" && <p className="notice">{msg.stopped}</p>}
-                        {t.status !== "streaming" && <p className="turn-meta">{t.model}</p>}
-                      </motion.div>
-                    ),
-                  )
+                  turns.map((t) => <TurnView key={t.id} turn={t} />)
                 )}
               </div>
 
@@ -283,3 +271,44 @@ export function AiPanel({ open, onClose, report, history, view, ask, settings, o
     </AnimatePresence>
   );
 }
+
+/**
+ * One turn of the conversation.
+ *
+ * React tip: while an answer streams, `turns` changes many times per second,
+ * but every finished turn keeps the same object. memo() compares the props
+ * by reference and skips those, so only the streaming answer re-parses its
+ * Markdown instead of the whole conversation.
+ */
+const TurnView = memo(function TurnView({ turn: t }: { turn: Turn }) {
+  const msg = useT().ai.panel;
+  return t.role === "user" ? (
+    <div className="turn-user">
+      <p>{t.text}</p>
+      {t.context && (
+        <details className="data-sent">
+          <summary>{msg.dataSent}</summary>
+          <pre>{t.context}</pre>
+        </details>
+      )}
+    </div>
+  ) : (
+    <motion.div className={`turn-ai ${t.status}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+      {t.text ? (
+        <div className="md">
+          <Markdown>{t.text}</Markdown>
+        </div>
+      ) : (
+        t.status === "streaming" && (
+          <div className="thinking-dots"><span /><span /><span /></div>
+        )
+      )}
+      {t.status === "streaming" && t.text && <span className="caret" />}
+      {t.notices?.map((n) => (
+        <p key={n} className={`notice ${t.status === "error" ? "error" : ""}`}>{n}</p>
+      ))}
+      {t.status === "stopped" && <p className="notice">{msg.stopped}</p>}
+      {t.status !== "streaming" && <p className="turn-meta">{t.model}</p>}
+    </motion.div>
+  );
+});
