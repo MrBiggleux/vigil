@@ -200,7 +200,7 @@ pub fn restart_explorer() -> Restart {
 
 /// Is Vigil running with administrator rights?
 #[cfg(windows)]
-fn is_elevated() -> bool {
+pub fn is_elevated() -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::Security::{
         GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
@@ -224,6 +224,11 @@ fn is_elevated() -> bool {
         CloseHandle(token);
         ok != 0 && elevation.TokenIsElevated != 0
     }
+}
+
+#[cfg(not(windows))]
+pub fn is_elevated() -> bool {
+    false
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ mod background;
 mod health;
 mod history;
 mod language;
+mod optimizer;
 mod perf;
 mod services;
 mod shell;
@@ -145,6 +146,7 @@ pub fn run() {
             app.manage(activity::ActivityState::load(app.handle()));
             app.manage(history::HistoryState::load(app.handle()));
             app.manage(weekly::WeeklyState::load(app.handle()));
+            app.manage(optimizer::OptimizerState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
@@ -200,6 +202,10 @@ pub fn run() {
             storage::system_inventory,
             health::health_check,
             weekly::weekly_list,
+            optimizer::optimizer_state,
+            optimizer::optimizer_run,
+            optimizer::optimizer_set_settings,
+            optimizer::optimizer_wsl_shutdown,
             weekly::weekly_get,
             weekly::weekly_generate,
             weekly::weekly_settings,
@@ -306,6 +312,7 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                 if looking {
                     let _ = app.emit("report", &report);
                 }
+                optimizer::observe(&app, &report, looking);
                 if let Some(log) = perf.as_mut() {
                     log.tick(&monitor, &report, measured, started.elapsed(), looking);
                 }

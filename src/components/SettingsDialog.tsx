@@ -9,6 +9,7 @@ import { Modal } from "./Modal";
 import { num } from "../lib/format";
 import { i18n, LANGUAGES, systemLocale, useT, usePreference, type Preference } from "../i18n";
 import { Select, type SelectOption } from "./Select";
+import { LiveControl } from "./MemoryOptimizer";
 import { UpdateSettings } from "./UpdateSettings";
 import { weekdayName, weeklyApi, type WeeklySettings } from "../lib/weekly";
 
@@ -86,6 +87,7 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
   const t = useT().common;
   const s = t.settingsDialog;
   const preference = usePreference();
+  const liveTitle = useT().optimizer.live.title;
   const [autostart, setAutostart] = useState<boolean | null>(null);
   useEffect(() => {
     softwareApi.autostart().then(setAutostart).catch(() => setAutostart(false));
@@ -139,6 +141,9 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
       </div>
 
       <WeeklySetting />
+
+      <h3>{liveTitle}</h3>
+      <LiveControl compact />
 
       <h3>{s.window}</h3>
       <p className="muted small">{s.windowHint}</p>

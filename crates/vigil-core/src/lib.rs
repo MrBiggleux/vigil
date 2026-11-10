@@ -17,6 +17,7 @@ pub mod journal;
 pub mod leaks;
 pub mod model;
 pub mod network;
+pub mod optimizer;
 mod platform;
 pub mod sampler;
 pub mod services;

@@ -4,6 +4,7 @@ import { useMoved } from "../hooks/useMoved";
 import { barFill, bytes, pct, ratio, share } from "../lib/format";
 import type { Report } from "../lib/types";
 import { intlTag, useT } from "../i18n";
+import { MemoryOptimizer } from "../components/MemoryOptimizer";
 
 interface Segment {
   id: string;
@@ -80,6 +81,8 @@ export function Memory({ report }: { report: Report }) {
           ))}
         </div>
       </section>
+
+      <MemoryOptimizer />
 
       <div className="two-col">
         {c ? (

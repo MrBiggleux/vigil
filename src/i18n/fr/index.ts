@@ -13,5 +13,6 @@ import { ai } from "./ai";
 import { timeline } from "./timeline";
 import { weekly } from "./weekly";
 import { background } from "./background";
+import { optimizer } from "./optimizer";
 
-export const fr: typeof en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai, timeline, weekly, background };
+export const fr: typeof en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai, timeline, weekly, background, optimizer };

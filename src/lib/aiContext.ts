@@ -17,6 +17,7 @@ import { servicesSnapshot } from "./servicesStore";
 import { softwareSnapshot } from "./softwareStore";
 import { timelineSnapshot } from "./history";
 import { shownReport } from "./weekly";
+import { optimizerLines, optimizerSnapshot } from "./optimizer";
 import { getT } from "../i18n";
 
 export interface AiFocus {
@@ -84,6 +85,7 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
   } else if (memory.swapTotal > 0) {
     push(`Swap: ${bytes(memory.swapUsed)} of ${bytes(memory.swapTotal)} used`);
   }
+  if (focus.view === "memory") optimizerLines(optimizerSnapshot()).forEach((l) => push(l));
   push();
 
   const limit = MAX_APPS[focus.view];
