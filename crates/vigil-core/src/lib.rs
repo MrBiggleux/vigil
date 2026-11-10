@@ -21,6 +21,7 @@ pub mod network;
 pub mod optimizer;
 mod platform;
 pub mod sampler;
+pub mod service_removal;
 pub mod services;
 pub mod shell;
 pub mod software;

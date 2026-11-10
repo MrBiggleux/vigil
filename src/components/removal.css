@@ -1,0 +1,30 @@
+/* Removing a service (Services view): danger zone, confirmation, deleted list. */
+.removal { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed color-mix(in srgb, var(--hot) 35%, var(--border)); }
+.removal.refused { border-top-color: var(--border); }
+.removal-checking { margin-top: 12px; }
+.removal-refused { display: flex; gap: 8px; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.removal-refused strong { color: var(--text); font-weight: 600; }
+.removal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.removal-dialog { width: min(560px, 92vw); max-height: 88vh; overflow-y: auto; }
+.removal-dialog .footer-label { margin-top: 4px; }
+.removal-facts { margin: 0; }
+.removal-missing { color: var(--hot); font-family: var(--font); }
+.removal-safer {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--calm) 10%, transparent); border: 1px solid color-mix(in srgb, var(--calm) 30%, transparent);
+}
+.removal-safer div { display: flex; flex-direction: column; gap: 2px; flex: 1; font-size: 12.5px; color: var(--text-2); }
+.removal-safer strong { color: var(--text); font-size: 13px; }
+.removal-type { display: flex; flex-direction: column; gap: 6px; }
+.removal-type input {
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--text); font-size: 13px; outline: none;
+}
+.removal-type input:focus { border-color: color-mix(in srgb, var(--hot) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 15%, transparent); }
+.svc-orphan { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; color: var(--busy); background: color-mix(in srgb, var(--busy) 14%, transparent); }
+.deleted-services { margin-top: 18px; }
+.deleted-services ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.deleted-services li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-hover); }
+.deleted-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.deleted-reason { color: var(--text-3); }
+.deleted-actions { display: flex; gap: 6px; flex: none; }

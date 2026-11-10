@@ -333,10 +333,14 @@ function servicesLines(): string[] {
   const rows = servicesSnapshot();
   if (rows.length === 0) return ["Services: not loaded."];
   const interesting = rows.filter(
-    (s) => s.thirdParty || s.advice?.risk === "safe" || s.advice?.risk === "onDemand" || s.memory > 50 * 1024 * 1024,
+    (s) => s.orphan || s.thirdParty || s.advice?.risk === "safe" || s.advice?.risk === "onDemand" || s.memory > 50 * 1024 * 1024,
   );
+  const orphans = rows.filter((s) => s.orphan);
   return [
     `Services: ${rows.length} total, ${rows.filter((s) => s.state === "Running").length} running.`,
+    orphans.length
+      ? `Orphan services (their program no longer exists; Vigil can delete them after backing up their configuration): ${orphans.map((s) => `${s.displayName} (${s.name})`).join(", ")}.`
+      : "No orphan services.",
     "Notable services (display name | name | state | start type | memory | publisher | Vigil's note):",
     ...interesting.slice(0, 40).map(
       (s) =>

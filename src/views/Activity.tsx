@@ -3,9 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { activity, useActivity, type ActivityEvent, type EventLevel, type NotifySettings } from "../lib/activity";
 import { getT, intlTag, useT } from "../i18n";
 
-type Filter = "all" | "alerts" | "resolved" | "updates" | "background" | "actions";
+type Filter = "all" | "alerts" | "resolved" | "updates" | "background" | "services" | "actions";
 
-const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "background", "actions"];
+const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "background", "services", "actions"];
 
 // Older journals: software actions recorded before they carried the "updates" subject.
 const LEGACY_SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
@@ -40,6 +40,8 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
         return e.kind === "updates" || e.subject === "updates" || (e.kind === "action" && LEGACY_SOFTWARE_ACTION.test(e.title));
       // Background work forced on the PC (episodes, long Group Policy runs).
       if (filter === "background") return e.subject?.startsWith("bg-episode:") ?? false;
+      // Started, stopped, reconfigured, deleted, uninstalled or restored from the Services view.
+      if (filter === "services") return e.subject?.startsWith("service:") ?? false;
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;
     });

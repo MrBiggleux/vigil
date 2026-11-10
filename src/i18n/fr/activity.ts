@@ -10,6 +10,7 @@ export const activity: typeof en = {
     alerts: "Problèmes",
     resolved: "Retours à la normale",
     updates: "Applications installées",
+    services: "Services",
     actions: "Vos actions et l'IA",
   },
   empty: "Rien à signaler",

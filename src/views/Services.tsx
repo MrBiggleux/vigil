@@ -6,10 +6,11 @@ import { useT } from "../i18n";
 import { bytes } from "../lib/format";
 import { servicesApi, stateLabel, type Risk, type ServiceAction, type ServiceRow, type StartType } from "../lib/services";
 import { setServicesSnapshot } from "../lib/servicesStore";
+import { DeletedServices, RemovalPanel } from "../components/ServiceRemoval";
 
-type Filter = "all" | "running" | "stopped" | "thirdParty" | "auto" | "advice";
+type Filter = "all" | "running" | "stopped" | "thirdParty" | "auto" | "advice" | "orphans";
 
-const FILTERS: Filter[] = ["all", "running", "stopped", "auto", "thirdParty", "advice"];
+const FILTERS: Filter[] = ["all", "running", "stopped", "auto", "thirdParty", "advice", "orphans"];
 
 const RISK_CLASS: Record<Risk, string> = {
   essential: "risk-essential",
@@ -39,9 +40,14 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [pending, setPending] = useState<Pending | null>(null);
+  // Bumped after a removal or a restore: the removal panel and the deleted list re-check.
+  const [version, setVersion] = useState(0);
+  // A deleted service leaves the list: its result is shown above it instead.
+  const [notice, setNotice] = useState<string | null>(null);
   const q = useDeferredValue(query.trim().toLowerCase());
 
   const load = useCallback(() => {
+    setVersion((v) => v + 1);
     servicesApi
       .list()
       .then((v) => {
@@ -66,6 +72,8 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
           return s.thirdParty;
         case "auto":
           return s.startType === "automatic" || s.startType === "automaticDelayed";
+        case "orphans":
+          return s.orphan;
         case "advice":
           return (s.advice?.risk === "safe" || s.advice?.risk === "onDemand") && s.startType !== "disabled";
         default:
@@ -142,12 +150,20 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
             <strong>{t.adminTitle}</strong>
             <p className="muted small">{t.adminHint}</p>
           </div>
-          <button className="btn" onClick={() => servicesApi.relaunchAsAdmin().catch((e) => setError(String(e)))}>
+          <button className="btn" onClick={() => servicesApi.relaunchAsAdmin().then(load).catch((e) => setError(String(e)))}>
             {t.restartAsAdmin}
           </button>
         </div>
       )}
       {error && <p className="notice error">{error}</p>}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}{" "}
+          <button className="link small" onClick={() => setNotice(null)}>
+            ✕
+          </button>
+        </p>
+      )}
 
       <div className="toolbar">
         <label className="search">
@@ -185,6 +201,7 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                   <span className="name-text">
                     {s.displayName}
                     {s.thirdParty && <span className="count">{t.thirdParty}</span>}
+                    {s.orphan && <span className="svc-orphan" title={t.orphanTip}>{t.orphan}</span>}
                     {s.advice && <span className={`risk ${RISK_CLASS[s.advice.risk]}`}>{t.risk[s.advice.risk]}</span>}
                   </span>
                 </span>
@@ -250,6 +267,17 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                         {busy === s.name && <span className="muted small">{t.working}</span>}
                       </div>
                       {msg && <p className={`small status-line ${msg.ok ? "ok" : "error"}`}>{msg.text}</p>}
+                      <RemovalPanel
+                        service={s}
+                        version={version}
+                        onDisable={() => setStart(s, "disabled")}
+                        onRelaunch={() => servicesApi.relaunchAsAdmin().then(load).catch((e) => setError(String(e)))}
+                        onDone={(ok, text) => {
+                          setMessages((m) => ({ ...m, [s.name]: { ok, text } }));
+                          if (ok) setNotice(`${s.displayName} — ${text}`);
+                          load();
+                        }}
+                      />
                     </div>
                   </motion.div>
                 )}
@@ -258,6 +286,19 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
           );
         })}
       </div>
+
+      <DeletedServices
+        version={version}
+        elevated={elevated}
+        onChanged={(ok, text) => {
+          if (!ok) setError(text);
+          else {
+            setError(null);
+            if (text) setNotice(text);
+          }
+          load();
+        }}
+      />
 
       <AnimatePresence>
         {pending && (

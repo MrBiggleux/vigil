@@ -287,6 +287,19 @@ const AGENT_PREFIXES: &[&str] = &[
 /// Interpreters: a script when they run in the background.
 const SCRIPTS: &[&str] = &["powershell", "pwsh", "cmd", "wscript", "cscript", "mshta"];
 
+/// The security or management agent an executable belongs to (lowercase
+/// name without `.exe`), for refusing to remove its service.
+pub fn managed_agent(exe_stem: &str) -> Option<Activity> {
+    match by_name(&exe_stem.to_lowercase(), "")? {
+        a @ (Activity::ConfigManager
+        | Activity::Intune
+        | Activity::Defender
+        | Activity::SecurityAgent
+        | Activity::GroupPolicy) => Some(a),
+        _ => None,
+    }
+}
+
 fn by_name(name: &str, command_line: &str) -> Option<Activity> {
     if let Some(&(_, a)) = NAMES.iter().find(|(n, _)| *n == name) {
         return Some(a);

@@ -9,6 +9,7 @@ export const activity = {
     alerts: "Problems",
     resolved: "Back to normal",
     updates: "Installed apps",
+    services: "Services",
     actions: "Your actions & AI",
   },
   empty: "Nothing to report",

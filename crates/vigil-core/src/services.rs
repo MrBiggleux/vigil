@@ -25,6 +25,8 @@ pub struct ServiceInfo {
     pub shared_process: bool,
     pub third_party: bool,
     pub advice: Option<Advice>,
+    /// Its program no longer exists (left behind by an uninstall).
+    pub orphan: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,7 +319,7 @@ fn sc_start_value(t: StartType) -> Option<&'static str> {
 
 /// Service names contain only these characters; anything else is refused
 /// before reaching `sc.exe`.
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 256
         && name
@@ -558,9 +560,8 @@ mod platform {
                  ProcessId, AcceptStop, AcceptPause, ServiceType FROM Win32_Service",
             )
             .map_err(|e| e.to_string())?;
-        let windir = std::env::var("WINDIR")
-            .unwrap_or_else(|_| "C:\\\\Windows".into())
-            .to_lowercase();
+        let windir_raw = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        let windir = windir_raw.to_lowercase();
         let mut pid_counts: HashMap<u32, usize> = HashMap::new();
         for r in &rows {
             *pid_counts.entry(u(r, "ProcessId")).or_default() += 1;
@@ -587,6 +588,7 @@ mod platform {
                     start_type,
                     account: s(r, "StartName"),
                     third_party: !exe.is_empty() && !exe.starts_with(&windir),
+                    orphan: crate::service_removal::is_orphan(&path, &windir_raw),
                     binary_path: path,
                     pid,
                     can_stop: b(r, "AcceptStop"),

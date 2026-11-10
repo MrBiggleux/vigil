@@ -13,6 +13,7 @@ export const services = {
     auto: "Start with Windows",
     thirdParty: "Not from Microsoft",
     advice: "Worth reviewing",
+    orphans: "Orphans",
   },
   risk: {
     essential: "Essential",
@@ -79,8 +80,76 @@ export const services = {
     confirm: "Confirm",
   },
 
+  orphan: "Orphan",
+  orphanTip: "Orphan service: its program no longer exists.",
+  /** Removing a service: uninstall its program, or delete the service itself. */
+  removal: {
+    title: "Remove",
+    checking: "Checking what can be done…",
+    needsAdmin: "Removing a service needs administrator rights.",
+    refused: "Vigil won't remove this service",
+    orphanText: (path: string) =>
+      `Orphan service: its program no longer exists (${path}). Deleting it only removes a dead entry from Windows.`,
+    orphanNoPath: "Orphan service: it doesn't say which program it runs. Deleting it only removes a dead entry from Windows.",
+    uninstallText: (program: string, publisher: string | null) =>
+      `This service belongs to ${program}${publisher ? ` (${publisher})` : ""}. Its own uninstaller removes the service properly, with the program's files.`,
+    uninstall: (program: string) => `Uninstall ${program}…`,
+    deleteText:
+      "Deleting removes the service from Windows; the program's files stay where they are. Disabling it is reversible and usually enough.",
+    delete: "Delete the service…",
+    disableInstead: "Disable instead",
+  },
+  /** The confirmation before deleting or uninstalling. */
+  removeDialog: {
+    deleteTitle: (name: string) => `Delete the service “${name}”?`,
+    uninstallTitle: (program: string) => `Uninstall ${program}?`,
+    what: "What it is",
+    publisher: "Publisher",
+    signature: "Signature",
+    signedBy: (who: string) => `Signed by ${who}`,
+    unsigned: "Not signed",
+    invalid: "Invalid signature",
+    unknown: "Not checked",
+    program: "Program",
+    missing: " — missing",
+    state: "State",
+    running: "Running: it will be stopped first",
+    stopped: "Stopped",
+    consequences: "What happens",
+    deleteOrphan:
+      "Windows forgets this service. Nothing else changes: its program is already gone.",
+    deleteFull:
+      "Windows stops and forgets this service. Whatever relies on it stops working; its program stays on the disk. If Windows still holds it, it disappears at the next restart.",
+    uninstallBody: (program: string) =>
+      `Vigil opens the uninstaller of ${program}; Windows may ask for administrator consent. Follow its steps: it removes the program, its files and its service.`,
+    saferTitle: "Safer: disable it",
+    saferBody: "A disabled service can't start, and you can switch it back on at any time.",
+    backup: "Before deleting, Vigil saves the service's configuration so you can restore it from this view.",
+    typeToConfirm: (name: string) => `Type ${name} to confirm`,
+    confirmDelete: "Delete",
+    confirmUninstall: "Open the uninstaller",
+  },
+  deleted: {
+    title: "Deleted services",
+    hint: "Vigil kept their configuration. Restoring needs administrator rights, then a restart.",
+    when: (date: string) => `Deleted ${date}`,
+    pending: "Removed at the next restart",
+    restore: "Restore",
+    forget: "Forget",
+    gone: "The program is gone: restoring the service would be pointless.",
+    needsAdmin: "Needs administrator rights.",
+  },
+
   // Browser preview only (the desktop app gets these from Windows and Vigil's engine)
   preview: {
+    removal: {
+      essential: "This service is essential to Windows: Vigil will never remove it.",
+      windows: "It is part of Windows itself (its program lives in the Windows folder or is signed by Microsoft Windows). Disable it instead if you don't need it.",
+      agent: "It belongs to a security or management agent: it protects your PC or is managed by your IT department. Ask them if it bothers you.",
+      deleted: "Service deleted.",
+      restored: "Restored. Restart the PC so Windows loads the service again.",
+      uninstallOpened: (program: string) => `The uninstaller of ${program} is open: follow its steps.`,
+    },
     adminAlert: "Preview: Windows would ask for administrator consent.",
     stopped: "Stopped.",
     started: "Started.",

@@ -229,6 +229,20 @@ pub fn record_action(
     record(app, journal::action(now_ms(), level, title, body));
 }
 
+/// Records something done to a Windows service, tagged `service:<name>` so
+/// Activity's "Services" filter finds it whatever the wording.
+pub fn record_service_action(
+    app: &AppHandle,
+    level: EventLevel,
+    name: &str,
+    title: impl Into<String>,
+    body: impl Into<String>,
+) {
+    let mut event = journal::action(now_ms(), level, title, body);
+    event.subject = Some(format!("service:{name}"));
+    record(app, event);
+}
+
 /// Records a software action (update, installer…): tagged with the
 /// "updates" subject, so Activity's filter doesn't depend on the wording.
 pub fn record_software_action(
