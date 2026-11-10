@@ -1,6 +1,7 @@
 //! Collects raw measurements from the operating system.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sysinfo::{
@@ -22,6 +23,11 @@ pub struct Sampler {
     networks: Networks,
     net: NetMeter,
     facts: platform::FactsCache,
+    /// Path and command line per (pid, start time): they never change for a
+    /// process, and command lines are often kilobytes (browsers, Electron).
+    /// Read once, shared afterwards; entries leave with their process.
+    idents: HashMap<(u32, u64), Ident>,
+    memory: platform::MemoryReader,
     machine: MachineInfo,
     last_refresh: Instant,
 }
@@ -57,9 +63,31 @@ impl Sampler {
             networks: Networks::new_with_refreshed_list()?,
             net: NetMeter::new(),
             facts: platform::FactsCache::default(),
+            idents: HashMap::new(),
+            memory: platform::MemoryReader::default(),
             machine,
             last_refresh: Instant::now(),
         })
+    }
+
+    /// Path, command line and memory handles leave with their process (or
+    /// when its PID is reused: the key includes the start time).
+    fn forget_gone(&mut self, pids: &[(u32, u64)]) {
+        let alive: std::collections::HashSet<&(u32, u64)> = pids.iter().collect();
+        self.idents.retain(|k, _| alive.contains(k));
+        self.memory.forget(&alive);
+    }
+
+    /// Sizes of the per-process caches (for the `VIGIL_PERF` log): they follow
+    /// the number of running processes and never grow beyond it.
+    pub fn stats(&self) -> String {
+        format!(
+            "processes {} · idents {} · memory handles {} · facts {}",
+            self.sys.processes().len(),
+            self.idents.len(),
+            self.memory.len(),
+            self.facts.len(),
+        )
     }
 
     /// Takes a new measurement. Call it at a steady pace (every 1–2 s is good):
@@ -78,6 +106,8 @@ impl Sampler {
             .refresh_processes_specifics(ProcessesToUpdate::All, true, process_refresh_kind());
 
         let cores = self.machine.logical_cores as f32;
+        let idents = &mut self.idents;
+        let reader = &mut self.memory;
         let processes: Vec<ProcessInfo> = self
             .sys
             .processes()
@@ -89,13 +119,15 @@ impl Sampler {
                 let pid = p.pid().as_u32();
                 // Task Manager's "Memory" column is the private working set;
                 // sysinfo's figure includes shared pages. Prefer the former.
-                let (memory, virtual_memory) =
-                    platform::private_memory(pid).unwrap_or((p.memory(), p.virtual_memory()));
+                let (memory, virtual_memory) = reader
+                    .read(pid, p.start_time())
+                    .unwrap_or((p.memory(), p.virtual_memory()));
+                let ident = ident(idents, (pid, p.start_time()), p);
                 ProcessInfo {
                     pid,
                     parent_pid: p.parent().map(|pp| pp.as_u32()),
                     name: p.name().to_string_lossy().into_owned(),
-                    exe: p.exe().map(|e| e.to_string_lossy().into_owned()),
+                    exe: ident.exe,
                     cpu: (p.cpu_usage() / cores).clamp(0.0, 100.0),
                     memory,
                     working_set: p.memory(),
@@ -112,7 +144,7 @@ impl Sampler {
                     },
                     run_time_secs: p.run_time(),
                     started_at: p.start_time(),
-                    command_line: join_command_line(p.cmd()),
+                    command_line: ident.command_line,
                     depth: 0,
                     background: None,
                 }
@@ -121,6 +153,7 @@ impl Sampler {
 
         let mut processes = processes;
         let pids: Vec<(u32, u64)> = processes.iter().map(|p| (p.pid, p.started_at)).collect();
+        self.forget_gone(&pids);
         let facts = self.facts.facts(&pids);
         crate::background::classify(&mut processes, &facts);
 
@@ -188,6 +221,29 @@ fn process_refresh_kind() -> ProcessRefreshKind {
         .with_cmd(UpdateKind::OnlyIfNotSet)
 }
 
+#[derive(Clone, Default)]
+struct Ident {
+    exe: Option<Arc<str>>,
+    command_line: Arc<str>,
+}
+
+/// The cached path and command line of a process, read on first sight.
+/// An empty command line (not readable yet, or access denied) is asked again
+/// next time rather than cached.
+fn ident(cache: &mut HashMap<(u32, u64), Ident>, key: (u32, u64), p: &sysinfo::Process) -> Ident {
+    if let Some(known) = cache.get(&key) {
+        return known.clone();
+    }
+    let ident = Ident {
+        exe: p.exe().map(|e| Arc::from(e.to_string_lossy().as_ref())),
+        command_line: Arc::from(join_command_line(p.cmd())),
+    };
+    if !ident.command_line.is_empty() {
+        cache.insert(key, ident.clone());
+    }
+    ident
+}
+
 fn join_command_line(args: &[std::ffi::OsString]) -> String {
     args.iter()
         .map(|a| {
@@ -248,28 +304,36 @@ const HELPERS: &[&str] = &["msedgewebview2", "conhost", "crashpad_handler", "wer
 /// Finds the process that represents the app `pid` belongs to, the way Task
 /// Manager does: climb the parent chain until reaching a launcher (Explorer,
 /// a service host, a terminal) or another stand-alone app.
-fn app_root(pid: u32, by_pid: &HashMap<u32, &ProcessInfo>) -> u32 {
-    let mut current = pid;
+///
+/// Works on indices into `processes`, with every name normalized once per
+/// tick (`norm`) rather than at each step of each chain.
+fn app_root(
+    start: usize,
+    processes: &[ProcessInfo],
+    norm: &[String],
+    by_pid: &HashMap<u32, usize>,
+) -> usize {
+    let mut current = start;
     for _ in 0..64 {
-        let child = by_pid[&current];
-        let Some(parent) = child.parent_pid.and_then(|pp| by_pid.get(&pp)) else {
+        let child = &processes[current];
+        let Some(&p) = child.parent_pid.and_then(|pp| by_pid.get(&pp)) else {
             break;
         };
+        let parent = &processes[p];
         // A parent that started after the child is a recycled PID, not a parent.
-        if parent.pid == current || parent.started_at > child.started_at {
+        if p == current || parent.started_at > child.started_at {
             break;
         }
-        let parent_name = catalog::normalize(&parent.name);
-        let child_name = catalog::normalize(&child.name);
-        if LAUNCHERS.contains(&parent_name.as_str()) {
+        let (parent_name, child_name) = (norm[p].as_str(), norm[current].as_str());
+        if LAUNCHERS.contains(&parent_name) {
             break;
         }
         let stand_alone =
-            catalog::lookup(&child_name).is_some() && !HELPERS.contains(&child_name.as_str());
+            catalog::lookup_key(child_name).is_some() && !HELPERS.contains(&child_name);
         if parent_name != child_name && stand_alone {
             break;
         }
-        current = parent.pid;
+        current = p;
     }
     current
 }
@@ -278,23 +342,42 @@ fn app_root(pid: u32, by_pid: &HashMap<u32, &ProcessInfo>) -> u32 {
 /// (see `app_root`), so Teams includes its WebView2 helpers like in Task
 /// Manager. Apps are keyed by their main executable. Sorted by memory.
 pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGroup> {
+    let norm: Vec<String> = processes
+        .iter()
+        .map(|p| catalog::normalize(&p.name))
+        .collect();
     let keys: Vec<String> = {
-        let by_pid: HashMap<u32, &ProcessInfo> = processes.iter().map(|p| (p.pid, p)).collect();
-        processes
+        let by_pid: HashMap<u32, usize> = processes
             .iter()
-            .map(|p| catalog::normalize(&by_pid[&app_root(p.pid, &by_pid)].name))
+            .enumerate()
+            .map(|(i, p)| (p.pid, i))
+            .collect();
+        (0..processes.len())
+            .map(|i| norm[app_root(i, &processes, &norm, &by_pid)].clone())
             .collect()
     };
-    let mut groups: HashMap<String, Vec<ProcessInfo>> = HashMap::new();
-    for (p, key) in processes.into_iter().zip(keys) {
-        groups.entry(key).or_default().push(p);
+    drop(norm);
+    // Each group's list gets its final size up front: no regrowth (and no
+    // copies of the processes) while filling it.
+    let mut sizes: HashMap<&str, usize> = HashMap::new();
+    for key in &keys {
+        *sizes.entry(key.as_str()).or_default() += 1;
+    }
+    let mut groups: HashMap<String, Vec<ProcessInfo>> = sizes
+        .into_iter()
+        .map(|(k, n)| (k.to_owned(), Vec::with_capacity(n)))
+        .collect();
+    for (p, key) in processes.into_iter().zip(&keys) {
+        if let Some(group) = groups.get_mut(key) {
+            group.push(p);
+        }
     }
 
     let mut apps: Vec<AppGroup> = groups
         .into_iter()
         .map(|(key, procs)| {
             let procs = as_tree(procs);
-            let known = catalog::lookup(&key);
+            let known = catalog::lookup_key(&key);
             let display_name = known
                 .map(|k| k.display_name().to_owned())
                 .unwrap_or_else(|| {
@@ -369,24 +452,34 @@ fn as_tree(mut procs: Vec<ProcessInfo>) -> Vec<ProcessInfo> {
     }
     // Anything left (parent cycles) goes at the end, flat.
     order.extend((0..procs.len()).filter(|&i| !seen[i]).map(|i| (i, 0)));
-    let mut slots: Vec<Option<ProcessInfo>> = procs.into_iter().map(Some).collect();
-    order
-        .into_iter()
-        .filter_map(|(i, depth)| {
-            slots[i].take().map(|mut p| {
-                p.depth = depth;
-                p
-            })
-        })
-        .collect()
+    for &(i, depth) in &order {
+        procs[i].depth = depth;
+    }
+    // Reorder in place (position k takes the process at order[k]) by
+    // following the permutation's cycles with swaps: no copy of the list.
+    let mut placed = vec![false; procs.len()];
+    for start in 0..procs.len() {
+        let mut k = start;
+        while !placed[k] {
+            placed[k] = true;
+            let from = order[k].0;
+            if from == start {
+                break;
+            }
+            procs.swap(k, from);
+            k = from;
+        }
+    }
+    procs
 }
 
 fn guess_category(procs: &[ProcessInfo]) -> Category {
     let in_windows_dir = procs.iter().any(|p| {
-        p.exe
-            .as_deref()
-            .map(|e| e.to_lowercase().starts_with(r"c:\windows\"))
-            .unwrap_or(false)
+        // Compared without allocating a lowercase copy of the path.
+        p.exe.as_deref().is_some_and(|e| {
+            e.get(..11)
+                .is_some_and(|head| head.eq_ignore_ascii_case(r"c:\windows\"))
+        })
     });
     if in_windows_dir {
         Category::System
@@ -429,6 +522,54 @@ fn summarize(memory: u64, total_memory: u64, cpu: f32, count: usize) -> String {
 mod tests {
     use super::*;
 
+    /// Parents come before their children, biggest branches first, with
+    /// their depth; the in-place reordering must not lose or duplicate any.
+    #[test]
+    fn processes_are_ordered_as_a_tree() {
+        let mb = 1024 * 1024;
+        let mut list = vec![
+            proc(30, "child-small", 0.0, 5 * mb),
+            proc(10, "root", 0.0, 50 * mb),
+            proc(21, "grandchild", 0.0, 80 * mb),
+            proc(20, "child-big", 0.0, 60 * mb),
+            proc(40, "other-root", 0.0, 100 * mb),
+            proc(31, "leaf", 0.0, mb),
+        ];
+        for (pid, parent) in [(30, 10), (21, 20), (20, 10), (31, 30)] {
+            list.iter_mut().find(|p| p.pid == pid).unwrap().parent_pid = Some(parent);
+        }
+        let tree = as_tree(list);
+        let order: Vec<(u32, u32)> = tree.iter().map(|p| (p.pid, p.depth)).collect();
+        assert_eq!(
+            order,
+            vec![(40, 0), (10, 0), (20, 1), (21, 2), (30, 1), (31, 2)]
+        );
+    }
+
+    /// A dev machine starts and ends processes all day (node, msbuild,
+    /// installers): the per-process caches must hold only the live ones.
+    #[test]
+    fn per_process_caches_forget_ended_processes() {
+        let mut sampler = Sampler::new().expect("supported platform");
+        let mut facts = platform::FactsCache::default();
+        for round in 0..100u32 {
+            let pids: Vec<(u32, u64)> = (0..100)
+                .map(|i| (round * 100 + i, u64::from(round)))
+                .collect();
+            for &key in &pids {
+                sampler.idents.insert(key, Ident::default());
+            }
+            sampler.forget_gone(&pids);
+            facts.facts(&pids);
+        }
+        // 10 000 processes came and went; the last 100 are alive.
+        assert_eq!(sampler.idents.len(), 100);
+        assert_eq!(facts.len(), 100);
+        // A reused PID (same pid, new start time) is a new process.
+        sampler.forget_gone(&[(9_950, 1_000)]);
+        assert!(sampler.idents.is_empty());
+    }
+
     fn proc(pid: u32, name: &str, cpu: f32, memory: u64) -> ProcessInfo {
         ProcessInfo {
             pid,
@@ -444,7 +585,7 @@ mod tests {
             net: NetUsage::default(),
             run_time_secs: 10,
             started_at: 1000 + pid as u64,
-            command_line: String::new(),
+            command_line: "".into(),
             depth: 0,
             background: None,
         }

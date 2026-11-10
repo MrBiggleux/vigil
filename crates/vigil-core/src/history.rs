@@ -150,10 +150,14 @@ impl Accumulator {
         for app in &snap.apps {
             let disk = (app.disk_read + app.disk_write) as f64;
             self.disk += disk;
-            let acc = self.apps.entry(app.key.clone()).or_default();
-            if acc.name.is_empty() {
-                acc.name = app.display_name.clone();
-            }
+            // Keys and names are copied once per 15 s line, not at every tick.
+            let acc = match self.apps.get_mut(&app.key) {
+                Some(acc) => acc,
+                None => self.apps.entry(app.key.clone()).or_insert_with(|| AppAcc {
+                    name: app.display_name.clone(),
+                    ..Default::default()
+                }),
+            };
             acc.cpu += app.cpu as f64;
             acc.memory += app.memory as f64;
             acc.disk += disk;

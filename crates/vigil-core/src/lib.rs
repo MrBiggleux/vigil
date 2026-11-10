@@ -27,6 +27,7 @@ pub use insights::InsightEngine;
 pub use model::*;
 pub use sampler::Sampler;
 
+pub use platform::{own_usage, OwnUsage};
 pub use sysinfo::Error;
 
 /// Sampler + insight engine, the one object an application needs.
@@ -42,6 +43,12 @@ impl Monitor {
             sampler: Sampler::new()?,
             engine: InsightEngine::new(),
         })
+    }
+
+    /// Sizes of the long-lived state (caches, histories), for the `VIGIL_PERF`
+    /// log: each must stay bounded however long Vigil runs.
+    pub fn stats(&self) -> String {
+        format!("{} · {}", self.sampler.stats(), self.engine.stats())
     }
 
     /// Measures, interprets, and returns a full report.

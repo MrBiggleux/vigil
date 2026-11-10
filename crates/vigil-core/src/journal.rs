@@ -96,6 +96,11 @@ impl Detector {
         Self::default()
     }
 
+    /// Problems followed right now (for the `VIGIL_PERF` log and the soak test).
+    pub fn tracked(&self) -> usize {
+        self.tracked.len()
+    }
+
     /// Feeds one report; returns the events it triggers (ids left at 0).
     pub fn observe(&mut self, report: &Report) -> Vec<Event> {
         let now = report.snapshot.timestamp_ms;

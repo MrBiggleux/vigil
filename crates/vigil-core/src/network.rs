@@ -93,10 +93,18 @@ pub struct NetSample {
     pub per_app: bool,
 }
 
+/// Connections per process are re-read at most this often: the four tables
+/// (TCP and UDP, IPv4 and IPv6) cost several system calls and buffers, and
+/// connection counts move slowly compared with the 1–2 s tick.
+#[cfg(windows)]
+const CONNECTIONS_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// Per-process network meter: owns the ETW trace on Windows.
 pub struct NetMeter {
     #[cfg(windows)]
     trace: Option<etw::Trace>,
+    #[cfg(windows)]
+    connections: Option<(std::time::Instant, HashMap<u32, u32>)>,
 }
 
 impl NetMeter {
@@ -106,6 +114,8 @@ impl NetMeter {
         Self {
             #[cfg(windows)]
             trace: etw::Trace::start(),
+            #[cfg(windows)]
+            connections: None,
         }
     }
 
@@ -116,8 +126,19 @@ impl NetMeter {
                 Some(t) => (t.take(), t.delivering()),
                 None => (HashMap::new(), false),
             };
+            let fresh = self
+                .connections
+                .as_ref()
+                .is_some_and(|(at, _)| at.elapsed() < CONNECTIONS_EVERY);
+            if !fresh {
+                self.connections = Some((std::time::Instant::now(), tables::connections()));
+            }
             NetSample {
-                connections: tables::connections(),
+                connections: self
+                    .connections
+                    .as_ref()
+                    .map(|(_, c)| c.clone())
+                    .unwrap_or_default(),
                 bytes,
                 per_app,
             }

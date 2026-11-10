@@ -34,10 +34,52 @@ pub fn commit_stats() -> Option<CommitStats> {
     None
 }
 
-/// (private working set, private commit) of a process, as Task Manager
-/// reports them. None when the process cannot be opened (protected ones).
+/// Reads each process's (private working set, private commit), as Task
+/// Manager reports them.
+///
+/// One handle per process, kept while the process lives (keyed by pid and
+/// start time), instead of opening and closing ~300 handles at every tick;
+/// processes that refuse to be opened (protected ones) are not asked again.
+/// `forget` closes the handles of processes that ended.
+#[derive(Default)]
+pub struct MemoryReader {
+    #[cfg(windows)]
+    handles: std::collections::HashMap<(u32, u64), Option<win::Handle>>,
+}
+
+impl MemoryReader {
+    /// None when the process can't be opened: the caller falls back to sysinfo.
+    #[cfg(windows)]
+    pub fn read(&mut self, pid: u32, started: u64) -> Option<(u64, u64)> {
+        self.handles
+            .entry((pid, started))
+            .or_insert_with(|| win::Handle::open(pid))
+            .as_ref()
+            .and_then(win::Handle::private_memory)
+    }
+
+    #[cfg(not(windows))]
+    pub fn read(&mut self, _pid: u32, _started: u64) -> Option<(u64, u64)> {
+        None
+    }
+
+    /// Keeps only the processes still alive.
+    pub fn forget(&mut self, _alive: &std::collections::HashSet<&(u32, u64)>) {
+        #[cfg(windows)]
+        self.handles.retain(|k, _| _alive.contains(k));
+    }
+
+    /// Handles held (for the `VIGIL_PERF` log).
+    pub fn len(&self) -> usize {
+        #[cfg(windows)]
+        return self.handles.len();
+        #[cfg(not(windows))]
+        0
+    }
+}
+
 #[cfg(windows)]
-pub fn private_memory(pid: u32) -> Option<(u64, u64)> {
+mod win {
     use std::mem::{size_of, zeroed};
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::ProcessStatus::{
@@ -45,31 +87,43 @@ pub fn private_memory(pid: u32) -> Option<(u64, u64)> {
     };
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
-    // SAFETY: plain Win32 calls with a correctly sized, zeroed struct; the
-    // handle is closed before returning.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return None;
-        }
-        let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = zeroed();
-        counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
-        let ok = K32GetProcessMemoryInfo(
-            handle,
-            &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX2 as *mut PROCESS_MEMORY_COUNTERS,
-            counters.cb,
-        );
-        CloseHandle(handle);
-        (ok != 0).then_some((
-            counters.PrivateWorkingSetSize as u64,
-            counters.PrivateUsage as u64,
-        ))
-    }
-}
+    /// A process handle, closed on drop. Stored as an integer so the sampler
+    /// stays `Send`.
+    pub struct Handle(usize);
 
-#[cfg(not(windows))]
-pub fn private_memory(_pid: u32) -> Option<(u64, u64)> {
-    None
+    impl Handle {
+        pub fn open(pid: u32) -> Option<Self> {
+            // SAFETY: plain call; a null handle means failure.
+            let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            (!h.is_null()).then_some(Self(h as usize))
+        }
+
+        pub fn private_memory(&self) -> Option<(u64, u64)> {
+            // SAFETY: a live handle (closed only on drop) and a correctly
+            // sized, zeroed struct.
+            unsafe {
+                let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = zeroed();
+                counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+                let ok = K32GetProcessMemoryInfo(
+                    self.0 as _,
+                    &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX2
+                        as *mut PROCESS_MEMORY_COUNTERS,
+                    counters.cb,
+                );
+                (ok != 0).then_some((
+                    counters.PrivateWorkingSetSize as u64,
+                    counters.PrivateUsage as u64,
+                ))
+            }
+        }
+    }
+
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from OpenProcess and is closed once.
+            unsafe { CloseHandle(self.0 as _) };
+        }
+    }
 }
 
 /// Session, account and window facts per process, cached by (pid, start
@@ -81,6 +135,11 @@ pub struct FactsCache {
 }
 
 impl FactsCache {
+    /// Processes known (for the `VIGIL_PERF` log).
+    pub fn len(&self) -> usize {
+        self.known.len()
+    }
+
     pub fn facts(
         &mut self,
         pids: &[(u32, u64)],
@@ -220,4 +279,62 @@ fn visible_window_pids() -> std::collections::HashSet<u32> {
 #[cfg(not(windows))]
 fn visible_window_pids() -> std::collections::HashSet<u32> {
     std::collections::HashSet::new()
+}
+
+/// Vigil's own process: private memory, working set (resident memory) and
+/// open handles, for the `VIGIL_PERF` log. The WebView2 processes are
+/// separate: see the app group that contains Vigil in the report.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OwnUsage {
+    pub private_bytes: u64,
+    pub resident: u64,
+    pub handles: u32,
+}
+
+#[cfg(windows)]
+pub fn own_usage() -> OwnUsage {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+    // SAFETY: the pseudo-handle of the current process needs no closing; the
+    // struct is zeroed and sized.
+    unsafe {
+        let me = GetCurrentProcess();
+        let mut c: PROCESS_MEMORY_COUNTERS_EX2 = zeroed();
+        c.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+        K32GetProcessMemoryInfo(
+            me,
+            &mut c as *mut PROCESS_MEMORY_COUNTERS_EX2 as *mut PROCESS_MEMORY_COUNTERS,
+            c.cb,
+        );
+        let mut handles = 0u32;
+        GetProcessHandleCount(me, &mut handles);
+        OwnUsage {
+            private_bytes: c.PrivateUsage as u64,
+            resident: c.WorkingSetSize as u64,
+            handles,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn own_usage() -> OwnUsage {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let kb = |key: &str| {
+        status
+            .lines()
+            .find(|l| l.starts_with(key))
+            .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+            .unwrap_or(0)
+            * 1024
+    };
+    OwnUsage {
+        private_bytes: kb("RssAnon:"),
+        resident: kb("VmRSS:"),
+        handles: std::fs::read_dir("/proc/self/fd")
+            .map(|d| d.count() as u32)
+            .unwrap_or(0),
+    }
 }

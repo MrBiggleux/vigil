@@ -1078,7 +1078,7 @@ mod tests {
             net: NetUsage::default(),
             run_time_secs: 60,
             started_at: pid as u64,
-            command_line: String::new(),
+            command_line: "".into(),
             depth: 0,
             background: None,
         }

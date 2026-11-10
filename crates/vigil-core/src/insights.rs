@@ -63,6 +63,17 @@ impl InsightEngine {
         (insights, health)
     }
 
+    /// Sizes of the engine's long-lived state, for the `VIGIL_PERF` log and
+    /// the soak test: none of these may grow without bound.
+    pub fn stats(&self) -> String {
+        format!(
+            "insight ticks {} · leak tracks {} ({} minutes)",
+            self.history.len(),
+            self.leaks.tracked(),
+            self.leaks.minutes(),
+        )
+    }
+
     /// Background work for the report (ended episodes are handed over once).
     pub fn take_background(&mut self) -> crate::background::BackgroundView {
         self.background.take_view()
@@ -584,7 +595,7 @@ mod tests {
             net: Default::default(),
             run_time_secs: 60,
             started_at: 0,
-            command_line: String::new(),
+            command_line: "".into(),
             depth: 0,
             background: None,
         }

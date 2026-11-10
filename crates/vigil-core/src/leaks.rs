@@ -129,6 +129,16 @@ impl LeakWatch {
         done
     }
 
+    /// Apps followed right now.
+    pub fn tracked(&self) -> usize {
+        self.apps.len()
+    }
+
+    /// Minutes kept, all apps together.
+    pub fn minutes(&self) -> usize {
+        self.apps.values().map(|t| t.minutes.len()).sum()
+    }
+
     pub fn leaks(&self) -> &[Leak] {
         &self.leaks
     }

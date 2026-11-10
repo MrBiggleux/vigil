@@ -47,8 +47,9 @@ export interface ProcessInfo {
   diskRead: number;
   diskWrite: number;
   runTimeSecs: number;
-  workingSet: number;
-  startedAt: number;
+  /** Not in the live report (the UI doesn't show them; the report is sent every tick). */
+  workingSet?: number;
+  startedAt?: number;
   /** Not in the live report, like `exe`. */
   commandLine?: string;
   net: NetUsage;

@@ -101,16 +101,40 @@ pub struct ScanSummary {
     pub cancelled: bool,
 }
 
+/// One folder of the finished scan. A whole drive holds hundreds of
+/// thousands of them and the tree stays in memory while the Storage view can
+/// browse it, so the layout is compact (64 bytes plus the name): the
+/// children of a folder are consecutive ids (`first_child..+child_count`,
+/// see `flatten`) instead of a list of their own, counts are 32-bit.
 struct Node {
-    name: String,
-    parent: Option<u32>,
+    name: Box<str>,
+    /// `NO_PARENT` for the root.
+    parent: u32,
+    first_child: u32,
+    child_count: u32,
+    files: u32,
+    dirs: u32,
+    own_files: u32,
     size: u64,
-    files: u64,
-    dirs: u64,
     own_size: u64,
-    own_files: u64,
     incomplete: bool,
-    children: Vec<u32>,
+}
+
+const NO_PARENT: u32 = u32::MAX;
+
+impl Node {
+    fn parent(&self) -> Option<u32> {
+        (self.parent != NO_PARENT).then_some(self.parent)
+    }
+
+    fn children(&self) -> std::ops::Range<u32> {
+        self.first_child..self.first_child + self.child_count
+    }
+}
+
+/// Counts beyond 4 billion (never on a real drive) are capped.
+fn count(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// The finished scan. Directories live in a flat arena addressed by id.
@@ -131,10 +155,9 @@ impl DiskTree {
         self.nodes
             .get(id as usize)
             .map(|n| {
-                n.children
-                    .iter()
+                n.children()
                     .take(MAX_CHILDREN)
-                    .map(|c| self.view(*c))
+                    .map(|c| self.view(c))
                     .collect()
             })
             .unwrap_or_default()
@@ -149,7 +172,7 @@ impl DiskTree {
                 break;
             };
             chain.push(self.view(i));
-            current = node.parent;
+            current = node.parent();
         }
         chain.reverse();
         chain
@@ -164,10 +187,10 @@ impl DiskTree {
         let mut current = Some(id);
         while let Some(i) = current {
             let node = &self.nodes[i as usize];
-            if node.parent.is_some() {
-                parts.push(node.name.as_str());
+            if node.parent().is_some() {
+                parts.push(&*node.name);
             }
-            current = node.parent;
+            current = node.parent();
         }
         let mut path = self.root.clone();
         for part in parts.iter().rev() {
@@ -180,14 +203,14 @@ impl DiskTree {
         let n = &self.nodes[id as usize];
         DirView {
             id,
-            name: n.name.clone(),
+            name: n.name.to_string(),
             path: self.path_of(id).to_string_lossy().into_owned(),
             size: n.size,
-            files: n.files,
-            dirs: n.dirs,
+            files: u64::from(n.files),
+            dirs: u64::from(n.dirs),
             own_size: n.own_size,
-            own_files: n.own_files,
-            has_children: !n.children.is_empty(),
+            own_files: u64::from(n.own_files),
+            has_children: n.child_count > 0,
             incomplete: n.incomplete,
         }
     }
@@ -223,8 +246,7 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> DiskTree {
     let name = root.to_string_lossy().into_owned();
     let walked = walk(root, name, &ctx);
 
-    let mut nodes = Vec::with_capacity(walked.dirs as usize + 1);
-    flatten(walked, None, &mut nodes);
+    let nodes = flatten(walked);
 
     let mut largest: Vec<FileEntry> = ctx
         .largest
@@ -355,24 +377,35 @@ fn remember_large_file(ctx: &Ctx<'_>, size: u64, path: PathBuf) {
     }
 }
 
-fn flatten(walked: Walked, parent: Option<u32>, nodes: &mut Vec<Node>) -> u32 {
-    let id = nodes.len() as u32;
-    nodes.push(Node {
-        name: walked.name,
-        parent,
-        size: walked.size,
-        files: walked.files,
-        dirs: walked.dirs,
-        own_size: walked.own_size,
-        own_files: walked.own_files,
-        incomplete: walked.incomplete,
-        children: Vec::with_capacity(walked.children.len()),
-    });
-    for child in walked.children {
-        let child_id = flatten(child, Some(id), nodes);
-        nodes[id as usize].children.push(child_id);
+/// Numbers the folders breadth-first: the children of a folder get
+/// consecutive ids (in the walk's order, biggest first), so a node only
+/// stores where they start and how many there are. The walked tree is
+/// consumed as it goes, so both don't stay in memory at full size together.
+fn flatten(root: Walked) -> Vec<Node> {
+    let mut nodes = Vec::with_capacity(root.dirs as usize + 1);
+    let mut queue = std::collections::VecDeque::from([(root, NO_PARENT)]);
+    // Ids handed out so far: the next child's id.
+    let mut assigned = 1u32;
+    while let Some((w, parent)) = queue.pop_front() {
+        let id = nodes.len() as u32;
+        let child_count = w.children.len() as u32;
+        nodes.push(Node {
+            name: w.name.into_boxed_str(),
+            parent,
+            first_child: assigned,
+            child_count,
+            files: count(w.files),
+            dirs: count(w.dirs),
+            own_files: count(w.own_files),
+            size: w.size,
+            own_size: w.own_size,
+            incomplete: w.incomplete,
+        });
+        assigned += child_count;
+        queue.extend(w.children.into_iter().map(|c| (c, id)));
     }
-    id
+    nodes.shrink_to_fit();
+    nodes
 }
 
 #[cfg(windows)]
@@ -514,6 +547,41 @@ mod tests {
         assert_eq!(tree.ancestors(deeper.id).len(), 3);
         assert_eq!(tree.largest_files()[0].size, 1000);
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Folders are numbered breadth-first (children consecutive): walking
+    /// down with `children` and back up with `ancestors` must agree everywhere.
+    #[test]
+    fn every_folder_knows_its_children_and_parents() {
+        let dir = std::env::temp_dir().join(format!("vigil-disk-bfs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        for (i, top) in ["a", "b", "c"].iter().enumerate() {
+            for (j, sub) in ["x", "y"].iter().enumerate() {
+                write(&dir.join(top).join(sub).join("f.bin"), 10 * (i + 1) + j);
+                write(&dir.join(top).join(sub).join("deep/g.bin"), 1);
+            }
+        }
+        let tree = scan(&dir, &ScanProgress::default());
+        let mut seen = 1;
+        let mut stack = vec![0u32];
+        while let Some(id) = stack.pop() {
+            let path = tree.node(id).unwrap().path;
+            for child in tree.children(id) {
+                seen += 1;
+                let chain = tree.ancestors(child.id);
+                assert_eq!(chain.last().unwrap().id, child.id);
+                assert_eq!(chain[chain.len() - 2].id, id);
+                assert_eq!(
+                    std::path::Path::new(&child.path).parent().unwrap(),
+                    std::path::Path::new(&path)
+                );
+                stack.push(child.id);
+            }
+        }
+        // root + 3 + 6 + 6 "deep" folders
+        assert_eq!(seen, 16);
+        assert_eq!(tree.node(0).unwrap().dirs, 15);
         fs::remove_dir_all(&dir).unwrap();
     }
 

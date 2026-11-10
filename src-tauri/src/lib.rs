@@ -16,6 +16,7 @@ mod background;
 mod health;
 mod history;
 mod language;
+mod perf;
 mod services;
 mod software;
 mod storage;
@@ -25,6 +26,8 @@ use vigil_core::{Monitor, Report};
 const MAIN_WINDOW: &str = "main";
 pub(crate) const TRAY_ID: &str = "vigil-tray";
 const DEFAULT_INTERVAL_MS: u64 = 1500;
+/// Measuring pace while the window is hidden or minimized.
+const HIDDEN_INTERVAL_MS: u64 = 3000;
 
 pub(crate) struct AppState {
     pub(crate) latest: Mutex<Option<Report>>,
@@ -63,8 +66,8 @@ fn process_details(pids: Vec<u32>, state: State<'_, Arc<AppState>>) -> Vec<Proce
         .filter(|p| pids.contains(&p.pid))
         .map(|p| ProcessDetails {
             pid: p.pid,
-            exe: p.exe.clone(),
-            command_line: p.command_line.clone(),
+            exe: p.exe.as_deref().map(str::to_owned),
+            command_line: p.command_line.to_string(),
         })
         .collect()
 }
@@ -256,11 +259,22 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                     return;
                 }
             };
+            let mut perf = perf::PerfLog::from_env(&app);
+            let mut last_tooltip = String::new();
+            let mut looking = true;
             loop {
-                thread::sleep(Duration::from_millis(
-                    state.interval_ms.load(Ordering::Relaxed),
-                ));
+                // Hidden in the tray (most of Vigil's life), measuring every
+                // 3 s is plenty for the history, insights and notifications,
+                // and halves Vigil's own cost; on screen, the chosen pace.
+                let interval = state.interval_ms.load(Ordering::Relaxed);
+                thread::sleep(Duration::from_millis(if looking {
+                    interval
+                } else {
+                    interval.max(HIDDEN_INTERVAL_MS)
+                }));
+                let started = std::time::Instant::now();
                 let report = monitor.tick();
+                let measured = started.elapsed();
                 activity::observe(&app, &report);
                 background::observe(&app, &report);
                 history::observe(&app, &report);
@@ -271,17 +285,27 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                         .state::<software::SoftwareState>()
                         .update_count
                         .load(Ordering::Relaxed);
-                    let _ = tray.set_tooltip(Some(tray_tooltip(&report, unread, updates)));
+                    // The tray lives on the UI thread: only wake it when the
+                    // text actually changes.
+                    let tooltip = tray_tooltip(&report, unread, updates);
+                    if tooltip != last_tooltip {
+                        let _ = tray.set_tooltip(Some(tooltip.as_str()));
+                        last_tooltip = tooltip;
+                    }
                 }
 
                 // Serializing hundreds of processes is not free: only push to
-                // the UI when someone is looking at it.
-                let visible = app
+                // the UI when someone is looking at it (not hidden in the
+                // tray, not minimized).
+                looking = app
                     .get_webview_window(MAIN_WINDOW)
-                    .and_then(|w| w.is_visible().ok())
+                    .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
                     .unwrap_or(false);
-                if visible {
+                if looking {
                     let _ = app.emit("report", &report);
+                }
+                if let Some(log) = perf.as_mut() {
+                    log.tick(&monitor, &report, measured, started.elapsed(), looking);
                 }
 
                 if let Ok(mut latest) = state.latest.lock() {

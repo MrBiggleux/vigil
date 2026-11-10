@@ -323,8 +323,26 @@ fn french_name(key: &str) -> Option<&'static str> {
 
 /// Looks up a process by its executable name (`"MsMpEng.exe"`, `"chrome"`…).
 pub fn lookup(exe_name: &str) -> Option<&'static KnownApp> {
-    let key = normalize(exe_name);
-    KNOWN_APPS.iter().find(|app| app.key == key)
+    lookup_key(&normalize(exe_name))
+}
+
+/// Like `lookup`, for a name already normalized (see `normalize`): no
+/// allocation, a hash lookup instead of a scan (it runs for every process at
+/// every tick).
+pub fn lookup_key(key: &str) -> Option<&'static KnownApp> {
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static KnownApp>> =
+        std::sync::OnceLock::new();
+    INDEX
+        .get_or_init(|| {
+            let mut index = std::collections::HashMap::with_capacity(KNOWN_APPS.len());
+            for app in KNOWN_APPS {
+                // The first entry wins, as with the former linear scan.
+                index.entry(app.key).or_insert(app);
+            }
+            index
+        })
+        .get(key)
+        .copied()
 }
 
 /// `"MsMpEng.exe"` → `"msmpeng"`.

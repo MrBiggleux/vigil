@@ -112,13 +112,16 @@ pub struct ProcessInfo {
     /// Not in the live report (it is sent every second or two): the UI asks
     /// for it with `process_details` when an app is opened.
     #[serde(skip_serializing)]
-    pub exe: Option<String>,
+    pub exe: Option<std::sync::Arc<str>>,
     /// Share of the *whole* processor, 0–100 (same convention as Task Manager).
     pub cpu: f32,
     /// Physical memory used by this process alone, bytes. On Windows this is
     /// the *private working set*, the figure Task Manager shows.
     pub memory: u64,
     /// Total working set, including memory shared with other processes.
+    /// Not sent to the UI (it doesn't show it): the live report is sent every
+    /// second or two, with hundreds of processes.
+    #[serde(skip_serializing)]
     pub working_set: u64,
     /// Virtual / private committed memory, bytes.
     pub virtual_memory: u64,
@@ -128,12 +131,14 @@ pub struct ProcessInfo {
     pub disk_write: u64,
     pub run_time_secs: u64,
     /// Unix time the process started (used to detect recycled parent PIDs).
+    /// Not sent to the UI, like `working_set`.
+    #[serde(skip_serializing)]
     pub started_at: u64,
     pub net: NetUsage,
     /// Full command line. Shown locally only; never sent to the AI assistant.
     /// Like `exe`, left out of the live report: often kilobytes per process.
     #[serde(skip_serializing)]
-    pub command_line: String,
+    pub command_line: std::sync::Arc<str>,
     /// Depth in the app's process tree (0 = the app's main process).
     pub depth: u32,
     /// Background work (service, IT agent, Windows maintenance), with the
