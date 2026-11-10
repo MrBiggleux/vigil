@@ -20,6 +20,29 @@ use vigil_core::software::policy::{self, Policies, Policy};
 use vigil_core::software::{self, changes, proc, DetailField, ScannedApp, SourceError, SourceInfo};
 use vigil_core::tr;
 
+/// The last install Vigil ran (time in ms, app name): an installer that closed
+/// Explorer is the likely cause when the taskbar vanishes right after.
+static LAST_INSTALL: Mutex<Option<(u64, String)>> = Mutex::new(None);
+
+fn note_install(name: &str) {
+    if let Ok(mut last) = LAST_INSTALL.lock() {
+        *last = Some((now_millis(), name.to_owned()));
+    }
+}
+
+/// The app Vigil installed or updated within `within_ms`, if any.
+pub fn recent_install(within_ms: u64) -> Option<String> {
+    let last = LAST_INSTALL.lock().ok()?.clone()?;
+    (now_millis().saturating_sub(last.0) <= within_ms).then_some(last.1)
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
 const SETTINGS_FILE: &str = "software.json";
 const CACHE_FILE: &str = "software-scan.json";
 const NOTIFIED_FILE: &str = "software-notified.json";
@@ -786,6 +809,7 @@ pub async fn software_upgrade(
     app: AppHandle,
 ) -> Result<bool, String> {
     let (m, i, v) = (manager.clone(), id.clone(), version.clone());
+    note_install(&name);
     let result = tauri::async_runtime::spawn_blocking(move || {
         let source = software::by_id(&m).ok_or_else(|| unknown_manager(&m))?;
         let mut progress = throttled(on_progress);
@@ -793,6 +817,8 @@ pub async fn software_upgrade(
     })
     .await
     .map_err(|e| e.to_string())?;
+    // Again at the end: the window to watch starts when the installer is done.
+    note_install(&name);
     if matches!(result, Ok(true)) {
         mark_updated(&app, &manager, &id, version.as_deref());
     }

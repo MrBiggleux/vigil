@@ -20,6 +20,7 @@ pub mod network;
 mod platform;
 pub mod sampler;
 pub mod services;
+pub mod shell;
 pub mod software;
 pub mod weekly;
 

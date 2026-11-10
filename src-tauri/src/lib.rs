@@ -18,6 +18,7 @@ mod history;
 mod language;
 mod perf;
 mod services;
+mod shell;
 mod software;
 mod storage;
 mod weekly;
@@ -148,6 +149,7 @@ pub fn run() {
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
             background::start_watcher(app.handle());
+            shell::start_watcher(app.handle());
             weekly::start_scheduler(app.handle());
             build_tray(app.handle())?;
             if std::env::args().any(|a| a == MINIMIZED_ARG) {
