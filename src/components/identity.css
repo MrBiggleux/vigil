@@ -1,0 +1,44 @@
+/* Identity card in an app's detail (Apps). Colours from the theme tokens only. */
+.id-card {
+  display: flex; flex-direction: column; gap: 10px; margin: 4px 0 12px; padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+}
+.id-head { display: flex; align-items: center; gap: 10px; }
+.id-head h4 { margin: 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+.id-synthesis { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text); }
+.id-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 18px; margin: 0; }
+.id-fields > div { min-width: 0; }
+.id-fields dt { font-size: 11px; color: var(--text-3); }
+.id-fields dd { margin: 1px 0 0; font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; }
+.id-sign.signed { color: var(--calm); }
+.id-sign.invalid, .id-sign.unsigned { color: var(--busy); }
+.id-sign.unknown { color: var(--text-3); }
+.id-path { padding: 0; font: inherit; color: var(--text); text-align: left; cursor: copy; border-bottom: 1px dashed var(--border-strong); }
+.id-path:hover { color: var(--accent); }
+.id-online {
+  margin: 0; padding: 10px 12px; border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.id-online p { margin: 0; font-size: 13px; line-height: 1.55; }
+.id-online footer { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11.5px; color: var(--text-3); }
+.id-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.id-privacy { flex: 1 1 260px; }
+.id-package { margin: 0; }
+.id-caution {
+  padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--busy) 45%, transparent);
+  background: color-mix(in srgb, var(--busy) 9%, transparent);
+}
+.id-caution strong { font-size: 12.5px; color: var(--busy); }
+.id-caution p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; }
+/* "À vérifier": on the card and on the app row. */
+.id-pill {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  white-space: nowrap; color: var(--busy); background: color-mix(in srgb, var(--busy) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--busy) 40%, transparent);
+}
+.name-text .id-pill { margin-left: 8px; }
+/* Loading: a soft shimmer that only moves a gradient (no layout). */
+.id-skeleton { height: 12px; width: 55%; border-radius: 6px; background: linear-gradient(90deg, var(--surface-hover), var(--border), var(--surface-hover)); background-size: 200% 100%; animation: id-shimmer 1.2s linear infinite; }
+.id-skeleton.wide { width: 85%; }
+.id-skeleton.short { width: 30%; }
+@keyframes id-shimmer { to { background-position: -200% 0; } }

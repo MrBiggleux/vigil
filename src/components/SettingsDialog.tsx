@@ -6,6 +6,7 @@ import { softwareApi } from "../lib/software";
 import { AiSettingsForm } from "./AiSettingsForm";
 import { SettingsIcon, SlidersIcon, SparkleIcon, UpdateIcon } from "./Icons";
 import { Modal } from "./Modal";
+import { setIdentitySettings, useIdentitySettings } from "../lib/identity";
 import { num } from "../lib/format";
 import { i18n, LANGUAGES, systemLocale, useT, usePreference, type Preference } from "../i18n";
 import { Select, type SelectOption } from "./Select";
@@ -142,12 +143,33 @@ function General({ interval, onIntervalChange }: { interval: number; onIntervalC
 
       <WeeklySetting />
 
+      <IdentitySetting />
+
       <h3>{liveTitle}</h3>
       <LiveControl compact />
 
       <h3>{s.window}</h3>
       <p className="muted small">{s.windowHint}</p>
     </section>
+  );
+}
+
+/** Online descriptions of unknown apps (off by default). */
+function IdentitySetting() {
+  const t = useT().identity.settings;
+  const s = useIdentitySettings();
+  return (
+    <>
+      <h3>{t.title}</h3>
+      <label className="toggle">
+        <input type="checkbox" checked={s.onlineAuto} onChange={(e) => setIdentitySettings({ ...s, onlineAuto: e.target.checked })} />
+        <span className="toggle-track" />
+        <div>
+          <strong>{t.toggle}</strong>
+          <small>{t.hint}</small>
+        </div>
+      </label>
+    </>
   );
 }
 

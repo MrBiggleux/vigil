@@ -14,6 +14,9 @@ import { useT, type Messages } from "../i18n";
 import { bgFigures, bgLabel, bgTip, shortDuration } from "../lib/background";
 import "./background.css";
 import "./proctable.css";
+import { IdentityCard } from "../components/IdentityCard";
+import { identityApi, previewExe, setPreviewApps, useIdentityFlags, type ExeIdentity } from "../lib/identity";
+import { isDesktop } from "../lib/backend";
 import { gridTemplate, minRowWidth, sortRows, useColumnWidths, useProcSort, type ProcColumn } from "../lib/procTable";
 
 type Scope = "all" | "mine" | "background";
@@ -110,6 +113,18 @@ export function Apps({ report, history, appHistory, onAskAi }: { report: Report;
   const [paused, setPaused] = useState(false);
   const perApp = report.network.perApp;
   const [resorts, setResorts] = useState(0);
+  const flagList = useIdentityFlags();
+  const flagged = useMemo(() => new Map(flagList.map((f) => [f.key, f.reason])), [flagList]);
+  // Preview only: the simulated identity cards are built from the simulated apps.
+  const latestApps = useRef(report.apps);
+  latestApps.current = report.apps;
+  useEffect(() => {
+    if (isDesktop) return;
+    setPreviewApps((key) => {
+      const a = latestApps.current.find((x) => x.key === key);
+      return a ? { name: a.displayName, description: a.description } : null;
+    });
+  }, []);
   const frozen = useRef<{ order: Map<string, number>; resorts: number }>({ order: new Map(), resorts: -1 });
 
   // React tip: useMemo is like a pure Angular pipe — recomputed only when inputs change.
@@ -225,6 +240,9 @@ export function Apps({ report, history, appHistory, onAskAi }: { report: Report;
                       )}
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
+                      {flagged.has(app.key) && (
+                        <span className="id-pill" title={flagged.get(app.key)}>{t.identity.caution.pill}</span>
+                      )}
                       {app.background && (
                         <span
                           className={`bg-pill ${app.background.activity !== "service" ? "forced" : ""}`}
@@ -266,7 +284,7 @@ export function Apps({ report, history, appHistory, onAskAi }: { report: Report;
                             <SparkleIcon width={13} height={13} /> {m.askAbout(app.displayName)}
                           </button>
                         </div>
-                        {app.description && <p className="muted">{app.description}</p>}
+                        <IdentityCard appKey={app.key} />
                         {app.tip && <p className="tip">💡 {app.tip}</p>}
                         <p className="muted small">
                           {m.ramShare(pct(ratio(app.memory, total), 1), m.categories[app.category])}
@@ -449,6 +467,43 @@ function useProcessDetails(processes: ProcessInfo[]): Map<number, ProcessDetails
   return details;
 }
 
+/**
+ * Description, publisher and signature of each process, for the tooltips.
+ * Asked once per set of processes, like the command lines.
+ */
+function useExeIdentities(app: AppGroup): Map<number, ExeIdentity> {
+  const [ids, setIds] = useState<Map<number, ExeIdentity>>(() => new Map());
+  const pids = app.processes.map((p) => p.pid).join(",");
+  useEffect(() => {
+    let live = true;
+    if (!isDesktop) {
+      const one = previewExe(app.key);
+      setIds(new Map(one ? app.processes.map((p) => [p.pid, { ...one, pid: p.pid }]) : []));
+      return;
+    }
+    identityApi
+      .exes(pids ? pids.split(",").map(Number) : [])
+      .then((list) => live && setIds(new Map(list.map((x) => [x.pid, x]))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the pid list is the dependency
+  }, [pids]);
+  return ids;
+}
+
+function exeTip(exe: string | null | undefined, id: ExeIdentity | undefined, t: Messages): string | undefined {
+  const s = t.identity.sign;
+  const lines = [
+    exe ?? null,
+    id?.description ?? null,
+    id?.company ? t.identity.tooltip.publisher(id.company) : null,
+    id ? (id.signState === "signed" ? (id.signer ? s.signed(id.signer) : s.signedNoName) : s[id.signState]) : null,
+  ].filter(Boolean);
+  return lines.length ? lines.join("\n") : undefined;
+}
+
 interface PendingEnd {
   pids: number[];
   tree: boolean;
@@ -464,6 +519,7 @@ function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const details = useProcessDetails(app.processes);
+  const exes = useExeIdentities(app);
   const { widths, resize, reset } = useColumnWidths();
   const { sort, toggle, clear } = useProcSort();
   // Sorted before cutting to 15, so "biggest first" shows the real biggest.
@@ -567,7 +623,7 @@ function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
           <span />
         </div>
         {rows.map((p) => (
-          <div key={p.pid} className="proc-row" title={p.exe ?? undefined}>
+          <div key={p.pid} className="proc-row" title={exeTip(p.exe, exes.get(p.pid), t)}>
             <span className="proc-name-cell" style={{ paddingLeft: tree ? Math.min(p.depth, 6) * 16 : 0 }}>
               <span className="ellipsis proc-name">
                 {tree && p.depth > 0 && <span className="tree-elbow">└</span>}

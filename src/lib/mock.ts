@@ -53,6 +53,7 @@ const SEEDS: Seed[] = [
   { key: "onedrive", name: "Microsoft OneDrive", category: "background", processes: 1, memory: 120 * MB, cpu: 0.2, texts: "onedrive", net: 1_400_000 },
   { key: "searchindexer", name: "Windows Search indexer", category: "background", processes: 1, memory: 60 * MB, cpu: 0.6, texts: "search", bg: { activity: "indexing" } },
   { key: "spotify", name: "Spotify", category: "media", processes: 6, memory: 330 * MB, cpu: 0.5, texts: "spotify", net: 40_000 },
+  { key: "quicktool", name: "QuickTool", category: "other", processes: 1, memory: 38 * MB, cpu: 0.3 },
   { key: "corporateagent", name: "CorporateAgent", category: "other", processes: 2, memory: 95 * MB, cpu: 0.8, bg: { activity: "service" } },
 ];
 

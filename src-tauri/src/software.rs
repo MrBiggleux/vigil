@@ -117,6 +117,24 @@ pub struct SoftwareState {
 }
 
 impl SoftwareState {
+    /// The package of the last scan whose name matches an installed program
+    /// (winget lists programs under their "DisplayName"), for identity cards.
+    pub fn find_package(&self, name: &str) -> Option<software::Package> {
+        let cache = self.cache.lock().ok()?;
+        let apps = &cache.as_ref()?.apps;
+        let n = name.trim().to_lowercase();
+        apps.iter()
+            .map(|a| &a.package)
+            .find(|p| p.name.to_lowercase() == n)
+            .or_else(|| {
+                apps.iter().map(|a| &a.package).find(|p| {
+                    let pn = p.name.to_lowercase();
+                    pn.len() >= 6 && (n.starts_with(&pn) || pn.starts_with(&n))
+                })
+            })
+            .cloned()
+    }
+
     pub fn load(app: &AppHandle) -> Self {
         let dir = app.path().app_data_dir().ok();
         let read = |name: &str| {

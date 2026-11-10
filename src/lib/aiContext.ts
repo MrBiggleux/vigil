@@ -5,6 +5,7 @@
 // Deliberately NOT included: machine name, executable paths, command lines,
 // user names.
 
+import { cachedIdentity } from "./identity";
 import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
 import { bytes, duration, pct, ratio, rate } from "./format";
@@ -173,6 +174,18 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     push(`Focus app: ${app.displayName}`);
     if (app.description) push(`What it is: ${app.description}`);
+    // Identity card, if it was opened: facts only, never the file path.
+    const card = cachedIdentity(app.key);
+    if (card) {
+      const f = card.facts;
+      if (f?.version.product) push(`Product: ${f.version.product}`);
+      if (f?.version.company) push(`Publisher: ${f.version.company}`);
+      if (f) push(`Signature: ${f.signature.state}${f.signature.signer ? ` (${f.signature.signer})` : ""}; location: ${f.location}`);
+      if (f?.installed) push(`Installed program: ${f.installed.name}`);
+      if (card.packageDescription) push(`Package description: ${card.packageDescription}`);
+      if (card.online?.found) push(`Encyclopedia: ${card.online.extract ?? card.online.description}`);
+      if (card.caution) push(`Vigil's caution: ${card.caution.reason}`);
+    }
     push(`Footprint: ${app.summary}`);
     push(`Its processes (pid | CPU | RAM | virtual | running for):`);
     app.processes.slice(0, 15).forEach((p) =>

@@ -13,7 +13,7 @@ sys-locale = "0.3"
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_NetworkManagement_IpHelper", "Win32_System_Diagnostics_Etw", "Win32_System_Time", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_NetworkManagement_IpHelper", "Win32_System_Diagnostics_Etw", "Win32_System_Time", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
 wmi = "0.18"
 windows-link = "0.2"
 winreg = "0.56"

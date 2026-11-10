@@ -15,6 +15,7 @@ mod ai;
 mod background;
 mod health;
 mod history;
+mod identity;
 mod language;
 mod optimizer;
 mod perf;
@@ -148,10 +149,12 @@ pub fn run() {
             app.manage(weekly::WeeklyState::load(app.handle()));
             app.manage(optimizer::OptimizerState::load(app.handle()));
             app.manage(software::SoftwareState::load(app.handle()));
+            app.manage(identity::IdentityState::load(app.handle()));
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
             background::start_watcher(app.handle());
             shell::start_watcher(app.handle());
+            identity::start_watcher(app.handle());
             weekly::start_scheduler(app.handle());
             build_tray(app.handle())?;
             if std::env::args().any(|a| a == MINIMIZED_ARG) {
@@ -177,6 +180,13 @@ pub fn run() {
             language::language_set,
             latest_report,
             process_details,
+            identity::app_identity,
+            identity::app_identity_package,
+            identity::app_identity_online,
+            identity::exe_identities,
+            identity::identity_settings,
+            identity::identity_set_settings,
+            identity::identity_flags,
             refresh_interval,
             set_refresh_interval,
             ai::ai_get_settings,

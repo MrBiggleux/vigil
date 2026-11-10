@@ -12,6 +12,7 @@ import { ai } from "./ai";
 import { timeline } from "./timeline";
 import { weekly } from "./weekly";
 import { background } from "./background";
+import { identity } from "./identity";
 import { optimizer } from "./optimizer";
 
-export const en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai, timeline, weekly, background, optimizer };
+export const en = { common, overview, apps, memory, storage, updates, services, system, insights, activity, ai, timeline, weekly, background, optimizer, identity };

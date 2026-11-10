@@ -11,6 +11,7 @@ pub mod format;
 pub mod health;
 pub mod history;
 pub mod i18n;
+pub mod identity;
 pub mod insights;
 pub mod inventory;
 pub mod journal;
