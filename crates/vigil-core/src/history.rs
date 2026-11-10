@@ -52,6 +52,12 @@ const EPISODE_BRIDGE_MS: u64 = 3 * SAMPLE_EVERY_MS;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppEntry(pub String, pub f32, pub u64, pub u64, pub u64);
 
+/// Background work forced on the PC during a line: processor %, disk KB/s and
+/// the busiest activity (`background::Activity` key). Written as an array:
+/// `[34.2,5100,"configManager"]`. Absent in files written before it existed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BgEntry(pub f32, pub u64, pub Option<String>);
+
 /// One line of the history: averages over the 15 s that end at `t`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sample {
@@ -73,6 +79,9 @@ pub struct Sample {
     pub s: u64,
     /// The apps that mattered.
     pub a: Vec<AppEntry>,
+    /// Background work, when there was some (see [`BgEntry`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b: Option<BgEntry>,
 }
 
 /// A file holds sample lines and, when an app first appears in it, a line
@@ -109,6 +118,9 @@ pub struct Accumulator {
     received: f64,
     sent: f64,
     apps: HashMap<String, AppAcc>,
+    bg_cpu: f64,
+    bg_disk: f64,
+    bg_by: HashMap<&'static str, f64>,
 }
 
 impl Accumulator {
@@ -126,6 +138,15 @@ impl Accumulator {
         }
         self.received += snap.network.received as f64;
         self.sent += snap.network.sent as f64;
+        for p in snap.apps.iter().flat_map(|a| &a.processes) {
+            let Some(b) = p.background.filter(|b| b.is_managed()) else {
+                continue;
+            };
+            let disk = (p.disk_read + p.disk_write) as f64;
+            self.bg_cpu += p.cpu as f64;
+            self.bg_disk += disk;
+            *self.bg_by.entry(b.activity.key()).or_default() += p.cpu as f64 + disk / MB as f64;
+        }
         for app in &snap.apps {
             let disk = (app.disk_read + app.disk_write) as f64;
             self.disk += disk;
@@ -198,7 +219,18 @@ impl Accumulator {
                 .then_with(|| x.key.cmp(&y.key))
         });
 
+        let bg_cpu = avg(acc.bg_cpu).min(100.0);
+        let bg_disk = avg(acc.bg_disk);
+        let b = (bg_cpu >= 0.5 || bg_disk >= 100.0 * KB as f64).then(|| {
+            let main = acc
+                .bg_by
+                .iter()
+                .max_by(|x, y| x.1.total_cmp(y.1))
+                .map(|(k, _)| (*k).to_owned());
+            BgEntry(round1(bg_cpu), (bg_disk / KB as f64).round() as u64, main)
+        });
         let sample = Sample {
+            b,
             t,
             c: round1(avg(acc.cpu)),
             m: round1(avg(acc.memory)),
@@ -390,6 +422,10 @@ pub struct Point {
     pub disk: Option<u64>,
     pub received: Option<u64>,
     pub sent: Option<u64>,
+    /// Background work forced on the PC: processor %, disk bytes/s. `None` where
+    /// unknown (nothing measured, or files from before it was recorded).
+    pub background: Option<f32>,
+    pub background_disk: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -434,6 +470,51 @@ pub struct Episode {
     /// "Why", in plain words.
     pub detail: String,
     pub culprits: Vec<AppFigures>,
+    /// Background work forced on the PC caused most of it.
+    pub background: Option<BgCause>,
+}
+
+/// The background activity behind a slowdown: its key
+/// (`background::Activity`), name and average processor share.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BgCause {
+    pub activity: String,
+    pub name: String,
+    pub cpu: f32,
+}
+
+/// Background work explains a processor slowdown when it took at least this
+/// share of the processor's average load…
+const BG_CAUSE_SHARE: f64 = 0.5;
+/// …and at least this much of the processor.
+const BG_CAUSE_MIN: f64 = 15.0;
+
+fn background_cause(run: &[&Sample]) -> Option<BgCause> {
+    let n = run.len() as f64;
+    let cpu = run.iter().map(|s| s.c as f64).sum::<f64>() / n;
+    let bg = run
+        .iter()
+        .filter_map(|s| s.b.as_ref())
+        .map(|b| b.0 as f64)
+        .sum::<f64>()
+        / n;
+    if bg < BG_CAUSE_MIN || bg < cpu * BG_CAUSE_SHARE {
+        return None;
+    }
+    let mut by: HashMap<&str, f64> = HashMap::new();
+    for b in run.iter().filter_map(|s| s.b.as_ref()) {
+        if let Some(k) = &b.2 {
+            *by.entry(k.as_str()).or_default() += b.0 as f64;
+        }
+    }
+    let key = by.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))?.0;
+    let activity = crate::background::Activity::from_key(key)?;
+    Some(BgCause {
+        activity: key.to_owned(),
+        name: activity.name().to_owned(),
+        cpu: round1(bg),
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -457,6 +538,8 @@ pub struct Moment {
     pub point: Point,
     pub apps: Vec<AppFigures>,
     pub episode: Option<Episode>,
+    /// Background work forced on the PC at that moment.
+    pub background: Option<BgCause>,
 }
 
 fn point_of(s: &Sample) -> Point {
@@ -469,6 +552,8 @@ fn point_of(s: &Sample) -> Point {
         disk: Some(s.d * KB),
         received: Some(s.r * KB),
         sent: Some(s.s * KB),
+        background: Some(s.b.as_ref().map_or(0.0, |b| b.0)),
+        background_disk: Some(s.b.as_ref().map_or(0, |b| b.1 * KB)),
     }
 }
 
@@ -502,6 +587,8 @@ pub fn timeline(stored: &Stored, from: u64, to: u64, max_points: usize) -> Timel
         d: f64,
         r: f64,
         s: f64,
+        bc: f64,
+        bd: f64,
     }
     let mut sums = vec![Sum::default(); n];
     let first = to.saturating_sub(n as u64 * step);
@@ -522,6 +609,10 @@ pub fn timeline(stored: &Stored, from: u64, to: u64, max_points: usize) -> Timel
         b.d += s.d as f64;
         b.r += s.r as f64;
         b.s += s.s as f64;
+        if let Some(bg) = &s.b {
+            b.bc += bg.0 as f64;
+            b.bd += bg.1 as f64;
+        }
     }
     let points = sums
         .iter()
@@ -538,6 +629,8 @@ pub fn timeline(stored: &Stored, from: u64, to: u64, max_points: usize) -> Timel
                     disk: None,
                     received: None,
                     sent: None,
+                    background: None,
+                    background_disk: None,
                 };
             }
             let n = b.n as f64;
@@ -550,6 +643,8 @@ pub fn timeline(stored: &Stored, from: u64, to: u64, max_points: usize) -> Timel
                 disk: Some((b.d / n) as u64 * KB),
                 received: Some((b.r / n) as u64 * KB),
                 sent: Some((b.s / n) as u64 * KB),
+                background: Some(round1(b.bc / n)),
+                background_disk: Some((b.bd / n) as u64 * KB),
             }
         })
         .collect();
@@ -693,7 +788,7 @@ fn episode(stored: &Stored, run: &[&Sample]) -> Option<Episode> {
         })
         .collect();
     let who = format::list(&named);
-    let (title, mut detail) = match main {
+    let (mut title, mut detail) = match main {
         Strain::Cpu => {
             let level = format::pct(avg(&|s| s.c));
             (
@@ -774,7 +869,24 @@ fn episode(stored: &Stored, run: &[&Sample]) -> Option<Episode> {
         detail.push_str(&extra);
     }
 
+    let background = (main == Strain::Cpu)
+        .then(|| background_cause(run))
+        .flatten();
+    if let Some(cause) = &background {
+        let share = format::pct(cause.cpu as f64);
+        let name = &cause.name;
+        title = crate::tr!(
+            format!("Processor saturated by background work: {name}"),
+            format!("Processeur saturé par une tâche en arrière-plan\u{a0}: {name}")
+        );
+        detail = crate::tr!(
+            format!("Cause: {name}, running in the background ({share} of the processor on average). {detail}"),
+            format!("Cause\u{a0}: {name}, en arrière-plan ({share} du processeur en moyenne). {detail}")
+        );
+    }
+
     Some(Episode {
+        background,
         from,
         to,
         strains,
@@ -816,11 +928,21 @@ pub fn moment(stored: &Stored, t: u64) -> Option<Moment> {
     let episode = episodes(stored)
         .into_iter()
         .find(|e| s.t >= e.from && s.t <= e.to);
+    let background = s.b.as_ref().and_then(|b| {
+        let key = b.2.as_deref()?;
+        let activity = crate::background::Activity::from_key(key)?;
+        (b.0 >= 1.0 || b.1 >= 1024).then(|| BgCause {
+            activity: key.to_owned(),
+            name: activity.name().to_owned(),
+            cpu: b.0,
+        })
+    });
     Some(Moment {
         t: s.t,
         point: point_of(s),
         apps,
         episode,
+        background,
     })
 }
 
@@ -839,6 +961,7 @@ mod tests {
             r: 0,
             s: 0,
             a: apps,
+            b: None,
         }
     }
 
@@ -854,6 +977,45 @@ mod tests {
     }
 
     const T0: u64 = 1_750_000_000_000;
+
+    #[test]
+    fn background_work_is_recorded_and_blamed() {
+        // A line written before background work was recorded still reads.
+        let old = r#"{"t":1,"c":10.0,"m":50.0,"mu":8000,"d":0,"r":0,"s":0,"a":[]}"#;
+        let mut st = Stored::default();
+        parse_into(old, 0, 10, &mut st);
+        assert_eq!(st.samples.len(), 1);
+        assert_eq!(st.samples[0].b, None);
+
+        // Five minutes at 95 % CPU, 70 points of it Configuration Manager.
+        let run: Vec<Sample> = (0..20)
+            .map(|i| {
+                let mut s = sample(T0 + i * SAMPLE_EVERY_MS, 95.0, 50.0, vec![]);
+                s.b = Some(BgEntry(70.0, 2000, Some("configManager".into())));
+                s
+            })
+            .collect();
+        let ep = &episodes(&stored(run.clone()))[0];
+        let cause = ep.background.as_ref().expect("background cause");
+        assert_eq!(cause.activity, "configManager");
+        assert_eq!(cause.cpu, 70.0);
+        assert!(ep.title.contains("Configuration Manager"));
+        let line = serde_json::to_string(&run[0]).unwrap();
+        assert!(
+            line.ends_with(r#""b":[70.0,2000,"configManager"]}"#),
+            "{line}"
+        );
+
+        // Background work that is only a small part of the load is not blamed.
+        let run: Vec<Sample> = (0..20)
+            .map(|i| {
+                let mut s = sample(T0 + i * SAMPLE_EVERY_MS, 95.0, 50.0, vec![]);
+                s.b = Some(BgEntry(10.0, 0, Some("windowsUpdate".into())));
+                s
+            })
+            .collect();
+        assert!(episodes(&stored(run))[0].background.is_none());
+    }
 
     #[test]
     fn civil_dates() {

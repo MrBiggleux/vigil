@@ -3,6 +3,8 @@
 
 use serde::Serialize;
 
+use crate::background::{Background, BackgroundView};
+
 /// Static facts about the machine. Cheap to resend with every report.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +136,10 @@ pub struct ProcessInfo {
     pub command_line: String,
     /// Depth in the app's process tree (0 = the app's main process).
     pub depth: u32,
+    /// Background work (service, IT agent, Windows maintenance), with the
+    /// agent that launched it. None for the person's own programs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -166,6 +172,10 @@ pub struct AppGroup {
     pub disk_read: u64,
     pub disk_write: u64,
     pub net: NetUsage,
+    /// See `ProcessInfo::background`: the busy managed activity, or
+    /// "background service" when the whole app runs in the background.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
     pub process_count: usize,
     /// One plain-English sentence describing the app's footprint.
     pub summary: String,
@@ -230,6 +240,8 @@ pub struct Report {
     pub snapshot: Snapshot,
     pub insights: Vec<Insight>,
     pub health: Health,
+    /// Background work right now, and the episodes that just ended.
+    pub background: BackgroundView,
 }
 
 pub(crate) fn percent(part: u64, whole: u64) -> f64 {

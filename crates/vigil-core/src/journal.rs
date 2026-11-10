@@ -105,7 +105,9 @@ impl Detector {
         for insight in report
             .insights
             .iter()
-            .filter(|i| i.severity >= Severity::Warning)
+            // Background work gets one event when its episode ends (see
+            // `background::episode_event`), not one when it starts.
+            .filter(|i| i.severity >= Severity::Warning && i.id != crate::background::INSIGHT_ID)
         {
             let t = self
                 .tracked
@@ -348,6 +350,7 @@ mod tests {
                 headline: String::new(),
                 subline: "All calm.".into(),
             },
+            background: Default::default(),
         }
     }
 

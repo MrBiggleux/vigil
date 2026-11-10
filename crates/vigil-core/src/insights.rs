@@ -35,6 +35,7 @@ struct Tick {
 pub struct InsightEngine {
     history: VecDeque<Tick>,
     leaks: crate::leaks::LeakWatch,
+    background: crate::background::BackgroundWatch,
 }
 
 impl InsightEngine {
@@ -53,11 +54,18 @@ impl InsightEngine {
         self.leaks.observe(snap);
         insights.extend(self.leaks.insights());
         self.network_rules(snap, &mut insights);
+        self.background.observe(snap);
+        insights.extend(self.background.insight(snap.timestamp_ms));
 
         // Most severe first; stable sort keeps rule order within a severity.
         insights.sort_by_key(|i| std::cmp::Reverse(i.severity));
         let health = health(snap, &insights);
         (insights, health)
+    }
+
+    /// Background work for the report (ended episodes are handed over once).
+    pub fn take_background(&mut self) -> crate::background::BackgroundView {
+        self.background.take_view()
     }
 
     fn record(&mut self, snap: &Snapshot) {
@@ -578,6 +586,7 @@ mod tests {
             started_at: 0,
             command_line: String::new(),
             depth: 0,
+            background: None,
         }
     }
 

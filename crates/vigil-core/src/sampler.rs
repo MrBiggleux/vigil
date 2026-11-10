@@ -21,6 +21,7 @@ pub struct Sampler {
     sys: System,
     networks: Networks,
     net: NetMeter,
+    facts: platform::FactsCache,
     machine: MachineInfo,
     last_refresh: Instant,
 }
@@ -55,6 +56,7 @@ impl Sampler {
             sys,
             networks: Networks::new_with_refreshed_list()?,
             net: NetMeter::new(),
+            facts: platform::FactsCache::default(),
             machine,
             last_refresh: Instant::now(),
         })
@@ -112,9 +114,15 @@ impl Sampler {
                     started_at: p.start_time(),
                     command_line: join_command_line(p.cmd()),
                     depth: 0,
+                    background: None,
                 }
             })
             .collect();
+
+        let mut processes = processes;
+        let pids: Vec<(u32, u64)> = processes.iter().map(|p| (p.pid, p.started_at)).collect();
+        let facts = self.facts.facts(&pids);
+        crate::background::classify(&mut processes, &facts);
 
         let total_memory = self.sys.total_memory();
         let apps = group_by_app(processes, total_memory);
@@ -323,6 +331,7 @@ pub fn group_by_app(processes: Vec<ProcessInfo>, total_memory: u64) -> Vec<AppGr
                 disk_read,
                 disk_write,
                 net,
+                background: crate::background::app_background(&procs),
                 process_count: procs.len(),
                 processes: procs,
             }
@@ -437,6 +446,7 @@ mod tests {
             started_at: 1000 + pid as u64,
             command_line: String::new(),
             depth: 0,
+            background: None,
         }
     }
 

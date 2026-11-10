@@ -2,6 +2,7 @@
 //! plain English. It has no UI dependency so it can be tested on its own and
 //! reused (tray app, CLI, background service…).
 
+pub mod background;
 pub mod catalog;
 pub mod cleanup;
 pub mod control;
@@ -51,6 +52,7 @@ impl Monitor {
             snapshot,
             insights,
             health,
+            background: self.engine.take_background(),
         }
     }
 }

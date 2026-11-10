@@ -45,6 +45,23 @@ pub struct WeekStats {
     pub important_updates: u32,
     /// Network data received + sent over the week, bytes.
     pub network: u64,
+    /// Episodes of background work forced on the PC (see `background`), and
+    /// their total duration.
+    pub background_episodes: u32,
+    pub background_ms: u64,
+}
+
+/// One background activity over the week.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWeek {
+    /// `background::Activity` key ("configManager").
+    pub activity: String,
+    pub episodes: u32,
+    pub ms: u64,
+    /// Written by `describe`, in the current language.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// One day of the week (local day).
@@ -186,6 +203,12 @@ pub enum Advice {
         title: String,
         summary: String,
     },
+    #[serde(rename_all = "camelCase")]
+    Background {
+        activity: String,
+        episodes: u32,
+        ms: u64,
+    },
     MeasureMore,
 }
 
@@ -196,7 +219,7 @@ impl Advice {
             Advice::HealthProblem { .. } | Advice::Restart { .. } | Advice::Anticipate { .. } => {
                 "system"
             }
-            Advice::Culprit { .. } => "timeline",
+            Advice::Culprit { .. } | Advice::Background { .. } => "timeline",
             Advice::Leak { .. } | Advice::CpuBound { .. } => "apps",
             Advice::MemoryBound { .. } => "memory",
             Advice::Updates { .. } => "updates",
@@ -236,6 +259,9 @@ pub struct WeeklyReport {
     pub top_memory: Vec<AppWeek>,
     pub top_network: Vec<AppWeek>,
     pub leaks: Vec<LeakSeen>,
+    /// Background work forced on the PC, busiest activity first.
+    #[serde(default)]
+    pub background: Vec<BackgroundWeek>,
     pub health: Vec<HealthPoint>,
     pub updates: Vec<PendingUpdate>,
     pub drive: Option<DriveWeek>,
@@ -249,6 +275,9 @@ pub struct WeeklyReport {
     pub subline: String,
     #[serde(default)]
     pub comparison: Option<String>,
+    /// "Background work forced on the PC slowed it down 4 times…".
+    #[serde(default)]
+    pub background_text: Option<String>,
     #[serde(default)]
     pub recommendations: Vec<Recommendation>,
 }
@@ -483,6 +512,29 @@ pub fn build(input: Input<'_>) -> WeeklyReport {
         .filter(|e| e.kind == EventKind::Problem)
         .count() as u32;
 
+    // Background work: one event per episode (and per long Group Policy run).
+    let mut background: Vec<BackgroundWeek> = Vec::new();
+    for (activity, ms) in week_events
+        .iter()
+        .filter_map(|e| e.subject.as_deref())
+        .filter_map(crate::background::parse_subject)
+    {
+        let key = activity.key();
+        match background.iter_mut().find(|b| b.activity == key) {
+            Some(b) => {
+                b.episodes += 1;
+                b.ms += ms;
+            }
+            None => background.push(BackgroundWeek {
+                activity: key.to_owned(),
+                episodes: 1,
+                ms,
+                name: String::new(),
+            }),
+        }
+    }
+    background.sort_by_key(|b| std::cmp::Reverse(b.ms));
+
     let health: Vec<HealthPoint> = input
         .health
         .map(|h| {
@@ -528,9 +580,11 @@ pub fn build(input: Input<'_>) -> WeeklyReport {
             .iter()
             .map(|s| (s.r + s.s) * KB * SAMPLE_EVERY_MS / 1000)
             .sum(),
+        background_episodes: background.iter().map(|b| b.episodes).sum(),
+        background_ms: background.iter().map(|b| b.ms).sum(),
     };
 
-    let advice = advise(
+    let mut advice = advise(
         &stats,
         &episodes,
         &culprits,
@@ -539,6 +593,25 @@ pub fn build(input: Input<'_>) -> WeeklyReport {
         &updates,
         input.drive.as_ref(),
     );
+    // Forced background work comes right after health problems and culprits.
+    if let Some(b) = background
+        .first()
+        .filter(|_| background_significant(&stats))
+    {
+        let at = advice
+            .iter()
+            .position(|a| !matches!(a, Advice::HealthProblem { .. } | Advice::Culprit { .. }))
+            .unwrap_or(advice.len());
+        advice.insert(
+            at,
+            Advice::Background {
+                activity: b.activity.clone(),
+                episodes: stats.background_episodes,
+                ms: stats.background_ms,
+            },
+        );
+        advice.truncate(MAX_ADVICE);
+    }
     let verdict = verdict_of(&stats, &health, input.drive.as_ref());
 
     let mut report = WeeklyReport {
@@ -557,6 +630,7 @@ pub fn build(input: Input<'_>) -> WeeklyReport {
         top_memory,
         top_network,
         leaks,
+        background,
         health,
         updates,
         drive: input.drive,
@@ -565,6 +639,7 @@ pub fn build(input: Input<'_>) -> WeeklyReport {
         headline: String::new(),
         subline: String::new(),
         comparison: None,
+        background_text: None,
         recommendations: Vec::new(),
     };
     describe(&mut report);
@@ -585,6 +660,7 @@ fn verdict_of(stats: &WeekStats, health: &[HealthPoint], drive: Option<&DriveWee
         Status::Problem
     } else if stats.slowdowns >= 3
         || stats.leaks > 0
+        || background_significant(stats)
         || stats.important_updates > 0
         || health
             .iter()
@@ -596,6 +672,13 @@ fn verdict_of(stats: &WeekStats, health: &[HealthPoint], drive: Option<&DriveWee
         Status::Good
     }
 }
+
+/// Background work worth telling IT about: several episodes, or a long total.
+fn background_significant(stats: &WeekStats) -> bool {
+    stats.background_episodes >= BACKGROUND_EPISODES || stats.background_ms >= BACKGROUND_MS
+}
+const BACKGROUND_EPISODES: u32 = 3;
+const BACKGROUND_MS: u64 = 20 * 60_000;
 
 fn advise(
     stats: &WeekStats,
@@ -798,7 +881,33 @@ pub fn describe(r: &mut WeeklyReport) {
             }
         });
 
+    for b in &mut r.background {
+        b.name = activity_name(&b.activity);
+    }
+    r.background_text = r.background.first().map(|b| {
+        let n = s.background_episodes;
+        let total = history::duration_text(s.background_ms);
+        tr!(
+            format!(
+                "Background work forced on the PC slowed it down {} ({total} in all), mostly {}.",
+                count(n, "time", "times"),
+                b.name
+            ),
+            format!(
+                "L'arrière-plan imposé a ralenti le PC {} ({total} au total), surtout {}.",
+                count(n, "fois", "fois"),
+                b.name
+            )
+        )
+    });
+
     r.recommendations = r.advice.iter().map(recommend).collect();
+}
+
+fn activity_name(key: &str) -> String {
+    crate::background::Activity::from_key(key)
+        .map(|a| a.name().to_owned())
+        .unwrap_or_else(|| key.to_owned())
 }
 
 fn recommend(a: &Advice) -> Recommendation {
@@ -823,6 +932,27 @@ fn recommend(a: &Advice) -> Recommendation {
                 )
             ),
         ),
+        Advice::Background { activity, episodes, ms } => {
+            let name = activity_name(activity);
+            let total = history::duration_text(*ms);
+            (
+                tr!(
+                    "Tell IT about the forced background work",
+                    "Signalez l'arrière-plan imposé au service informatique"
+                )
+                .into(),
+                tr!(
+                    format!(
+                        "Work started by IT or Windows ran in the background {} this week ({total} in all), mostly {name}. Copy this report and send it to IT: they can move these tasks outside working hours.",
+                        count(*episodes, "time", "times")
+                    ),
+                    format!(
+                        "Des tâches lancées par le service informatique ou par Windows ont tourné en arrière-plan {} cette semaine ({total} au total), surtout {name}. Copiez ce bilan pour le service informatique\u{202f}: il peut les décaler en dehors des heures de travail.",
+                        count(*episodes, "fois", "fois")
+                    )
+                ),
+            )
+        }
         Advice::Leak { name } => (
             tr!(format!("Restart {name} now and then"), format!("Redémarrez {name} de temps en temps")),
             tr!(
@@ -919,6 +1049,7 @@ mod tests {
             r: 10,
             s: 2,
             a: apps,
+            b: None,
         }
     }
 
@@ -1016,6 +1147,41 @@ mod tests {
         assert!(r.thin);
         assert!(r.headline.contains("only measured"));
         assert!(r.advice.contains(&Advice::MeasureMore));
+    }
+
+    #[test]
+    fn background_work_is_summed_and_reported_to_it() {
+        let st = stored(8, 0);
+        let ev = |at: u64, subject: &str| Event {
+            id: 0,
+            at_ms: at,
+            kind: EventKind::Problem,
+            level: EventLevel::Warning,
+            title: String::new(),
+            body: String::new(),
+            subject: Some(subject.into()),
+            read: false,
+        };
+        let events = [
+            ev(T0 + H, "bg-episode:configManager:600000"),
+            ev(T0 + 2 * H, "bg-episode:configManager:900000"),
+            ev(T0 + 3 * H, "bg-episode:groupPolicy:200000"),
+            ev(T0 + 4 * H, "bg-episode:windowsUpdate:300000"),
+        ];
+        let r = build(input(&st, &events, None));
+        assert_eq!(r.stats.background_episodes, 4);
+        assert_eq!(r.stats.background_ms, 2_000_000);
+        assert_eq!(r.background[0].activity, "configManager");
+        assert_eq!(r.background[0].episodes, 2);
+        assert_eq!(r.background[0].name, "Configuration Manager");
+        assert!(r
+            .advice
+            .iter()
+            .any(|a| matches!(a, Advice::Background { episodes: 4, .. })));
+        assert!(r
+            .background_text
+            .as_deref()
+            .is_some_and(|t| t.contains("4 times") && t.contains("Configuration Manager")));
     }
 
     #[test]

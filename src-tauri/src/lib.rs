@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 mod activity;
 mod ai;
+mod background;
 mod health;
 mod history;
 mod language;
@@ -143,6 +144,7 @@ pub fn run() {
             app.manage(software::SoftwareState::load(app.handle()));
             software::start_watcher(app.handle());
             health::start_watcher(app.handle());
+            background::start_watcher(app.handle());
             weekly::start_scheduler(app.handle());
             build_tray(app.handle())?;
             if std::env::args().any(|a| a == MINIMIZED_ARG) {
@@ -260,6 +262,7 @@ fn spawn_sampler(app: AppHandle, state: Arc<AppState>) {
                 ));
                 let report = monitor.tick();
                 activity::observe(&app, &report);
+                background::observe(&app, &report);
                 history::observe(&app, &report);
 
                 if let Some(tray) = app.tray_by_id(TRAY_ID) {
