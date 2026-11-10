@@ -89,6 +89,9 @@ export const apps = {
     endTreeDetail: (pid: number) => `Process ${pid} and all its child processes will be closed immediately.`,
     showMore: (n: number) => `Show ${n} more processes`,
     protectedNote: "Protected Windows processes are never ended.",
+    sortHint: "Click to sort; click again to reverse, a third time for the tree order",
+    resizeHint: "Drag to resize; double-click for the default width",
+    treeOrder: "Back to the tree order",
     ending: "Ending…",
   },
   /** Result of ending processes (src/lib/control.ts). */

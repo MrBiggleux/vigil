@@ -91,6 +91,9 @@ export const apps: typeof en = {
     endTreeDetail: (pid: number) => `Le processus ${pid} et tous ses processus enfants seront fermés immédiatement.`,
     showMore: (n: number) => `Afficher ${n} processus de plus`,
     protectedNote: "Les processus protégés de Windows ne sont jamais arrêtés.",
+    sortHint: "Cliquez pour trier ; une deuxième fois pour inverser, une troisième pour revenir à l'arborescence",
+    resizeHint: "Faites glisser pour redimensionner ; double-cliquez pour la largeur par défaut",
+    treeOrder: "Revenir à l'arborescence",
     ending: "Arrêt…",
   },
   endResult: {

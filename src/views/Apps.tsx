@@ -13,6 +13,8 @@ import type { AppGroup, NetUsage, ProcessDetails, ProcessInfo, Report } from "..
 import { useT, type Messages } from "../i18n";
 import { bgFigures, bgLabel, bgTip, shortDuration } from "../lib/background";
 import "./background.css";
+import "./proctable.css";
+import { gridTemplate, minRowWidth, sortRows, useColumnWidths, useProcSort, type ProcColumn } from "../lib/procTable";
 
 type Scope = "all" | "mine" | "background";
 const SCOPES: Scope[] = ["all", "mine", "background"];
@@ -462,7 +464,63 @@ function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const details = useProcessDetails(app.processes);
-  const rows = (showAll ? app.processes : app.processes.slice(0, 15)).map((p) => ({ ...p, ...details.get(p.pid) }));
+  const { widths, resize, reset } = useColumnWidths();
+  const { sort, toggle, clear } = useProcSort();
+  // Sorted before cutting to 15, so "biggest first" shows the real biggest.
+  const all = sortRows(
+    app.processes.map((p) => ({ ...p, ...details.get(p.pid) })),
+    sort,
+    perApp,
+  );
+  const rows = showAll ? all : all.slice(0, 15);
+  const tree = sort === null;
+
+  // React tip: pointer capture keeps the drag going even when the cursor leaves
+  // the thin handle; the width is saved once, when the button is released.
+  const startResize = (e: React.PointerEvent<HTMLSpanElement>, column: ProcColumn) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = widths[column];
+    let last = w0;
+    const move = (ev: PointerEvent) => {
+      last = w0 + ev.clientX - x0;
+      resize(column, last, false);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      resize(column, last, true);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+  };
+
+  const header = (column: ProcColumn, label: string, numeric = false) => {
+    const active = sort?.column === column;
+    return (
+      <span
+        className={`proc-th ${numeric ? "num" : ""} ${active ? "sorted" : ""}`}
+        role="columnheader"
+        aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
+      >
+        <button type="button" className="proc-sort" onClick={() => toggle(column)} title={pr.sortHint}>
+          <span className="ellipsis">{label}</span>
+          {active && <span className="sort-arrow">{sort.desc ? "↓" : "↑"}</span>}
+        </button>
+        <span
+          className="col-resizer"
+          aria-hidden
+          title={pr.resizeHint}
+          onPointerDown={(e) => startResize(e, column)}
+          onDoubleClick={() => reset(column)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      </span>
+    );
+  };
   const hasChildren = (pid: number) => app.processes.some((p) => p.parentPid === pid);
   const roots = app.processes.filter((p) => p.depth === 0).map((p) => p.pid);
 
@@ -492,22 +550,27 @@ function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
           {pr.endTask}
         </button>
         {result && <span className="muted small">{result}</span>}
+        {!tree && (
+          <button className="link small tree-order" onClick={clear}>
+            {pr.treeOrder}
+          </button>
+        )}
       </div>
-      <div className="proc-table">
-        <div className="proc-row proc-header">
-          <span>{pr.process}</span>
-          <span className="num">{pr.pid}</span>
-          <span className="num">{pr.cpu}</span>
-          <span className="num">{pr.memory}</span>
-          <span className="num">{pr.network}</span>
-          <span>{pr.commandLine}</span>
+      <div className="proc-table" style={{ "--proc-cols": gridTemplate(widths), "--proc-min": `${minRowWidth(widths)}px` } as React.CSSProperties}>
+        <div className="proc-row proc-header" role="row">
+          {header("name", pr.process)}
+          {header("pid", pr.pid, true)}
+          {header("cpu", pr.cpu, true)}
+          {header("memory", pr.memory, true)}
+          {header("network", pr.network, true)}
+          {header("commandLine", pr.commandLine)}
           <span />
         </div>
         {rows.map((p) => (
           <div key={p.pid} className="proc-row" title={p.exe ?? undefined}>
-            <span className="proc-name-cell" style={{ paddingLeft: Math.min(p.depth, 6) * 16 }}>
+            <span className="proc-name-cell" style={{ paddingLeft: tree ? Math.min(p.depth, 6) * 16 : 0 }}>
               <span className="ellipsis proc-name">
-                {p.depth > 0 && <span className="tree-elbow">└</span>}
+                {tree && p.depth > 0 && <span className="tree-elbow">└</span>}
                 {p.name}
               </span>
               {p.background && p.background.activity !== "service" && (
