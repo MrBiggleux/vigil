@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isDesktop } from "./backend";
 import { bytes, pct } from "./format";
 import { getT, intlTag } from "../i18n";
+import type { BgActivity } from "./types";
 
 export interface TimelinePoint {
   t: number;
@@ -16,6 +17,17 @@ export interface TimelinePoint {
   disk: number | null;
   received: number | null;
   sent: number | null;
+  /** Background work forced on the PC: processor %, disk bytes/s (null: unknown). */
+  background: number | null;
+  backgroundDisk: number | null;
+}
+
+/** The background activity behind a slowdown or present at a moment. */
+export interface BgCause {
+  /** `BgActivity` key. */
+  activity: string;
+  name: string;
+  cpu: number;
 }
 
 export interface Span {
@@ -44,6 +56,7 @@ export interface Episode {
   title: string;
   detail: string;
   culprits: AppFigures[];
+  background: BgCause | null;
 }
 
 export interface Timeline {
@@ -60,6 +73,7 @@ export interface Moment {
   point: TimelinePoint;
   apps: AppFigures[];
   episode: Episode | null;
+  background: BgCause | null;
 }
 
 /** The last timeline shown, for the AI context (read synchronously). */
@@ -93,12 +107,15 @@ interface MockEpisode {
   strain: Strain;
   level: number;
   culprits: [key: string, name: string, cpu: number, memoryGb: number][];
+  /** Background work behind it (`BgActivity` key) and its processor share. */
+  bg?: [activity: BgActivity, cpu: number];
 }
 
 const EPISODES: MockEpisode[] = [
   { ago: 47, minutes: 4, strain: "cpu", level: 94, culprits: [["ms-teams", "Microsoft Teams", 41, 1.8], ["chrome", "Google Chrome", 22, 2.7]] },
   { ago: 190, minutes: 12, strain: "memory", level: 94, culprits: [["devenv", "Visual Studio", 6, 3.4], ["chrome", "Google Chrome", 9, 2.9]] },
-  { ago: 26 * 60, minutes: 6, strain: "cpu", level: 97, culprits: [["msmpeng", "Microsoft Defender Antivirus", 63, 0.4]] },
+  { ago: 95, minutes: 5, strain: "cpu", level: 92, culprits: [["svchost", "Windows services", 46, 0.8], ["ccmexec", "Configuration Manager", 21, 0.2]], bg: ["groupPolicy", 64] },
+  { ago: 26 * 60, minutes: 6, strain: "cpu", level: 97, culprits: [["msmpeng", "Microsoft Defender Antivirus", 63, 0.4]], bg: ["defender", 63] },
   { ago: 3 * 24 * 60 + 130, minutes: 9, strain: "commit", level: 93, culprits: [["vmmem", "Virtual machines (WSL / Docker)", 4, 5.1], ["devenv", "Visual Studio", 3, 3.2]] },
 ];
 
@@ -136,7 +153,8 @@ function measured(t: number): boolean {
 }
 
 function mockPoint(t: number): TimelinePoint {
-  if (!measured(t)) return { t, cpu: null, memory: null, memoryUsed: null, commit: null, disk: null, received: null, sent: null };
+  if (!measured(t))
+    return { t, cpu: null, memory: null, memoryUsed: null, commit: null, disk: null, received: null, sent: null, background: null, backgroundDisk: null };
   const e = episodeAt(t);
   let cpu = 13 + 6 * Math.sin(t / (53 * MIN)) + 4 * Math.sin(t / (11 * MIN)) + 7 * noise(t, 1) ** 2;
   let memory = 68 + 7 * Math.sin(t / (3 * HOUR)) + 2 * noise(t, 2);
@@ -145,6 +163,15 @@ function mockPoint(t: number): TimelinePoint {
   if (e?.strain === "memory") memory = e.level - 2 + 3 * noise(t, 5);
   if (e?.strain === "commit") commit = e.level - 2 + 3 * noise(t, 6);
   const burst = noise(t, 7) > 0.97 ? 12 * MB * noise(t, 11) : 0;
+  // Background work: a little all the time, the episode's share, and the
+  // Configuration Manager deployment of the last few minutes (see mock.ts).
+  let background = 0.6 + 1.5 * noise(t, 12) ** 2;
+  if (e?.bg) background = e.bg[1] - 3 + 6 * noise(t, 13);
+  const deploying = t > Date.now() - 3 * MIN;
+  if (deploying) {
+    background = 30 + 6 * noise(t, 14);
+    cpu = Math.max(cpu, background + 12);
+  }
   return {
     t,
     cpu: Math.max(1, Math.min(100, cpu)),
@@ -154,6 +181,8 @@ function mockPoint(t: number): TimelinePoint {
     disk: 1.5 * MB + 3 * MB * noise(t, 8) + burst,
     received: 150_000 + 500_000 * noise(t, 9) ** 3,
     sent: 30_000 + 60_000 * noise(t, 10),
+    background,
+    backgroundDisk: deploying ? 40 * MB : 200_000 * noise(t, 15),
   };
 }
 
@@ -169,9 +198,10 @@ function mockEpisode(e: MockEpisode): Episode {
     peakCpu: e.strain === "cpu" ? e.level + 3 : 40,
     peakMemory: e.strain === "memory" ? e.level + 1 : 75,
     peakCommit: e.strain === "commit" ? e.level + 1 : 65,
-    title: t.title,
-    detail: t.detail(pct(e.level), `${e.minutes} min`, list),
+    title: e.bg ? getT().background.timeline.causeTitle(getT().background.activities[e.bg[0]].name) : t.title,
+    detail: (e.bg ? `${getT().background.timeline.causeDetail(getT().background.activities[e.bg[0]].name, pct(e.bg[1]))} ` : "") + t.detail(pct(e.level), `${e.minutes} min`, list),
     culprits: e.culprits.map(([key, name, cpu, gb]) => ({ key, name, cpu, memory: gb * GB, disk: 0, net: 0 })),
+    background: e.bg ? { activity: e.bg[0], name: getT().background.activities[e.bg[0]].name, cpu: e.bg[1] } : null,
   };
 }
 
@@ -217,5 +247,7 @@ function mockMoment(t: number): Moment | null {
     if (!apps.some((a) => a.key === c[0])) apps.push({ key: c[0], name: c[1], cpu: c[2], memory: c[3] * GB, disk: 0, net: 0 });
   }
   apps.sort((a, b) => b.cpu - a.cpu || b.memory - a.memory);
-  return { t: s, point, apps, episode: e ? mockEpisode(e) : null };
+  const bgKey: BgActivity | null = e?.bg?.[0] ?? (s > Date.now() - 3 * MIN ? "configManager" : null);
+  const background = bgKey ? { activity: bgKey, name: getT().background.activities[bgKey].name, cpu: point.background ?? 0 } : null;
+  return { t: s, point, apps, episode: e ? mockEpisode(e) : null, background };
 }

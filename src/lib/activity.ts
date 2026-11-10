@@ -128,6 +128,7 @@ const preview = {
   /** Built on demand, so the texts follow the current language. */
   events: (): ActivityEvent[] => {
     const p = getT().activity.preview;
+    const b = getT().background.preview;
     const elsewhere = `\n\n${p.elsewhere}`;
     return [
       ev(1, 26 * 60 * min, "action", "success", p.cleaned.title, p.cleaned.body),
@@ -150,6 +151,12 @@ const preview = {
         "Microsoft Teams, Slack, Zoom Workplace\n\nMicrosoft Teams: 24295.605.3225.8804 → 24310.711.3237.1015\nSlack: 4.41.97 → 4.41.105\nZoom Workplace: 6.2.11 → 6.3.0" +
           elsewhere,
       ),
+      // Background work forced on the PC: one event per episode, and a long Group Policy run.
+      {
+        ...ev(13, 95 * min, "problem", "warning", b.episode.title, b.episode.body),
+        subject: "bg-episode:configManager:660000",
+      },
+      { ...ev(14, 5 * 60 * min, "problem", "info", b.policy.title, b.policy.body), subject: "bg-episode:groupPolicy:200000" },
     ];
   },
   live: () => {

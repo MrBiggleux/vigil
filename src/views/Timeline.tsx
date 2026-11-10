@@ -7,7 +7,9 @@ import { intlTag, useT } from "../i18n";
 import { useActivity } from "../lib/activity";
 import { bytes, pct, rate } from "../lib/format";
 import { historyApi, type Episode, type Moment, type Timeline as TimelineData } from "../lib/history";
+import type { BgActivity } from "../lib/types";
 import "./timeline.css";
+import "./background.css";
 
 type Range = "h1" | "h6" | "h24" | "d7";
 const RANGES: Record<Range, number> = { h1: 3600_000, h6: 6 * 3600_000, h24: 24 * 3600_000, d7: 7 * 24 * 3600_000 };
@@ -97,8 +99,12 @@ export function Timeline({ onAskAi }: { onAskAi: RequestAi }) {
       { id: "memory", label: c.memory, color: "var(--m-memory)", values: p.map((x) => x.memory) },
     ];
     if (p.some((x) => x.commit !== null)) s.push({ id: "commit", label: c.commit, color: "var(--m-memory)", values: p.map((x) => x.commit), dashed: true });
+    // Part of the processor line: the same colour, dashed (like virtual memory for memory).
+    if (p.some((x) => (x.background ?? 0) >= 1))
+      s.push({ id: "bg", label: all.background.timeline.series, color: "var(--m-cpu)", values: p.map((x) => x.background), dashed: true });
     return s;
-  }, [data, t]);
+  }, [data, t, all]);
+  const hasBg = load.some((s) => s.id === "bg");
   const io: Series[] = useMemo(() => {
     const p = data?.points ?? [];
     return [
@@ -182,7 +188,10 @@ export function Timeline({ onAskAi }: { onAskAi: RequestAi }) {
                 onPick={pick}
                 selected={selected}
               />
-              <p className="muted small tl-hint">{t.charts.loadHint}</p>
+              <p className="muted small tl-hint">
+                {t.charts.loadHint}
+                {hasBg && ` ${all.background.timeline.seriesHint}`}
+              </p>
             </section>
 
             <section className="card">
@@ -224,6 +233,7 @@ export function Timeline({ onAskAi }: { onAskAi: RequestAi }) {
                           {e.strains.map((s) => (
                             <span key={s} className={`tl-strain ${s}`}>{t.episodes.strains[s]}</span>
                           ))}
+                          {e.background && <span className="bg-cause">{all.background.timeline.cause}</span>}
                         </span>
                         <p>{e.detail}</p>
                       </button>
@@ -244,7 +254,8 @@ export function Timeline({ onAskAi }: { onAskAi: RequestAi }) {
 }
 
 function MomentPanel({ moment, picked, when }: { moment: Moment | null | "loading"; picked: number | null; when: (ms: number) => string }) {
-  const t = useT().timeline;
+  const all = useT();
+  const t = all.timeline;
   const { events } = useActivity();
   const nearby = useMemo(
     () =>
@@ -287,6 +298,15 @@ function MomentPanel({ moment, picked, when }: { moment: Moment | null | "loadin
                 color="var(--m-net, var(--series-4))"
               />
             </div>
+
+            {moment.background && (
+              <p className="bg-line">
+                {all.background.timeline.moment(
+                  all.background.activities[moment.background.activity as BgActivity]?.name ?? moment.background.name,
+                  pct(moment.background.cpu),
+                )}
+              </p>
+            )}
 
             {moment.episode && (
               <div className="tl-why">

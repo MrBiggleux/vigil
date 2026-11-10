@@ -138,12 +138,12 @@ export const ai = {
   /** Suggestion chips in the empty panel, per view. */
   suggestions: {
     overview: ["Why does my PC feel slow right now?", "What should I close first?", "Is anything abnormal?"],
-    apps: ["Which app is the biggest problem?", "Which of these can I safely close?", "Why so many processes?"],
+    apps: ["Which app is the biggest problem?", "What is running in the background right now?", "Which of these can I safely close?"],
     memory: ["Do I need more RAM?", "Why is so much memory in use?", "Should I change my page file?"],
     updates: ["Which updates are important?", "Is it safe to update everything now?", "Which apps do I rarely need?"],
     services: ["Which services can I set to Manual?", "What is this third-party service?", "Is anything here slowing my PC?"],
     activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
-    timeline: ["Why was my PC slow this afternoon?", "Which app causes most slowdowns?", "Is there a pattern in these slowdowns?"],
+    timeline: ["Why was my PC slow this afternoon?", "Did IT tasks in the background slow me down?", "Is there a pattern in these slowdowns?"],
     system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
     storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
     insights: ["Which of these matters most?", "Explain these observations simply"],

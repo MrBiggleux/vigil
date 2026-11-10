@@ -150,8 +150,8 @@ export const ai: typeof en = {
     ],
     apps: [
       "Quelle application pose le plus de problèmes ?",
+      "Qu'est-ce qui tourne en arrière-plan en ce moment ?",
       "Lesquelles puis-je fermer sans risque ?",
-      "Pourquoi autant de processus ?",
     ],
     memory: [
       "Ai-je besoin de plus de mémoire vive ?",
@@ -169,7 +169,7 @@ export const ai: typeof en = {
       "Quelque chose ici ralentit-il mon PC ?",
     ],
     activity: ["Résumez ce qui s'est passé pendant mon absence", "Ces problèmes suivent-ils un schéma ?"],
-    timeline: ["Pourquoi mon PC a-t-il ramé cet après-midi ?", "Quelle application cause le plus de ralentissements ?", "Ces ralentissements suivent-ils un schéma ?"],
+    timeline: ["Pourquoi mon PC a-t-il ramé cet après-midi ?", "Des tâches du service informatique m'ont-elles ralenti ?", "Ces ralentissements suivent-ils un schéma ?"],
     system: [
       "Cet ordinateur est-il suffisant pour mon travail ?",
       "Qu'est-ce qui le rendrait plus rapide ?",

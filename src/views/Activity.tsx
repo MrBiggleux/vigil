@@ -3,9 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { activity, useActivity, type ActivityEvent, type EventLevel, type NotifySettings } from "../lib/activity";
 import { getT, intlTag, useT } from "../i18n";
 
-type Filter = "all" | "alerts" | "resolved" | "updates" | "actions";
+type Filter = "all" | "alerts" | "resolved" | "updates" | "background" | "actions";
 
-const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "actions"];
+const FILTERS: Filter[] = ["all", "alerts", "resolved", "updates", "background", "actions"];
 
 // Older journals: software actions recorded before they carried the "updates" subject.
 const LEGACY_SOFTWARE_ACTION = /^(Updated |Couldn't update |Finished (updating|installing) |Opened (the|a downloaded) installer)/;
@@ -30,6 +30,8 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
       // New versions; updates, installs and uninstalls made elsewhere; the ones you ran from Vigil.
       if (filter === "updates")
         return e.kind === "updates" || e.subject === "updates" || (e.kind === "action" && LEGACY_SOFTWARE_ACTION.test(e.title));
+      // Background work forced on the PC (episodes, long Group Policy runs).
+      if (filter === "background") return e.subject?.startsWith("bg-episode:") ?? false;
       if (filter === "actions") return e.kind === "action" || e.kind === "ai";
       return true;
     });
@@ -56,7 +58,7 @@ export function Activity({ onOpenReport }: { onOpenReport: (id: string | null) =
           <div className="chips left">
             {FILTERS.map((f) => (
               <button key={f} className={`chip ${filter === f ? "selected" : ""}`} onClick={() => setFilter(f)}>
-                {a.filters[f]}
+                {f === "background" ? t.background.activityFilter : a.filters[f]}
               </button>
             ))}
           </div>

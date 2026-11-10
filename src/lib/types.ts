@@ -53,6 +53,8 @@ export interface ProcessInfo {
   commandLine?: string;
   net: NetUsage;
   depth: number;
+  /** Background work (service, IT agent, Windows maintenance); absent for your own programs. */
+  background?: Background;
 }
 
 export type Category =
@@ -78,6 +80,7 @@ export interface AppGroup {
   diskRead: number;
   diskWrite: number;
   net: NetUsage;
+  background?: Background;
   processCount: number;
   summary: string;
   processes: ProcessInfo[];
@@ -116,6 +119,60 @@ export interface NetworkStats {
   perApp: boolean;
 }
 
+/** Background work, see vigil-core `background.rs`. */
+export type BgActivity =
+  | "groupPolicy"
+  | "configManager"
+  | "intune"
+  | "installer"
+  | "windowsUpdate"
+  | "defender"
+  | "office"
+  | "updater"
+  | "securityAgent"
+  | "telemetry"
+  | "dotNet"
+  | "indexing"
+  | "script"
+  | "service";
+
+/** A background process or app, and the agent that launched it. */
+export interface Background {
+  activity: BgActivity;
+  via?: BgActivity;
+}
+
+export interface RunningBgEpisode {
+  from: number;
+  main: Background;
+  process: string;
+  cpu: number;
+  disk: number;
+}
+
+export interface BgEpisode {
+  from: number;
+  to: number;
+  main: Background;
+  process: string;
+  avgCpu: number;
+  peakCpu: number;
+  avgDisk: number;
+  peakDisk: number;
+  others: BgActivity[];
+}
+
+/** Background work right now: managed work (`cpu`, `disk`) and ordinary services. */
+export interface BackgroundView {
+  cpu: number;
+  disk: number;
+  serviceCpu: number;
+  serviceDisk: number;
+  main: Background | null;
+  episode: RunningBgEpisode | null;
+  ended?: BgEpisode[];
+}
+
 export interface Report {
   timestampMs: number;
   uptimeSecs: number;
@@ -126,6 +183,7 @@ export interface Report {
   apps: AppGroup[];
   insights: Insight[];
   health: Health;
+  background: BackgroundView;
 }
 
 /** Path and command line of a process, asked for when its app is opened. */

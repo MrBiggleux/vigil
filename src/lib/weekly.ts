@@ -9,6 +9,7 @@ import { isDesktop } from "./backend";
 import { bytes, pct } from "./format";
 import type { HealthStatus } from "./health";
 import type { Strain } from "./history";
+import type { BgActivity } from "./types";
 
 export interface WeekStats {
   measuredMs: number;
@@ -21,6 +22,17 @@ export interface WeekStats {
   updates: number;
   importantUpdates: number;
   network: number;
+  /** Episodes of background work forced on the PC, and their total duration. */
+  backgroundEpisodes: number;
+  backgroundMs: number;
+}
+
+/** One background activity over the week (`BgActivity` key). */
+export interface BackgroundWeek {
+  activity: string;
+  episodes: number;
+  ms: number;
+  name: string;
 }
 
 export interface WeekDay {
@@ -94,6 +106,7 @@ export interface WeeklyReport {
   topMemory: AppWeek[];
   topNetwork: AppWeek[];
   leaks: { key: string; name: string; atMs: number }[];
+  background: BackgroundWeek[];
   health: HealthPoint[];
   updates: PendingUpdate[];
   drive: { mount: string; free: number; total: number; change: number | null } | null;
@@ -101,6 +114,8 @@ export interface WeeklyReport {
   headline: string;
   subline: string;
   comparison: string | null;
+  /** "Background work forced on the PC slowed it down 4 times…" */
+  backgroundText: string | null;
   recommendations: Recommendation[];
 }
 
@@ -193,6 +208,12 @@ export function reportMarkdown(r: WeeklyReport, t: Messages = getT()): string {
     lines.push("", `## ${w.markdown.culprits}`, "");
     r.culprits.forEach((c) => lines.push(`- ${c.name} — ${w.culprits.line(c.slowdowns, hoursText(c.slowdownMs))}`));
   }
+  if (r.background?.length) {
+    // The part IT can act on: their agents and schedules.
+    lines.push("", `## ${t.background.weekly.copyTitle}`, "");
+    if (r.backgroundText) lines.push(r.backgroundText, "");
+    r.background.forEach((b) => lines.push(`- ${b.name} — ${t.background.weekly.row(b.episodes, hoursText(b.ms))}`));
+  }
   if (r.health.length) {
     lines.push("", `## ${w.markdown.health}`, "");
     r.health.forEach((h) => lines.push(`- ${h.title} (${w.health.status[h.status]}) — ${h.summary}`));
@@ -255,7 +276,12 @@ function mockReport(id?: string): WeeklyReport {
     updates: 6,
     importantUpdates: 3,
     network: 14.2 * GB,
+    backgroundEpisodes: 6,
+    backgroundMs: 64 * 60_000,
   };
+  const bt = getT().background;
+  const bg = (activity: BgActivity, episodes: number, minutes: number) => ({ activity, episodes, ms: minutes * 60_000, name: bt.activities[activity].name });
+  const background = [bg("configManager", 3, 41), bg("defender", 1, 14), bg("groupPolicy", 2, 9)];
   const app = (key: string, name: string, cpu: number, memoryGb: number, networkGb: number, hours: number): AppWeek => ({ key, name, cpu, memory: memoryGb * GB, network: networkGb * GB, hours });
   return {
     id: id ?? new Date(to).toISOString().slice(0, 10),
@@ -277,6 +303,7 @@ function mockReport(id?: string): WeeklyReport {
     topMemory: [app("vmmem", "Virtual machines (WSL / Docker)", 0.8, 3.1, 0.4, 12), app("chrome", "Google Chrome", 4.1, 2.4, 6.1, 37), app("ms-teams", "Microsoft Teams", 2.8, 1.7, 3.4, 35), app("devenv", "Visual Studio", 1.6, 1.4, 0.1, 22), app("code", "Visual Studio Code", 0.9, 0.8, 0.2, 18)],
     topNetwork: [app("chrome", "Google Chrome", 4.1, 2.4, 6.1, 37), app("ms-teams", "Microsoft Teams", 2.8, 1.7, 3.4, 35), app("onedrive", "Microsoft OneDrive", 0.3, 0.12, 2.9, 37), app("outlook", "Microsoft Outlook (classic)", 0.7, 0.5, 0.6, 33)],
     leaks: [{ key: "ms-teams", name: "Microsoft Teams", atMs: days[2].start + 16 * 3_600_000 }],
+    background,
     health: t.health.map((h) => ({ ...h, status: h.status as HealthStatus })),
     updates: [
       { name: "Google Chrome", from: "130.0.6723.70", to: "131.0.6778.86", important: true },
@@ -291,6 +318,7 @@ function mockReport(id?: string): WeeklyReport {
     headline: t.headline,
     subline: t.subline,
     comparison: t.comparison,
+    backgroundText: bt.weekly.summary(stats.backgroundEpisodes, hoursText(stats.backgroundMs), background[0].name),
     recommendations: t.recommendations,
   };
 }

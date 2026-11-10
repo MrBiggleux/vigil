@@ -8,7 +8,7 @@
 import type { View } from "../components/Sidebar";
 import type { HistoryPoint } from "../hooks/useReport";
 import { bytes, duration, pct, ratio, rate } from "./format";
-import type { AppGroup, Report } from "./types";
+import type { AppGroup, Background, Report } from "./types";
 import { scanStore } from "./scanStore";
 import { cachedInventory } from "./inventory";
 import { cachedHealth, healthLines } from "./health";
@@ -99,6 +99,7 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push(`Other apps using the processor:`);
     byCpu.forEach((a) => push(`- ${appLine(a)}`));
   }
+  push(...backgroundLines(report));
   const busyDisk = report.apps.filter((a) => a.diskRead + a.diskWrite >= 5 * 1024 * 1024).slice(0, 6);
   if (busyDisk.length) {
     push(`Disk activity: ${busyDisk.map((a) => `${a.displayName} ${rate(a.diskRead + a.diskWrite)}`).join("; ")}`);
@@ -208,9 +209,29 @@ const VIEW_LABEL: Record<View, string> = {
   weekly: "the weekly report (the past week summarised, with recommendations)",
 };
 
+/** Background work forced on the PC (IT agents, Windows maintenance), in English for the model. */
+function backgroundLines(report: Report): string[] {
+  const bg = report.background;
+  if (!bg) return [];
+  const name = (b: Background) => (b.via && b.via !== b.activity ? `${b.via} → ${b.activity}` : b.activity);
+  const out = [
+    `Background work forced on the PC (IT agents, Group Policy, installers, Windows maintenance): CPU ${pct(bg.cpu, 1)}, disk ${rate(bg.disk)}` +
+      (bg.main ? `, mostly ${name(bg.main)}` : "") +
+      `; ordinary background services: CPU ${pct(bg.serviceCpu, 1)}.`,
+  ];
+  if (bg.episode) {
+    out.push(
+      `Background episode in progress since ${Math.max(1, Math.round((report.timestampMs - bg.episode.from) / 60_000))} min: ${name(bg.episode.main)} (${bg.episode.process}), started by IT or Windows; the user usually cannot stop it.`,
+    );
+  }
+  const managed = report.apps.filter((a) => a.background && a.background.activity !== "service" && (a.cpu >= 1 || a.diskRead + a.diskWrite >= 1024 * 1024));
+  if (managed.length) out.push(`Busy background apps: ${managed.map((a) => `${a.displayName} [${name(a.background!)}] CPU ${pct(a.cpu, 1)}`).join("; ")}`);
+  return out;
+}
+
 function appLine(a: AppGroup): string {
   return [
-    a.displayName,
+    a.displayName + (a.background ? ` [background: ${a.background.activity}]` : ""),
     a.category,
     a.processCount,
     pct(a.cpu, 1),
@@ -346,7 +367,8 @@ function timelineLines(): string[] {
   out.push(`Slowdowns (${tl.episodes.length}), oldest first:`);
   tl.episodes.slice(-15).forEach((e) => {
     const who = e.culprits.map((c) => `${c.name} (CPU ${pct(c.cpu)}, ${bytes(c.memory)})`).join("; ");
-    out.push(`- ${at(e.from)}, ${Math.max(1, Math.round((e.to - e.from) / 60_000))} min, ${e.strains.join("+")}: ${who || "no single app"}`);
+    const bg = e.background ? ` — caused by background work: ${e.background.activity} (${pct(e.background.cpu)} CPU)` : "";
+    out.push(`- ${at(e.from)}, ${Math.max(1, Math.round((e.to - e.from) / 60_000))} min, ${e.strains.join("+")}: ${who || "no single app"}${bg}`);
   });
   return out;
 }
@@ -368,6 +390,8 @@ function weeklyLines(): string[] {
   if (r.topCpu.length) out.push(`Top CPU (week average): ${r.topCpu.map((a) => `${a.name} ${pct(a.cpu, 1)}`).join(", ")}`);
   if (r.topMemory.length) out.push(`Top memory (average while running): ${r.topMemory.map((a) => `${a.name} ${bytes(a.memory)}`).join(", ")}`);
   if (r.leaks.length) out.push(`Memory leaks: ${r.leaks.map((l) => l.name).join(", ")}`);
+  if (r.background?.length)
+    out.push(`Forced background work (IT / Windows) this week: ${r.background.map((b) => `${b.activity} ${b.episodes}× (${Math.round(b.ms / 60_000)} min)`).join(", ")}`);
   r.health.forEach((x) => out.push(`Health ${x.status}${x.anticipate ? " (to plan)" : ""}: ${x.title} — ${x.summary}`));
   if (r.updates.length) out.push(`Pending updates (${r.updates.length}): ${r.updates.slice(0, 10).map((u) => `${u.name}${u.important ? " [important]" : ""}`).join(", ")}`);
   if (r.drive) out.push(`System drive: ${bytes(r.drive.free)} free of ${bytes(r.drive.total)}${r.drive.change !== null ? `, ${r.drive.change < 0 ? "lost" : "gained"} ${bytes(Math.abs(r.drive.change))} this week` : ""}.`);

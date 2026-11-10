@@ -1,6 +1,6 @@
 // Simulated "busy office PC" used when the UI runs outside the desktop app.
 
-import type { AppGroup, Category, Insight, ProcessDetails, ProcessInfo, Report } from "./types";
+import type { AppGroup, Background, BackgroundView, Category, Insight, ProcessDetails, ProcessInfo, Report } from "./types";
 import type { ReportSource } from "./backend";
 import { bytes, pct, share } from "./format";
 import { getT, type Messages } from "../i18n";
@@ -23,6 +23,10 @@ interface Seed {
   disk?: number;
   /** Network bytes/s (received + sent). */
   net?: number;
+  /** Background work: every process of the app, unless `child` says otherwise. */
+  bg?: Background;
+  /** Name and background of the helper processes (e.g. msiexec launched by the agent). */
+  child?: [name: string, bg: Background];
 }
 
 /** A seed's name, description and tip in the current language. */
@@ -36,18 +40,20 @@ const SEEDS: Seed[] = [
   { key: "vmmem", name: "Virtual machines (WSL / Docker)", category: "development", processes: 1, memory: 3.1 * GB, cpu: 4, texts: "vmmem" },
   { key: "ms-teams", name: "Microsoft Teams", category: "communication", processes: 9, memory: 1.7 * GB, cpu: 3, texts: "teams", net: 350_000 },
   { key: "devenv", name: "Visual Studio", category: "development", processes: 1, memory: 1.4 * GB, cpu: 2, texts: "devenv" },
-  { key: "msmpeng", name: "Microsoft Defender Antivirus", category: "security", processes: 1, memory: 380 * MB, cpu: 24, disk: 40 * MB, texts: "defender" },
+  { key: "msmpeng", name: "Microsoft Defender Antivirus", category: "security", processes: 1, memory: 380 * MB, cpu: 6, disk: 4 * MB, texts: "defender", bg: { activity: "defender" } },
+  { key: "ccmexec", name: "Configuration Manager", category: "background", processes: 3, memory: 190 * MB, cpu: 31, disk: 45 * MB, bg: { activity: "configManager" }, child: ["msiexec.exe", { activity: "installer", via: "configManager" }] },
+  { key: "tiworker", name: "Windows Modules Installer Worker", category: "system", processes: 1, memory: 240 * MB, cpu: 5, disk: 6 * MB, bg: { activity: "windowsUpdate" } },
   { key: "node", name: "Node.js", category: "development", processes: 4, memory: 900 * MB, cpu: 5, texts: "node" },
   { key: "code", name: "Visual Studio Code", category: "development", processes: 11, memory: 850 * MB, cpu: 2, texts: "code" },
   { key: "outlook", name: "Microsoft Outlook (classic)", category: "office", processes: 1, memory: 520 * MB, cpu: 1, texts: "outlook" },
   { key: "memory compression", name: "Memory compression", category: "system", processes: 1, memory: 610 * MB, cpu: 0.3, texts: "compression" },
-  { key: "svchost", name: "Windows services", category: "system", processes: 82, memory: 760 * MB, cpu: 1.5, texts: "svchost" },
+  { key: "svchost", name: "Windows services", category: "system", processes: 82, memory: 760 * MB, cpu: 1.5, texts: "svchost", bg: { activity: "service" } },
   { key: "dwm", name: "Desktop Window Manager", category: "system", processes: 1, memory: 140 * MB, cpu: 2, texts: "dwm" },
   { key: "explorer", name: "Windows Explorer", category: "system", processes: 1, memory: 210 * MB, cpu: 0.4, texts: "explorer" },
   { key: "onedrive", name: "Microsoft OneDrive", category: "background", processes: 1, memory: 120 * MB, cpu: 0.2, texts: "onedrive", net: 1_400_000 },
-  { key: "searchindexer", name: "Windows Search indexer", category: "background", processes: 1, memory: 60 * MB, cpu: 0.6, texts: "search" },
+  { key: "searchindexer", name: "Windows Search indexer", category: "background", processes: 1, memory: 60 * MB, cpu: 0.6, texts: "search", bg: { activity: "indexing" } },
   { key: "spotify", name: "Spotify", category: "media", processes: 6, memory: 330 * MB, cpu: 0.5, texts: "spotify", net: 40_000 },
-  { key: "corporateagent", name: "CorporateAgent", category: "other", processes: 2, memory: 95 * MB, cpu: 0.8 },
+  { key: "corporateagent", name: "CorporateAgent", category: "other", processes: 2, memory: 95 * MB, cpu: 0.8, bg: { activity: "service" } },
 ];
 
 /** `?nonettrace` in the address previews a PC where per-app network bytes aren't measured. */
@@ -62,7 +68,8 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
     const weight = i === 0 ? 0.4 : 0.6 / Math.max(1, seed.processes - 1);
     const m = seed.processes === 1 ? memory : memory * weight;
     const helper = seed.key === "ms-teams" && i > 0;
-    const name = helper ? "msedgewebview2.exe" : `${seed.key}.exe`;
+    const child = i > 0 ? seed.child : undefined;
+    const name = helper ? "msedgewebview2.exe" : child ? child[0] : `${seed.key}.exe`;
     const exe = `C:\\Program Files\\${seed.name}\\${name}`;
     return {
       pid: pidBase + i * 4,
@@ -84,11 +91,17 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
       diskRead: 0,
       diskWrite: 0,
       net: { received: 0, sent: 0, connections: i === 0 ? (seed.net ? 6 : 1) : 0 },
+      ...(seed.bg ? { background: child ? child[1] : seed.bg } : {}),
       runTimeSecs: 3600 + i * 120,
     };
   });
   const disk = seed.disk ? jitter(seed.disk, 1) : 0;
   const netRate = seed.net && NET_TRACE ? jitter(seed.net, 1.2) : 0;
+  if (disk) {
+    const busy = processes[seed.child && processes.length > 1 ? 1 : 0];
+    busy.diskRead = disk * 0.8;
+    busy.diskWrite = disk * 0.2;
+  }
   if (netRate) {
     processes[0].net.received = netRate * 0.85;
     processes[0].net.sent = netRate * 0.15;
@@ -107,6 +120,8 @@ function buildApp(seed: Seed, pidBase: number): AppGroup {
     diskRead: disk * 0.8,
     diskWrite: disk * 0.2,
     net: { received: netRate * 0.85, sent: netRate * 0.15, connections: seed.net ? 6 : 1 },
+    // Like the engine: the busy managed part names the app.
+    ...(seed.bg ? { background: seed.child && seed.bg.activity !== "service" ? seed.child[1] : seed.bg } : {}),
     processCount: seed.processes,
     summary: getT().overview.mock.summary(bytes(memory), share(memPct), cpu >= 1 ? pct(cpu) : null, seed.processes),
     processes,
@@ -202,6 +217,36 @@ function buildReport(): Report {
       headline: t.health.headline,
       subline: t.health.subline,
     },
+    background: backgroundOf(apps),
+  };
+}
+
+/** The preview's Configuration Manager deployment started three minutes before the page. */
+const EPISODE_FROM = Date.now() - 3 * 60_000;
+
+function backgroundOf(apps: AppGroup[]): BackgroundView {
+  let cpu = 0;
+  let disk = 0;
+  let serviceCpu = 0;
+  let serviceDisk = 0;
+  for (const p of apps.flatMap((a) => a.processes)) {
+    if (!p.background) continue;
+    if (p.background.activity === "service") {
+      serviceCpu += p.cpu;
+      serviceDisk += p.diskRead + p.diskWrite;
+    } else {
+      cpu += p.cpu;
+      disk += p.diskRead + p.diskWrite;
+    }
+  }
+  const main: Background = { activity: "installer", via: "configManager" };
+  return {
+    cpu: Math.min(100, cpu),
+    disk,
+    serviceCpu,
+    serviceDisk,
+    main,
+    episode: { from: EPISODE_FROM, main, process: "msiexec.exe", cpu: Math.min(100, cpu), disk },
   };
 }
 

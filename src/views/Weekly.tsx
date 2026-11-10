@@ -6,6 +6,8 @@ import { Select, type SelectOption } from "../components/Select";
 import type { View } from "../components/Sidebar";
 import { intlTag, useLocale, useT } from "../i18n";
 import { barFill, bytes, pct } from "../lib/format";
+import type { BgActivity } from "../lib/types";
+import "./background.css";
 import type { HealthStatus } from "../lib/health";
 import {
   hoursText,
@@ -213,6 +215,27 @@ function Report({ report: r, onNavigate }: { report: WeeklyReport; onNavigate: (
               </>
             )}
           </section>
+          {r.background?.length > 0 && (
+            <section className="card">
+              <header className="card-head">
+                <h2>{t.background.weekly.title}</h2>
+              </header>
+              {r.backgroundText && <p className="wk-bg-text">{r.backgroundText}</p>}
+              <p className="muted small">{t.background.weekly.hint}</p>
+              <ul className="bg-week">
+                {r.background.map((b) => (
+                  <li key={b.activity}>
+                    <div className="bg-week-top">
+                      <span>{t.background.activities[b.activity as BgActivity]?.name ?? b.name}</span>
+                      <span>{t.background.weekly.row(b.episodes, hoursText(b.ms))}</span>
+                    </div>
+                    <small>{t.background.activities[b.activity as BgActivity]?.explain}</small>
+                  </li>
+                ))}
+              </ul>
+              <button className="link" onClick={() => onNavigate("timeline")}>{w.worst.open} →</button>
+            </section>
+          )}
         </div>
         <div className="wk-col">
           <section className="card wk-todo">

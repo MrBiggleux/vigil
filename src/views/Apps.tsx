@@ -11,6 +11,11 @@ import { InfoTip } from "../components/InfoTip";
 import { barFill, bytes, num, pct, rate, ratio } from "../lib/format";
 import type { AppGroup, NetUsage, ProcessDetails, ProcessInfo, Report } from "../lib/types";
 import { useT, type Messages } from "../i18n";
+import { bgFigures, bgLabel, bgTip, shortDuration } from "../lib/background";
+import "./background.css";
+
+type Scope = "all" | "mine" | "background";
+const SCOPES: Scope[] = ["all", "mine", "background"];
 
 type SortKey = "memory" | "cpu" | "virtualMemory" | "disk" | "network";
 
@@ -93,6 +98,8 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
   const [sort, setSort] = useState<SortKey>("memory");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Your own apps, or the work done for you in the background (IT, Windows).
+  const [scope, setScope] = useState<Scope>("all");
   // React tip: useDeferredValue keeps typing snappy while the list re-renders.
   const deferredQuery = useDeferredValue(query);
 
@@ -108,6 +115,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
     const q = deferredQuery.trim().toLowerCase();
     const sorted = report.apps
       .filter((a) => !q || a.displayName.toLowerCase().includes(q) || a.key.includes(q))
+      .filter((a) => scope === "all" || (scope === "background") === !!a.background)
       .sort((a, b) => metric(b, sort, perApp) - metric(a, sort, perApp));
     const keep = frozen.current;
     if (!paused || keep.resorts !== resorts) {
@@ -118,7 +126,7 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
     // Known apps in their remembered order; newcomers after them, by size.
     const rank = (a: AppGroup) => keep.order.get(a.key) ?? Number.MAX_SAFE_INTEGER;
     return [...sorted].sort((a, b) => rank(a) - rank(b)).slice(0, 60);
-  }, [report.apps, sort, deferredQuery, paused, resorts, perApp]);
+  }, [report.apps, sort, deferredQuery, paused, resorts, perApp, scope]);
 
   const max = Math.max(1, ...apps.map((a) => metric(a, sort, perApp)));
   const moved = useMoved(`${expanded}|${apps.map((a) => a.key).join("|")}`);
@@ -166,7 +174,16 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
         >
           {paused ? m.resume : m.pause}
         </button>
+        <div className="segmented bg-scope" title={t.background.filterTip}>
+          {SCOPES.map((s) => (
+            <button key={s} className={scope === s ? "on" : ""} onClick={() => setScope(s)}>
+              {t.background.filters[s]}
+            </button>
+          ))}
+        </div>
       </div>
+
+      <BackgroundBanner report={report} />
 
       <AppsOverTime history={history} apps={apps} keys={charted} slots={slots} sort={sort} perApp={perApp} />
 
@@ -206,6 +223,16 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
                       )}
                       {app.displayName}
                       {app.processCount > 1 && <span className="count">{app.processCount}</span>}
+                      {app.background && (
+                        <span
+                          className={`bg-pill ${app.background.activity !== "service" ? "forced" : ""}`}
+                          title={bgTip(app.background, t)}
+                        >
+                          {app.background.activity === "service"
+                            ? t.background.pill
+                            : t.background.activities[app.background.activity].name}
+                        </span>
+                      )}
                     </span>
                     <span className="row-bar" style={barFill((metric(app, sort, perApp) / max) * 100)} />
                   </span>
@@ -252,9 +279,38 @@ export function Apps({ report, history, onAskAi }: { report: Report; history: Hi
             );
           })}
         </AnimatePresence>
-        {apps.length === 0 && <p className="empty">{m.noMatch(query)}</p>}
+        {apps.length === 0 && <p className="empty">{scope === "background" && !query ? t.background.noneHere : m.noMatch(query)}</p>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Background work forced on the PC right now (an episode: ≥ 25 % of the
+ * processor or 30 MB/s of disk for 30 s or more). Shown above the list so the
+ * slowdown has a name.
+ */
+function BackgroundBanner({ report }: { report: Report }) {
+  const t = useT();
+  const ep = report.background?.episode;
+  return (
+    <AnimatePresence initial={false}>
+      {ep && (
+        <motion.div
+          className="bg-banner"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+        >
+          <span className="bg-banner-dot" aria-hidden />
+          <div>
+            <strong>{t.background.now(`${bgLabel(ep.main, t)} (${ep.process})`, bgFigures(ep.cpu, ep.disk, t), shortDuration(report.timestampMs - ep.from))}</strong>
+            <small>{t.background.nowHint}</small>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -328,6 +384,8 @@ function AppOverTime({ app, history, perApp }: { app: AppGroup; history: History
           ]}
           times={times}
           format={FORMAT.cpu}
+          // With the whole PC on it, the scale is a percentage: never above 100 %.
+          max={Math.max(...history.map((h) => h.cpu)) > 50 ? 100 : undefined}
           height={120}
           label={t.apps.chart.appCpuLabel(app.displayName)}
         />
@@ -445,9 +503,18 @@ function ProcessTable({ app, perApp }: { app: AppGroup; perApp: boolean }) {
         </div>
         {rows.map((p) => (
           <div key={p.pid} className="proc-row" title={p.exe ?? undefined}>
-            <span className="ellipsis proc-name" style={{ paddingLeft: Math.min(p.depth, 6) * 16 }}>
-              {p.depth > 0 && <span className="tree-elbow">└</span>}
-              {p.name}
+            <span className="proc-name-cell" style={{ paddingLeft: Math.min(p.depth, 6) * 16 }}>
+              <span className="ellipsis proc-name">
+                {p.depth > 0 && <span className="tree-elbow">└</span>}
+                {p.name}
+              </span>
+              {p.background && p.background.activity !== "service" && (
+                <span className="bg-chain ellipsis" title={bgTip(p.background, t)}>
+                  {p.background.via && p.background.via !== p.background.activity
+                    ? t.background.launchedBy(t.background.activities[p.background.via].name)
+                    : t.background.activities[p.background.activity].name}
+                </span>
+              )}
             </span>
             <span className="num mono">{p.pid}</span>
             <span className="num">{pct(p.cpu, 1)}</span>
