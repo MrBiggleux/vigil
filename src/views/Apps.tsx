@@ -323,7 +323,7 @@ function BackgroundBanner({ report }: { report: Report }) {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2 }}
         >
-          <span className="bg-banner-dot" aria-hidden />
+          <span className="bg-banner-dot" aria-hidden key={ep.from} />
           <div>
             <strong>{t.background.now(`${bgLabel(ep.main, t)} (${ep.process})`, bgFigures(ep.cpu, ep.disk, t), shortDuration(report.timestampMs - ep.from))}</strong>
             <small>{t.background.nowHint}</small>

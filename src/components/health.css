@@ -19,7 +19,7 @@
 /* The ring pulses with transform + opacity only (composited, no repaint). */
 .health-ring {
   position: absolute; inset: 6px; border-radius: 50%; border: 2px solid var(--tone); opacity: 0;
-  animation: health-ripple 2.8s ease-out infinite; will-change: transform, opacity;
+  animation: health-ripple 2.8s ease-out 3; will-change: transform, opacity;
 }
 .verdict-good .health-ring { animation-duration: 4s; }
 @keyframes health-ripple { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.55); opacity: 0; } }

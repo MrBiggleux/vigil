@@ -152,7 +152,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .live-dot.on::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--calm) 60%, transparent);
-  animation: blink 2s ease-out infinite; will-change: transform, opacity;
+  animation: blink 2s ease-out 3; will-change: transform, opacity; /* a few pulses when it goes live, then rest */
 }
 @keyframes blink {
   0% { transform: scale(1); opacity: 1; }
@@ -206,12 +206,12 @@ nav { display: flex; flex-direction: column; gap: 2px; }
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--status) 55%, white), var(--status) 60%, color-mix(in srgb, var(--status) 60%, black));
   box-shadow: 0 0 30px color-mix(in srgb, var(--status) 55%, transparent);
   transition: background 0.6s, box-shadow 0.6s;
-  animation: breathe 4s ease-in-out infinite;
+  animation: breathe 4s ease-in-out 3;
 }
 .orb-ring {
   position: absolute; inset: 14px; border-radius: 50%;
   border: 2px solid var(--status); opacity: 0;
-  animation: ripple 3.2s ease-out infinite;
+  animation: ripple 3.2s ease-out 3;
 }
 .orb-ring.delay { animation-delay: 1.6s; }
 @keyframes breathe { 50% { transform: scale(0.94); } }
@@ -392,6 +392,13 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* Animations at rest. Ambient ones (status orbs, pulses, the AI glow) play a few
+   times when their state changes, then stop: an idle window then costs nothing,
+   which matters without a GPU (virtual machines, remote desktops), where every
+   frame is drawn by the processor. Loading indicators (spinner, caret, dots,
+   shimmer) loop only while they are shown. Nothing animates while the window is
+   hidden (main.tsx sets the class). */
+html.window-hidden *, html.window-hidden *::before, html.window-hidden *::after { animation-play-state: paused !important; }
 
 /* ---------- AI assistant ---------- */
 /* Wide screens: the assistant docks beside the content. Narrower: it floats over it. */
@@ -448,7 +455,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
   width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; color: white;
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   box-shadow: 0 10px 30px -8px color-mix(in srgb, var(--accent) 70%, transparent);
-  animation: float 4s ease-in-out infinite;
+  animation: float 4s ease-in-out 3; /* not forever: endless, it cost ~44 % of a core without a GPU */
 }
 @keyframes float { 50% { transform: translateY(-4px); } }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }

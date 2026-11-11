@@ -8,7 +8,9 @@ export function HealthHero({ report }: { report: Report }) {
   const { health, machine } = report;
   return (
     <section className={`hero status-${health.status}`}>
-      <div className="orb" aria-hidden>
+      {/* React tip: a new `key` remounts the element, which restarts its CSS
+          animations: the orb pulses again when the status changes, then rests. */}
+      <div className="orb" aria-hidden key={health.status}>
         <span className="orb-ring" />
         <span className="orb-ring delay" />
         <span className="orb-core" />

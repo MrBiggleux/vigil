@@ -9,7 +9,7 @@
 /* ---------- Verdict ---------- */
 .wk-hero { display: flex; align-items: center; gap: 22px; padding: 22px 24px; border-left: 4px solid var(--tone); }
 .wk-orb { position: relative; width: 54px; height: 54px; flex: none; }
-.wk-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--tone) 16%, transparent); animation: wk-pulse 3.2s ease-in-out infinite; }
+.wk-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--tone) 16%, transparent); animation: wk-pulse 3.2s ease-in-out 3; }
 .wk-orb span { position: absolute; inset: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tone) 55%, white), var(--tone) 65%); box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 45%, transparent); }
 @keyframes wk-pulse { 50% { transform: scale(1.12); opacity: 0.6; } }
 .wk-hero-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

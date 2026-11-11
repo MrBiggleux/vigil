@@ -80,7 +80,7 @@ export function HealthCheck({ report, loading, error, onRecheck, onOpen }: Props
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <div className="health-orb" aria-hidden>
+        <div className="health-orb" aria-hidden key={report.verdict}>
           <span className="health-ring" />
           <span className="health-core">{report.verdict === "good" ? "✓" : report.verdict === "watch" ? "!" : "✕"}</span>
         </div>
