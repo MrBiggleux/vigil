@@ -1,0 +1,618 @@
+// Services: Windows services with plain-language advice, start / stop,
+// how they start, and removal (uninstall the program or delete the service)
+// behind the engine's safeguards.
+//
+// Astuce Slint : the page's data lives in a `global` (ServicesPage) that Rust
+// fills with `ui.global::<ServicesPage>()`. The view reads it directly, so the
+// window doesn't have to pass forty properties down to it.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { FilterChip, Tag } from "../kit/chip.slint";
+import { Icon } from "../kit/icon.slint";
+import { SearchBox, TextField } from "../kit/search.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { Fact } from "../kit/facts.slint";
+import { Banner, Notice } from "../kit/banner.slint";
+import { Modal } from "../kit/modal.slint";
+
+export struct SvcRow {
+    name: string,
+    display: string,
+    state: string,
+    // 0 stopped, 1 running, 2 changing or paused.
+    tone: int,
+    start: string,
+    memory: string,
+    third: bool,
+    orphan: bool,
+    // -1 no advice, 0 essential, 1 careful, 2 safe, 3 start when needed.
+    risk: int,
+    risk-label: string,
+}
+
+export struct DeletedRow {
+    id: string,
+    display: string,
+    name: string,
+    when: string,
+    // Why it can't be restored now ("" when it can).
+    reason: string,
+    busy: bool,
+}
+
+export global ServicesPage {
+    in property <[SvcRow]> rows;
+    in property <bool> loaded;
+    in property <int> total;
+    in property <string> subtitle;
+    in property <bool> elevated: true;
+    in property <string> error;
+    in property <string> notice;
+    in-out property <string> query;
+    in-out property <int> filter;
+    in-out property <string> open;
+
+    // The open service.
+    in property <int> d-risk: -1;
+    in property <string> d-advice-summary;
+    in property <string> d-advice-tip;
+    in property <string> d-description;
+    in property <string> d-name;
+    in property <string> d-account;
+    in property <string> d-process;
+    in property <string> d-program;
+    in property <bool> d-shared-note;
+    // 0 stopped, 1 running, 2 paused.
+    in property <int> d-state;
+    in property <bool> d-can-stop;
+    in property <bool> d-can-pause;
+    // 0 automatic, 1 delayed, 2 manual, 3 disabled, -1 started by the system.
+    // The control changes it at once; Rust puts it back if the change is
+    // cancelled or fails.
+    in-out property <int> d-start;
+    in property <bool> d-busy;
+    in property <string> d-message;
+    in property <bool> d-message-ok;
+
+    // What can be done to remove it: -1 nothing to show, 0 checking,
+    // 1 refused, 2 delete the service, 3 uninstall its program.
+    in property <int> r-state: -1;
+    in property <string> r-text;
+    in property <string> r-button;
+    in property <bool> r-disable-instead;
+    in property <bool> r-elevated;
+
+    // Confirmation before stopping, restarting or disabling.
+    in-out property <bool> confirm-open;
+    in property <string> confirm-title;
+    in property <string> confirm-detail;
+
+    // The removal dialog.
+    in-out property <bool> remove-open;
+    in property <bool> rm-uninstall;
+    in property <string> rm-title;
+    in property <string> rm-name;
+    in property <string> rm-publisher;
+    in property <string> rm-signature;
+    in property <string> rm-state;
+    in property <string> rm-program;
+    in property <bool> rm-missing;
+    in property <string> rm-description;
+    in property <bool> rm-safer;
+    in property <string> rm-consequences;
+    // The name to type to confirm, "" when no typing is asked.
+    in property <string> rm-typed-name;
+    in-out property <string> rm-typed;
+    in property <bool> rm-busy;
+
+    in property <[DeletedRow]> deleted;
+
+    callback query-changed(string);
+    callback filter-changed(int);
+    callback toggle(string);
+    callback act(string);
+    callback set-start(int);
+    callback relaunch();
+    callback remove();
+    callback disable-instead();
+    callback confirm();
+    callback confirm-cancelled();
+    callback remove-confirm();
+    callback restore(string);
+    callback forget(string);
+    callback dismiss-notice();
+}
+
+component StateDot inherits Rectangle {
+    in property <int> tone;
+    width: 14px;
+    height: 14px;
+    if root.tone == 1: Rectangle {
+        border-radius: 7px;
+        background: Theme.calm.with-alpha(0.18);
+    }
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.tone == 1 ? Theme.calm : root.tone == 2 ? Theme.busy : Theme.text-3;
+    }
+}
+
+component RiskTag inherits Tag {
+    in property <int> risk;
+    tone: risk == 0 ? Theme.hot : risk == 1 ? Theme.busy : risk == 2 ? Theme.calm : Theme.accent;
+}
+
+component RemovalPanel inherits Rectangle {
+    min-height: lay.preferred-height;
+    Rectangle { y: 0; height: 1px; background: Theme.border-strong; }
+    lay := VerticalLayout {
+        padding-top: 14px;
+        spacing: 8px;
+        Text { text: @tr("REMOVE"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+        if ServicesPage.r-state == 1: HorizontalLayout {
+            spacing: 8px;
+            Text { text: "🔒"; font-size: 12px; vertical-alignment: top; }
+            Text {
+                text: @tr("Vigil won't remove this service — {}", ServicesPage.r-text);
+                color: Theme.text-2;
+                font-size: 12.5px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+        if ServicesPage.r-state >= 2: Text { text: ServicesPage.r-text; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        if ServicesPage.r-state >= 2: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if ServicesPage.r-disable-instead: Button { small: true; text: @tr("Disable instead"); clicked => { ServicesPage.disable-instead(); } }
+            Button {
+                small: true;
+                kind: ButtonKind.danger-ghost;
+                text: ServicesPage.r-button;
+                enabled: ServicesPage.r-elevated;
+                clicked => { ServicesPage.remove(); }
+            }
+            if !ServicesPage.r-elevated: Text {
+                text: @tr("Removing a service needs administrator rights.");
+                color: Theme.text-2;
+                font-size: 12.5px;
+                vertical-alignment: center;
+            }
+            if !ServicesPage.r-elevated: Button { kind: ButtonKind.link; text: @tr("Restart as administrator"); y: (parent.height - self.height) / 2; clicked => { ServicesPage.relaunch(); } }
+        }
+    }
+}
+
+// The open service's detail: advice, facts, actions, removal.
+component SvcDetail inherits Rectangle {
+    callback ask-start(int);
+    min-height: lay.preferred-height;
+    property <bool> essential: ServicesPage.d-risk == 0;
+    property <bool> busy: ServicesPage.d-busy;
+    lay := VerticalLayout {
+        padding-left: 47px;
+        padding-right: 18px;
+        padding-bottom: 16px;
+        padding-top: 2px;
+        spacing: 12px;
+        if ServicesPage.d-risk >= 0: Rectangle {
+            property <color> tone: ServicesPage.d-risk == 0 ? Theme.hot : ServicesPage.d-risk == 1 ? Theme.busy
+                : ServicesPage.d-risk == 2 ? Theme.calm : Theme.accent;
+            border-radius: 10px;
+            background: tone.with-alpha(0.08);
+            min-height: advice.preferred-height;
+            Rectangle { x: 0; width: 3px; border-radius: 1.5px; background: parent.tone; }
+            advice := VerticalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: 14px;
+                padding-right: 12px;
+                spacing: 3px;
+                Text { text: ServicesPage.d-advice-summary; color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                Text { text: ServicesPage.d-advice-tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+        if ServicesPage.d-description != "": Text { text: ServicesPage.d-description; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 12px;
+            Fact { horizontal-stretch: 1; label: @tr("Name"); value: ServicesPage.d-name; mono: true; }
+            Fact { horizontal-stretch: 1; label: @tr("Runs as"); value: ServicesPage.d-account; }
+            Fact { horizontal-stretch: 1; label: @tr("Process"); value: ServicesPage.d-process; }
+        }
+        Fact { label: @tr("Program"); value: ServicesPage.d-program; mono: true; }
+        if ServicesPage.d-shared-note: Text {
+            text: @tr("* Memory of the shared host process, not of this service alone.");
+            color: Theme.text-2;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if ServicesPage.d-state == 0: Button {
+                kind: ButtonKind.primary;
+                text: @tr("Start");
+                enabled: !root.busy && ServicesPage.d-start != 3;
+                clicked => { ServicesPage.act("start"); }
+            }
+            if ServicesPage.d-state == 2: Button { text: @tr("Resume"); enabled: !root.busy; clicked => { ServicesPage.act("resume"); } }
+            if ServicesPage.d-state == 1: Button {
+                text: @tr("Restart");
+                enabled: !root.busy && ServicesPage.d-can-stop && !root.essential;
+                clicked => { ServicesPage.act("restart"); }
+            }
+            if ServicesPage.d-state == 1: Button {
+                kind: ButtonKind.danger-ghost;
+                text: @tr("Stop");
+                enabled: !root.busy && ServicesPage.d-can-stop && !root.essential;
+                clicked => { ServicesPage.act("stop"); }
+            }
+            if ServicesPage.d-state == 1 && ServicesPage.d-can-pause: Button { text: @tr("Pause"); enabled: !root.busy; clicked => { ServicesPage.act("pause"); } }
+            if root.busy: Text { text: @tr("Working…"); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: @tr("STARTS"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; vertical-alignment: center; }
+            Segmented {
+                y: (parent.height - self.height) / 2;
+                small: true;
+                tight: true;
+                items: [@tr("Automatic"), @tr("Automatic (delayed)"), @tr("Manual"), @tr("Disabled")];
+                current <=> ServicesPage.d-start;
+                off: [
+                    root.busy || ServicesPage.d-start < 0,
+                    root.busy || ServicesPage.d-start < 0,
+                    root.busy || ServicesPage.d-start < 0,
+                    root.busy || ServicesPage.d-start < 0 || root.essential,
+                ];
+                selected(i) => { root.ask-start(i); }
+            }
+        }
+        if ServicesPage.d-message != "": Text {
+            text: ServicesPage.d-message;
+            color: ServicesPage.d-message-ok ? Theme.calm : Theme.hot;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        if ServicesPage.r-state == 0: Text { text: @tr("Checking what can be done…"); color: Theme.text-2; font-size: 12.5px; }
+        if ServicesPage.r-state >= 1: RemovalPanel { }
+    }
+}
+
+// One service: the row, and its detail when it is the open one.
+component SvcLine inherits Rectangle {
+    in property <SvcRow> item;
+    in property <length> col-state;
+    in property <length> col-start;
+    in property <length> col-mem;
+    callback ask-start(int);
+    property <bool> is-open: ServicesPage.open == item.name;
+    // Grows to the detail's height when opened.
+    property <float> t: is-open ? 1 : 0;
+    animate t { duration: 220ms; easing: ease-out; }
+    height: 40px + (lay.preferred-height - 40px) * t;
+    clip: true;
+    Rectangle {
+        x: 6px;
+        width: parent.width - 12px;
+        border-radius: 10px;
+        background: root.is-open || ta.has-hover ? Theme.surface-hover : transparent;
+        animate background { duration: 120ms; }
+    }
+    lay := VerticalLayout {
+        alignment: start;
+        Rectangle {
+            height: 40px;
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { ServicesPage.toggle(root.is-open ? "" : root.item.name); }
+            }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 9px;
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        source: root.is-open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron.svg");
+                        tint: Theme.text-3;
+                    }
+                    StateDot { y: (parent.height - self.height) / 2; tone: root.item.tone; }
+                    Text {
+                        text: root.item.display;
+                        color: Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 0;
+                        min-width: 40px;
+                    }
+                    if root.item.third: Tag { y: (parent.height - self.height) / 2; quiet: true; text: @tr("3rd party"); }
+                    if root.item.orphan: Tag { y: (parent.height - self.height) / 2; tone: Theme.busy; text: @tr("Orphan"); }
+                    if root.item.risk >= 0: RiskTag { y: (parent.height - self.height) / 2; risk: root.item.risk; text: root.item.risk-label; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { width: root.col-state; text: root.item.state; color: Theme.text-2; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                Text { width: root.col-start; text: root.item.start; color: Theme.text-2; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                Text { width: root.col-mem; text: root.item.memory; color: Theme.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+            }
+        }
+        if root.is-open: SvcDetail { ask-start(i) => { root.ask-start(i); } }
+    }
+}
+
+component Deleted inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        Text { text: @tr("Deleted services"); color: Theme.text; font-size: 14px; font-weight: 600; }
+        Text { text: @tr("Vigil kept their configuration. Restoring needs administrator rights, then a restart."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        for b in ServicesPage.deleted: Rectangle {
+            height: 46px;
+            border-radius: 10px;
+            background: Theme.surface-hover;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 10px;
+                Text { text: b.display; color: Theme.text; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
+                Text { text: b.name; color: Theme.text-3; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
+                Text { text: b.when; color: Theme.text-3; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
+                Text { text: b.reason; color: Theme.busy; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Button { y: (parent.height - self.height) / 2; small: true; text: @tr("Restore"); enabled: b.reason == "" && !b.busy; clicked => { ServicesPage.restore(b.id); } }
+                Button { y: (parent.height - self.height) / 2; small: true; kind: ButtonKind.ghost; text: @tr("Forget"); enabled: !b.busy; clicked => { ServicesPage.forget(b.id); } }
+            }
+        }
+    }
+}
+
+component ServicesHead inherits HorizontalLayout {
+    callback ask-ai();
+    spacing: 16px;
+    VerticalLayout {
+        spacing: 6px;
+        horizontal-stretch: 1;
+        Text { text: @tr("Services"); color: Theme.text; font-size: 26px; font-weight: 600; }
+        Text { text: ServicesPage.subtitle; color: Theme.text-2; wrap: word-wrap; max-width: 760px; }
+    }
+    VerticalLayout {
+        alignment: end;
+        Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which can I turn off?"); clicked => { root.ask-ai(); } }
+    }
+}
+
+export component ServicesView inherits Rectangle {
+    callback ask-ai();
+    property <bool> rm-ready: ServicesPage.rm-typed-name == ""
+        || ServicesPage.rm-typed.to-lowercase() == ServicesPage.rm-typed-name.to-lowercase();
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    // The chips go under the search box when they don't fit beside it.
+    property <bool> stacked: inner < 1080px;
+    property <length> col-state: inner < 900px ? 90px : 120px;
+    property <length> col-start: inner < 900px ? 130px : 170px;
+    property <length> col-mem: inner < 900px ? 70px : 100px;
+    property <[string]> filters: [
+        @tr("services" => "All"), @tr("services" => "Running"), @tr("services" => "Stopped"), @tr("Start with Windows"),
+        @tr("Not from Microsoft"), @tr("Worth reviewing"), @tr("Orphans"),
+    ];
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 24px;
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 18px;
+        ServicesHead { ask-ai => { root.ask-ai(); } }
+        if !ServicesPage.elevated && ServicesPage.loaded: Banner {
+            has-icon: true;
+            icon: @image-url("../icons/shield.svg");
+            title: @tr("Changing services needs administrator rights.");
+            text: @tr("You can browse everything now. To start, stop or reconfigure services, restart Vigil as administrator.");
+            Button { text: @tr("Restart as administrator"); clicked => { ServicesPage.relaunch(); } }
+        }
+        if ServicesPage.error != "": Notice { text: ServicesPage.error; error: true; }
+        if ServicesPage.notice != "": Notice { text: ServicesPage.notice; dismissable: true; dismiss => { ServicesPage.dismiss-notice(); } }
+        if !root.stacked: HorizontalLayout {
+            spacing: 20px;
+            SearchBox {
+                width: 340px;
+                placeholder: @tr("Find a service…");
+                text <=> ServicesPage.query;
+                edited(q) => { ServicesPage.query-changed(q); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            HorizontalLayout {
+                spacing: 6px;
+                for f[i] in root.filters: FilterChip {
+                    y: (parent.height - self.height) / 2;
+                    text: f;
+                    selected: i == ServicesPage.filter;
+                    clicked => { ServicesPage.filter = i; ServicesPage.filter-changed(i); }
+                }
+            }
+        }
+        if root.stacked: VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: start;
+                SearchBox {
+                    width: min(340px, root.inner);
+                    placeholder: @tr("Find a service…");
+                    text <=> ServicesPage.query;
+                    edited(q) => { ServicesPage.query-changed(q); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for f[i] in [root.filters[0], root.filters[1], root.filters[2], root.filters[3]]: FilterChip {
+                    text: f;
+                    selected: i == ServicesPage.filter;
+                    clicked => { ServicesPage.filter = i; ServicesPage.filter-changed(i); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for f[i] in [root.filters[4], root.filters[5], root.filters[6]]: FilterChip {
+                    text: f;
+                    selected: i + 4 == ServicesPage.filter;
+                    clicked => { ServicesPage.filter = i + 4; ServicesPage.filter-changed(i + 4); }
+                }
+            }
+        }
+        // The table: a header, then the services (a ListView builds only the
+        // rows on screen; a PC has two or three hundred services).
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 220px;
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-y;
+            drop-shadow-color: Theme.shadow;
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                Rectangle {
+                    height: 44px;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 12px;
+                        Text { text: @tr("SERVICE"); color: Theme.text-3; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { width: root.col-state; text: @tr("STATUS"); color: Theme.text-3; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                        Text { width: root.col-start; text: @tr("STARTS"); color: Theme.text-3; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; }
+                        Text { width: root.col-mem; text: @tr("MEMORY"); color: Theme.text-3; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-alignment: right; }
+                    }
+                    Rectangle { x: 14px; width: parent.width - 28px; y: parent.height - 1px; height: 1px; background: Theme.border; }
+                }
+                if !ServicesPage.loaded && ServicesPage.error == "": Text {
+                    text: @tr("Reading services…");
+                    color: Theme.text-2;
+                    horizontal-alignment: center;
+                    height: 80px;
+                    vertical-alignment: center;
+                }
+                if ServicesPage.loaded && ServicesPage.rows.length == 0: Text {
+                    text: @tr("No service matches.");
+                    color: Theme.text-2;
+                    horizontal-alignment: center;
+                    height: 80px;
+                    vertical-alignment: center;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in ServicesPage.rows: SvcLine {
+                        item: r;
+                        col-state: root.col-state;
+                        col-start: root.col-start;
+                        col-mem: root.col-mem;
+                        ask-start(i) => { ServicesPage.set-start(i); }
+                    }
+                }
+            }
+        }
+        if ServicesPage.deleted.length > 0: Deleted { }
+    }
+
+    Modal {
+        open <=> ServicesPage.confirm-open;
+        title: ServicesPage.confirm-title;
+        closed => { ServicesPage.confirm-cancelled(); }
+        Text { text: ServicesPage.confirm-detail; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { ServicesPage.confirm-open = false; ServicesPage.confirm-cancelled(); } }
+            Button { kind: ButtonKind.danger; text: @tr("Confirm"); clicked => { ServicesPage.confirm-open = false; ServicesPage.confirm(); } }
+        }
+    }
+
+    Modal {
+        open <=> ServicesPage.remove-open;
+        title: ServicesPage.rm-title;
+        box-width: 560px;
+        Text { text: @tr("WHAT IT IS"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+        HorizontalLayout {
+            spacing: 10px;
+            Fact { horizontal-stretch: 1; label: @tr("Name"); value: ServicesPage.rm-name; mono: true; }
+            if ServicesPage.rm-publisher != "": Fact { horizontal-stretch: 1; label: @tr("Publisher"); value: ServicesPage.rm-publisher; }
+            Fact { horizontal-stretch: 1; label: @tr("Signature"); value: ServicesPage.rm-signature; }
+        }
+        Fact { label: @tr("State"); value: ServicesPage.rm-state; }
+        Fact {
+            label: @tr("Program");
+            value: ServicesPage.rm-program + (ServicesPage.rm-missing ? @tr(" — missing") : "");
+            mono: true;
+        }
+        if ServicesPage.rm-description != "": Text { text: ServicesPage.rm-description; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        if ServicesPage.rm-safer: Rectangle {
+            border-radius: 10px;
+            background: Theme.calm.with-alpha(0.08);
+            border-width: 1px;
+            border-color: Theme.calm.with-alpha(0.3);
+            min-height: safer.preferred-height;
+            safer := HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: @tr("Safer: disable it"); color: Theme.text; font-weight: 600; }
+                    Text { text: @tr("A disabled service can't start, and you can switch it back on at any time."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { small: true; text: @tr("Disable instead"); clicked => { ServicesPage.remove-open = false; ServicesPage.disable-instead(); } }
+                }
+            }
+        }
+        Text { text: @tr("WHAT HAPPENS"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+        Text { text: ServicesPage.rm-consequences; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        if !ServicesPage.rm-uninstall: Text {
+            text: @tr("Before deleting, Vigil saves the service's configuration so you can restore it from this view.");
+            color: Theme.text-2;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        if ServicesPage.rm-typed-name != "": VerticalLayout {
+            spacing: 6px;
+            Text { text: @tr("Type {} to confirm", ServicesPage.rm-typed-name); color: Theme.text; font-size: 12.5px; }
+            TextField {
+                mono: true;
+                text <=> ServicesPage.rm-typed;
+                accepted => {
+                    if root.rm-ready && !ServicesPage.rm-busy { ServicesPage.remove-confirm(); }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { ServicesPage.remove-open = false; } }
+            Button {
+                kind: ButtonKind.danger;
+                text: ServicesPage.rm-busy ? @tr("Working…") : ServicesPage.rm-uninstall ? @tr("Open the uninstaller") : @tr("services" => "Delete");
+                enabled: root.rm-ready && !ServicesPage.rm-busy;
+                clicked => { ServicesPage.remove-confirm(); }
+            }
+        }
+    }
+}

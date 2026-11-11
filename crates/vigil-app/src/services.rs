@@ -15,17 +15,17 @@ use crate::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct ServiceRow {
     #[serde(flatten)]
-    info: ServiceInfo,
+    pub info: ServiceInfo,
     /// Private memory of the hosting process (0 when unknown).
-    memory: u64,
-    cpu: f32,
+    pub memory: u64,
+    pub cpu: f32,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServicesView {
-    services: Vec<ServiceRow>,
-    elevated: bool,
+    pub services: Vec<ServiceRow>,
+    pub elevated: bool,
 }
 
 pub async fn services_list(state: &Arc<AppState>) -> Result<ServicesView, String> {

@@ -1,0 +1,667 @@
+// Storage: the drives, a TreeSize-like scan of a drive or folder (the
+// biggest folders and files), and a safe clean-up of throwaway files.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Tag } from "../kit/chip.slint";
+import { Icon } from "../kit/icon.slint";
+import { InfoTip } from "../kit/info-tip.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { TextField } from "../kit/search.slint";
+import { Notice, Spinner } from "../kit/banner.slint";
+import { Modal } from "../kit/modal.slint";
+import { RoundedFill } from "../kit/shape.slint";
+
+export struct VolumeRow {
+    mount: string,
+    name: string,
+    meta: string,
+    fill: float,
+    // 0 calm, 1 getting full, 2 almost full.
+    tone: int,
+    verdict: string,
+}
+
+export struct Crumb {
+    id: int,
+    name: string,
+}
+
+export struct TreeRow {
+    id: int,
+    name: string,
+    path: string,
+    depth: int,
+    size: string,
+    share: string,
+    files: string,
+    bar: float,
+    expandable: bool,
+    open: bool,
+    can-zoom: bool,
+    incomplete: bool,
+    // 0 a folder, 1 the files directly in the folder above.
+    kind: int,
+}
+
+export struct StackSeg {
+    start: float,
+    fill: float,
+    slot: int,
+    label: string,
+    share: string,
+}
+
+export struct BigFile {
+    name: string,
+    folder: string,
+    size: string,
+    fill: float,
+    path: string,
+}
+
+export struct CleanTarget {
+    id: string,
+    name: string,
+    description: string,
+    size: string,
+    measuring: bool,
+    counts: string,
+    note: string,
+    paths: [string],
+    result: string,
+    selected: bool,
+}
+
+export global StoragePage {
+    in-out property <int> tab;
+    in property <[VolumeRow]> volumes;
+    // 0 nothing scanned yet, 1 scanning, 2 done.
+    in property <int> phase;
+    in property <string> error;
+    // While scanning.
+    in property <string> scan-title;
+    in property <string> scan-current;
+    in property <string> scan-measured;
+    in property <string> scan-files;
+    in property <string> scan-folders;
+    // The result.
+    in property <[Crumb]> crumbs;
+    in property <int> focus;
+    in property <string> focus-summary;
+    in property <[StackSeg]> stack;
+    in property <float> stack-rest;
+    // The legend, in two lines of up to four.
+    in property <[StackSeg]> legend-a;
+    in property <[StackSeg]> legend-b;
+    in property <string> meta;
+    in property <[TreeRow]> tree;
+    in property <[BigFile]> files;
+    // "Analyze a folder…".
+    in-out property <bool> pick-open;
+    in-out property <string> pick-path;
+
+    // Clean-up.
+    in property <[CleanTarget]> targets;
+    // 0 ready, 1 cleaning, 2 done.
+    in property <int> clean-phase;
+    in property <string> clean-title;
+    in property <string> clean-hint;
+    in property <bool> can-clean;
+    in-out property <bool> confirm-open;
+    in property <string> confirm-title;
+    in property <string> confirm-body;
+
+    callback tab-changed(int);
+    callback analyze(string);
+    callback pick();
+    callback cancel();
+    callback focus-on(int);
+    callback toggle(int);
+    callback reveal(string);
+    callback toggle-target(string);
+    callback clean();
+    callback confirm-clean();
+}
+
+component Card inherits Rectangle {
+    in property <length> pad: 20px;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+}
+
+component VolumeCard inherits Card {
+    in property <VolumeRow> v;
+    in property <bool> busy;
+    property <color> tone: v.tone == 2 ? Theme.hot : v.tone == 1 ? Theme.busy : Theme.accent;
+    // The bar grows from empty when the card appears.
+    property <float> shown;
+    init => { self.shown = root.v.fill; }
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: root.v.mount; color: Theme.text; font-size: 16px; font-weight: 600; }
+                    Text { text: root.v.name; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+                }
+                Text { text: root.v.meta; color: Theme.text-2; font-size: 12.5px; }
+            }
+            VerticalLayout {
+                alignment: start;
+                Button { text: @tr("Analyze"); enabled: !root.busy; clicked => { StoragePage.analyze(root.v.mount); } }
+            }
+        }
+        Rectangle {
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.border;
+            clip: true;
+            RoundedFill {
+                x: 0;
+                width: parent.width * root.shown;
+                radius: 5px;
+                from: root.tone;
+                to: root.tone.mix(Theme.accent-2, 0.7);
+                animate width { duration: 700ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+        }
+        Text { text: root.v.verdict; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
+
+component PickCard inherits Rectangle {
+    in property <bool> busy;
+    min-height: 120px;
+    border-radius: Theme.radius;
+    border-width: 1.5px;
+    border-color: ta.has-hover && !root.busy ? Theme.accent : Theme.border-strong;
+    background: Theme.surface-2;
+    opacity: busy ? 0.5 : 1;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        Icon { y: (parent.height - self.height) / 2; source: @image-url("../icons/plus.svg"); tint: ta.has-hover ? Theme.accent : Theme.text-2; }
+        Text { text: @tr("Analyze a folder…"); color: ta.has-hover ? Theme.accent : Theme.text-2; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { StoragePage.pick(); } }
+}
+
+component Counter inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    border-radius: 10px;
+    background: Theme.surface-hover;
+    height: 68px;
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.value; color: Theme.text; font-size: 22px; font-weight: 600; }
+        Text { text: root.label; color: Theme.text-3; font-size: 11.5px; letter-spacing: 0.7px; }
+    }
+}
+
+component Progress inherits Card {
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 18px;
+        HorizontalLayout {
+            spacing: 14px;
+            Spinner { y: (parent.height - self.height) / 2; size: 28px; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text { text: StoragePage.scan-title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                Text { text: StoragePage.scan-current; color: Theme.text-2; font-size: 12px; font-family: Theme.mono; overflow: elide; }
+            }
+            VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; text: @tr("Stop"); clicked => { StoragePage.cancel(); } } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Counter { horizontal-stretch: 1; label: @tr("MEASURED"); value: StoragePage.scan-measured; }
+            Counter { horizontal-stretch: 1; label: @tr("FILES"); value: StoragePage.scan-files; }
+            Counter { horizontal-stretch: 1; label: @tr("FOLDERS"); value: StoragePage.scan-folders; }
+        }
+    }
+}
+
+// The six biggest sub-folders of the focused folder, as one bar.
+component Stack inherits VerticalLayout {
+    spacing: 10px;
+    pure function slot-color(slot: int) -> color {
+        if slot == 0 { return Theme.accent; }
+        if slot == 1 { return Theme.accent-2; }
+        if slot == 2 { return Theme.cat-communication; }
+        if slot == 3 { return Theme.cat-media; }
+        if slot == 4 { return Theme.busy; }
+        return Theme.cat-office;
+    }
+    Rectangle {
+        height: 34px;
+        border-radius: 10px;
+        background: Theme.border;
+        clip: true;
+        for seg in StoragePage.stack: Rectangle {
+            x: parent.width * seg.start;
+            width: parent.width * seg.fill;
+            background: root.slot-color(seg.slot);
+        }
+        Rectangle {
+            x: parent.width * (1 - StoragePage.stack-rest);
+            width: parent.width * StoragePage.stack-rest;
+            background: Theme.cat-system.with-alpha(0.55);
+        }
+    }
+    for legend in [StoragePage.legend-a, StoragePage.legend-b]: HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        for seg in legend: HorizontalLayout {
+            spacing: 6px;
+            Rectangle { y: (parent.height - self.height) / 2; width: 10px; height: 10px; border-radius: 3px; background: root.slot-color(seg.slot); }
+            Text { text: seg.label; color: Theme.text-2; font-size: 12.5px; }
+            Text { text: seg.share; color: Theme.text-3; font-size: 12.5px; }
+        }
+    }
+}
+
+component TreeLine inherits Rectangle {
+    in property <TreeRow> item;
+    height: 34px;
+    border-radius: 8px;
+    background: ta.has-hover ? Theme.surface-hover : transparent;
+    property <length> indent: root.item.depth * 18px;
+    ta := TouchArea {
+        mouse-cursor: root.item.expandable ? pointer : default;
+        clicked => { if root.item.expandable { StoragePage.toggle(root.item.id); } }
+        double-clicked => { if root.item.can-zoom { StoragePage.focus-on(root.item.id); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        Rectangle {
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                padding-left: root.indent;
+                spacing: 6px;
+                if root.item.kind == 0: Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    opacity: root.item.expandable ? 1 : 0;
+                    source: root.item.open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron.svg");
+                    tint: Theme.text-3;
+                }
+                if root.item.kind == 0: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 10px;
+                    height: 7px;
+                    border-radius: 2px;
+                    background: Theme.busy;
+                }
+                if root.item.kind == 1: Text { text: "≡"; color: Theme.text-3; vertical-alignment: center; width: 34px; horizontal-alignment: right; }
+                Text {
+                    text: root.item.name;
+                    color: root.item.kind == 1 ? Theme.text-2 : Theme.text;
+                    font-size: root.item.kind == 1 ? 12.5px : 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 0;
+                }
+                if root.item.incomplete: Tag { y: (parent.height - self.height) / 2; tone: Theme.busy; text: @tr("partial"); }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.item.kind == 0: Rectangle {
+                x: root.indent + 22px;
+                y: parent.height - 4px;
+                height: 2px;
+                width: (parent.width - root.indent - 22px) * max(0.01, root.item.bar);
+                border-radius: 1px;
+                opacity: 0.6;
+                background: @linear-gradient(90deg, Theme.accent 0%, Theme.accent-2 100%);
+            }
+        }
+        Text { width: 84px; text: root.item.size; color: Theme.text; font-size: 13px; font-weight: root.item.kind == 0 ? 600 : 400; horizontal-alignment: right; vertical-alignment: center; }
+        Text { width: 58px; text: root.item.share; color: Theme.text-2; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+        Text { width: 84px; text: root.item.files; color: Theme.text-2; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+        HorizontalLayout {
+            width: 118px;
+            alignment: end;
+            spacing: 4px;
+            opacity: ta.has-hover ? 1 : 0;
+            if root.item.kind == 0: Button { y: (parent.height - self.height) / 2; kind: ButtonKind.mini; text: @tr("Zoom"); enabled: root.item.can-zoom; clicked => { StoragePage.focus-on(root.item.id); } }
+            if root.item.kind == 0: Button { y: (parent.height - self.height) / 2; kind: ButtonKind.mini; text: @tr("Show"); clicked => { StoragePage.reveal(root.item.path); } }
+        }
+    }
+    }
+}
+
+component ResultCard inherits Card {
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 2px;
+                for c[i] in StoragePage.crumbs: HorizontalLayout {
+                    spacing: 2px;
+                    if i > 0: Text { text: "›"; color: Theme.text-3; vertical-alignment: center; }
+                    Rectangle {
+                        height: 24px;
+                        width: ct.preferred-width + 12px;
+                        border-radius: 6px;
+                        background: cta.has-hover ? Theme.surface-hover : transparent;
+                        ct := Text {
+                            text: c.name;
+                            color: c.id == StoragePage.focus || cta.has-hover ? Theme.text : Theme.text-2;
+                            font-weight: c.id == StoragePage.focus ? 600 : 400;
+                            font-size: 13px;
+                        }
+                        cta := TouchArea { mouse-cursor: pointer; clicked => { StoragePage.focus-on(c.id); } }
+                    }
+                }
+            }
+            Text { text: StoragePage.focus-summary; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+        }
+        Stack { }
+        Text { text: StoragePage.meta; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        VerticalLayout {
+            spacing: 0;
+            Rectangle {
+                height: 30px;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    Text { text: @tr("FOLDER"); color: Theme.text-3; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { width: 84px; text: @tr("SIZE"); color: Theme.text-3; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-alignment: right; }
+                    Text { width: 58px; text: @tr("SHARE"); color: Theme.text-3; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-alignment: right; }
+                    Text { width: 84px; text: @tr("FILES"); color: Theme.text-3; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-alignment: right; }
+                    Rectangle { width: 118px; }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+            Rectangle { height: 4px; }
+            for r in StoragePage.tree: TreeLine { item: r; }
+        }
+    }
+}
+
+component FilesCard inherits Card {
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: @tr("Largest files"); color: Theme.text; font-size: 14px; font-weight: 600; }
+            InfoTip { y: (parent.height - self.height) / 2; text: @tr("The 100 biggest files found. Big .vhdx, .iso, .ost or backup files are often surprises."); }
+        }
+        for f in StoragePage.files: fta := TouchArea {
+            min-height: fl.preferred-height;
+            fl := VerticalLayout {
+                spacing: 3px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: f.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: f.size; color: Theme.text; font-size: 13px; font-weight: 600; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: f.folder; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                    Button { kind: ButtonKind.mini; text: @tr("Show"); opacity: fta.has-hover ? 1 : 0; clicked => { StoragePage.reveal(f.path); } }
+                }
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.border;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * f.fill;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component CleanCard inherits Card {
+    in property <CleanTarget> t;
+    in property <bool> busy;
+    border-color: t.selected ? Theme.accent.mix(Theme.border, 0.45) : Theme.border;
+    min-height: lay.preferred-height;
+    TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { StoragePage.toggle-target(root.t.id); } }
+    lay := HorizontalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Rectangle {
+            y: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 6px;
+            background: root.t.selected ? Theme.accent : transparent;
+            border-width: root.t.selected ? 0 : 1.5px;
+            border-color: Theme.border-strong;
+            if root.t.selected: Text { text: "✓"; color: Theme.on-accent; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: root.t.name; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-stretch: 1; }
+                Text { text: root.t.size; color: root.t.measuring ? Theme.text-3 : Theme.text; font-size: root.t.measuring ? 13px : 18px; font-weight: 600; }
+            }
+            Text { text: root.t.description; color: Theme.text-2; wrap: word-wrap; }
+            if root.t.counts != "": Text { text: root.t.counts; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            if root.t.note != "": Rectangle {
+                border-radius: 8px;
+                background: Theme.accent.with-alpha(0.09);
+                min-height: nl.preferred-height;
+                nl := HorizontalLayout {
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Icon { width: 14px; height: 14px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: Theme.busy; }
+                    Text { text: root.t.note; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for p in root.t.paths: Rectangle {
+                    height: 20px;
+                    width: min(pt.preferred-width + 12px, 520px);
+                    border-radius: 5px;
+                    background: Theme.surface-hover;
+                    pt := Text { text: p; color: Theme.text-3; font-size: 11px; font-family: Theme.mono; overflow: elide; width: parent.width - 12px; }
+                }
+            }
+            if root.t.result != "": Text { text: root.t.result; color: Theme.calm; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+        }
+    }
+}
+
+component Usage inherits VerticalLayout {
+    in property <length> inner;
+    spacing: 20px;
+    property <int> cols: inner >= 3 * 280px + 32px ? 3 : inner >= 2 * 280px + 16px ? 2 : 1;
+    property <bool> busy: StoragePage.phase == 1;
+    // The drives and the "Analyze a folder" card, in a grid.
+    property <length> card-w: (root.inner - (root.cols - 1) * 16px) / root.cols;
+    property <int> cells: StoragePage.volumes.length + 1;
+    Rectangle {
+        height: Math.ceil(root.cells / root.cols) * (170px + 16px) - 16px;
+        for v[i] in StoragePage.volumes: VolumeCard {
+            x: Math.mod(i, root.cols) * (root.card-w + 16px);
+            y: Math.floor(i / root.cols) * (170px + 16px);
+            width: root.card-w;
+            height: 170px;
+            v: v;
+            busy: root.busy;
+        }
+        PickCard {
+            x: Math.mod(StoragePage.volumes.length, root.cols) * (root.card-w + 16px);
+            y: Math.floor(StoragePage.volumes.length / root.cols) * (170px + 16px);
+            width: root.card-w;
+            height: 170px;
+            busy: root.busy;
+        }
+    }
+    if StoragePage.error != "": Notice { text: StoragePage.error; error: true; }
+    if StoragePage.phase == 1: Progress { }
+    if StoragePage.phase == 2 && root.inner >= 900px: HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+        ResultCard { horizontal-stretch: 17; }
+        VerticalLayout { horizontal-stretch: 10; min-width: 280px; alignment: start; FilesCard { } }
+    }
+    if StoragePage.phase == 2 && root.inner < 900px: VerticalLayout {
+        spacing: 20px;
+        ResultCard { }
+        FilesCard { }
+    }
+    if StoragePage.phase == 0 && StoragePage.error == "": Card {
+        min-height: idle.preferred-height;
+        idle := VerticalLayout {
+            padding: 40px;
+            spacing: 8px;
+            Text { text: @tr("Where did my disk space go?"); color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+            Text {
+                text: @tr("Pick a drive or a folder. Vigil measures every folder (using all processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed.");
+                color: Theme.text-2;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component Cleanup inherits VerticalLayout {
+    spacing: 14px;
+    for t in StoragePage.targets: CleanCard { t: t; busy: StoragePage.clean-phase == 1; }
+    Card {
+        min-height: foot.preferred-height;
+        foot := HorizontalLayout {
+            padding: 18px;
+            padding-left: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                alignment: center;
+                Text { text: StoragePage.clean-title; color: StoragePage.clean-phase == 2 ? Theme.calm : Theme.text; font-size: 17px; font-weight: 600; }
+                Text { text: StoragePage.clean-hint; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: ButtonKind.primary;
+                    text: StoragePage.clean-phase == 1 ? @tr("Cleaning…") : @tr("Clean up");
+                    enabled: StoragePage.clean-phase != 1 && StoragePage.can-clean;
+                    clicked => { StoragePage.clean(); }
+                }
+            }
+        }
+    }
+}
+
+export component StorageView inherits Rectangle {
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Text { text: @tr("Storage"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                    Text { text: @tr("See what fills your drives, folder by folder, and safely delete throwaway files."); color: Theme.text-2; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    Segmented {
+                        items: [@tr("Space used"), @tr("Clean-up")];
+                        current <=> StoragePage.tab;
+                        selected(i) => { StoragePage.tab-changed(i); }
+                    }
+                }
+            }
+            if StoragePage.tab == 0: Usage { inner: root.inner; }
+            if StoragePage.tab == 1: Cleanup { }
+        }
+    }
+
+    Modal {
+        open <=> StoragePage.pick-open;
+        title: @tr("Choose a folder to analyze");
+        Text { text: @tr("Type or paste the folder's path."); color: Theme.text-2; font-size: 13px; }
+        TextField {
+            mono: true;
+            text <=> StoragePage.pick-path;
+            accepted => {
+                if StoragePage.pick-path != "" {
+                    StoragePage.pick-open = false;
+                    StoragePage.analyze(StoragePage.pick-path);
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { StoragePage.pick-open = false; } }
+            Button {
+                kind: ButtonKind.primary;
+                text: @tr("Analyze");
+                enabled: StoragePage.pick-path != "";
+                clicked => {
+                    StoragePage.pick-open = false;
+                    StoragePage.analyze(StoragePage.pick-path);
+                }
+            }
+        }
+    }
+
+    Modal {
+        open <=> StoragePage.confirm-open;
+        title: StoragePage.confirm-title;
+        Text { text: StoragePage.confirm-body; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { StoragePage.confirm-open = false; } }
+            Button { kind: ButtonKind.danger; text: @tr("Delete the files"); clicked => { StoragePage.confirm-open = false; StoragePage.confirm-clean(); } }
+        }
+    }
+}

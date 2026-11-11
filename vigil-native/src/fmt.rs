@@ -230,6 +230,55 @@ pub fn period(from: u64, to: u64) -> String {
     }
 }
 
+/// "9 November 2026" / "9 novembre 2026".
+pub fn date(ms: u64) -> String {
+    let d = local(ms);
+    format!(
+        "{} {} {}",
+        d.day(),
+        month(d.month0() as usize, true),
+        d.year()
+    )
+}
+
+/// "4 minutes ago", "3 hours ago", "2 days ago" (the web's relative format).
+pub fn relative(ms: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default();
+    let s = now.saturating_sub(ms) / 1000;
+    if s < 60 {
+        return vigil_core::tr!("just now", "à l'instant").into();
+    }
+    let (n, en, fr_one, fr_many) = if s < 3600 {
+        (s / 60, "minute", "minute", "minutes")
+    } else if s < 86_400 {
+        (s / 3600, "hour", "heure", "heures")
+    } else {
+        (s / 86_400, "day", "jour", "jours")
+    };
+    if fr() {
+        format!("il y a {n}\u{a0}{}", if n > 1 { fr_many } else { fr_one })
+    } else {
+        format!("{n} {en}{} ago", if n > 1 { "s" } else { "" })
+    }
+}
+
+/// Thousands grouped: "340 580" / "340,580".
+pub fn int(n: u64) -> String {
+    let digits = n.to_string();
+    let sep = if fr() { "\u{202f}" } else { "," };
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push_str(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// "45 min", "1 h 12", "37 h".
 pub fn hours(ms: u64) -> String {
     let m = ((ms as f64) / 60_000.0).round() as u64;

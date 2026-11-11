@@ -18,6 +18,16 @@ pub struct StorageState {
 }
 
 impl StorageState {
+    /// The running scan's progress, `None` when no scan runs.
+    pub fn progress(&self) -> Option<disk::ScanProgressView> {
+        self.scanning.lock().ok()?.as_ref().map(|p| p.snapshot())
+    }
+
+    /// The last finished scan's summary.
+    pub fn summary(&self) -> Option<disk::ScanSummary> {
+        self.tree.lock().ok()?.as_ref().map(|t| t.summary.clone())
+    }
+
     fn tree(&self) -> Result<Arc<DiskTree>, String> {
         self.tree
             .lock()

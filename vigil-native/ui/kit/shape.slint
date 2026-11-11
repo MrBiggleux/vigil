@@ -1,0 +1,104 @@
+// Rounded shapes the software renderer can't draw on its own.
+//
+// Astuce Slint : the software renderer (the default, made for machines
+// without a GPU) neither clips children to a rounded rectangle (`clip: true`
+// clips to the square box) nor rounds a gradient's corners. So:
+// - `CornerMask` repaints the four corners outside the curve with the colour
+//   underneath, then redraws the border: whatever bleeds to a card's edges (a
+//   sparkline, an accent bar) then follows the card's curve, like CSS
+//   `overflow: hidden` on a rounded box. Put it last in the card.
+// - `RoundedFill` draws a gradient inside a rounded rectangle: the gradient
+//   in the middle, the rounded ends in the gradient's end colours.
+import { Theme } from "../theme.slint";
+
+export component CornerMask inherits Rectangle {
+    in property <length> radius: Theme.radius;
+    // What is around the card: the page by default.
+    in property <color> under: Theme.bg;
+    in property <brush> border: Theme.border;
+    in property <length> border-size: 1px;
+    // Only the bottom corners (content that bleeds at the bottom only).
+    in property <bool> bottom-only: false;
+    property <float> r: root.radius / 1px;
+    if !root.bottom-only: Path {
+        x: 0;
+        y: 0;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: root.r;
+        viewbox-height: root.r;
+        fill: root.under;
+        commands: "M 0 0 L \{root.r} 0 A \{root.r} \{root.r} 0 0 0 0 \{root.r} Z";
+    }
+    if !root.bottom-only: Path {
+        x: parent.width - root.radius;
+        y: 0;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: root.r;
+        viewbox-height: root.r;
+        fill: root.under;
+        commands: "M 0 0 L \{root.r} 0 L \{root.r} \{root.r} A \{root.r} \{root.r} 0 0 0 0 0 Z";
+    }
+    Path {
+        x: 0;
+        y: parent.height - root.radius;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: root.r;
+        viewbox-height: root.r;
+        fill: root.under;
+        commands: "M 0 0 A \{root.r} \{root.r} 0 0 0 \{root.r} \{root.r} L 0 \{root.r} Z";
+    }
+    Path {
+        x: parent.width - root.radius;
+        y: parent.height - root.radius;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: root.r;
+        viewbox-height: root.r;
+        fill: root.under;
+        commands: "M \{root.r} 0 L \{root.r} \{root.r} L 0 \{root.r} A \{root.r} \{root.r} 0 0 0 \{root.r} 0 Z";
+    }
+    // The border again, over the masked corners.
+    Rectangle {
+        border-radius: root.radius;
+        border-width: root.border-size;
+        border-color: root.border;
+    }
+}
+
+export component RoundedFill inherits Rectangle {
+    in property <color> from;
+    in property <color> to;
+    in property <length> radius: 9px;
+    property <length> r: min(root.radius, root.height / 2, root.width / 2);
+    property <float> rv: root.r / 1px;
+    property <float> hv: root.height / 1px;
+    // The rounded ends, in the end colours (paths, so translucent colours
+    // don't overlap the middle)…
+    Path {
+        x: 0;
+        width: root.r;
+        height: root.height;
+        viewbox-width: root.rv;
+        viewbox-height: root.hv;
+        fill: root.from;
+        commands: "M \{root.rv} 0 A \{root.rv} \{root.rv} 0 0 0 0 \{root.rv} L 0 \{root.hv - root.rv} A \{root.rv} \{root.rv} 0 0 0 \{root.rv} \{root.hv} Z";
+    }
+    Path {
+        x: parent.width - root.r;
+        width: root.r;
+        height: root.height;
+        viewbox-width: root.rv;
+        viewbox-height: root.hv;
+        fill: root.to;
+        commands: "M 0 0 A \{root.rv} \{root.rv} 0 0 1 \{root.rv} \{root.rv} L \{root.rv} \{root.hv - root.rv} A \{root.rv} \{root.rv} 0 0 1 0 \{root.hv} Z";
+    }
+    // …and the gradient between them (its corners are inside the shape).
+    Rectangle {
+        x: root.r;
+        width: parent.width - 2 * root.r;
+        background: @linear-gradient(90deg, root.from 0%, root.to 100%);
+    }
+}

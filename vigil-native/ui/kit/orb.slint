@@ -1,0 +1,83 @@
+// The status orb (Overview, weekly report, health check): a lit sphere in the
+// status colour, a soft glow and ripples, like the web version's `.orb`.
+//
+// Astuce Slint : the software renderer draws a gradient square, whatever the
+// border-radius. A radial gradient that turns transparent exactly at the
+// inscribed circle (70.7 % of the way to the corners) draws a clean disc
+// anyway: the corners of the square are simply transparent.
+import { Theme } from "../theme.slint";
+
+export component StatusOrb inherits Rectangle {
+    in property <color> tone;
+    // 0–1, the shared slow clock (ripples, breathing); fixed when still.
+    in property <float> pulse;
+    in property <length> core: 44px;
+    // A sign in the middle (✓, !, ✕), or nothing.
+    in property <string> glyph;
+    in property <bool> ripples: true;
+    width: 72px;
+    height: 72px;
+    // Two ripples, half a cycle apart.
+    if root.ripples: Rectangle {
+        property <float> p: Math.mod(root.pulse, 1);
+        width: root.core * (1 + 0.9 * self.p);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.tone.with-alpha(0.55 * (1 - self.p));
+    }
+    if root.ripples: Rectangle {
+        property <float> p: Math.mod(root.pulse + 0.5, 1);
+        width: root.core * (1 + 0.9 * self.p);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.tone.with-alpha(0.55 * (1 - self.p));
+    }
+    // The core breathes a little.
+    property <length> size: root.core * (1 - 0.06 * sin(root.pulse * 180deg));
+    // Glow: a plain disc's shadow (shadows do follow the radius). A little
+    // smaller than the sphere, so its edge stays hidden under the shading.
+    Rectangle {
+        width: root.size - 6px;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: root.tone;
+        drop-shadow-blur: 26px;
+        drop-shadow-color: root.tone.with-alpha(0.5);
+    }
+    // The sphere's shading: light in the middle, darker at the rim.
+    Rectangle {
+        width: root.size;
+        height: root.size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: @radial-gradient(circle,
+            root.tone.mix(#ffffff, 0.8) 0%,
+            root.tone 42%,
+            root.tone.mix(#000000, 0.72) 69%,
+            transparent 70.7%);
+    }
+    // The highlight, up and to the left (the web's `circle at 35% 30%`).
+    Rectangle {
+        width: root.size * 0.62;
+        height: self.width;
+        x: (parent.width - root.size) / 2 + root.size * 0.04;
+        y: (parent.height - root.size) / 2 + root.size * 0.0;
+        background: @radial-gradient(circle, #ffffff73 0%, #ffffff33 35%, #ffffff00 70.7%);
+    }
+    if root.glyph != "": Text {
+        text: root.glyph;
+        color: #1a1205;
+        font-size: root.core * 0.42;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

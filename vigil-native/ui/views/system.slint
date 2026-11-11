@@ -1,0 +1,567 @@
+// System info: the health check (a verdict, what needs attention, what to
+// plan for, what is in order) above the detailed hardware and software
+// inventory.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Icon } from "../kit/icon.slint";
+import { SearchBox } from "../kit/search.slint";
+import { KeyValue } from "../kit/facts.slint";
+import { Notice, Spinner } from "../kit/banner.slint";
+import { StatusOrb } from "../kit/orb.slint";
+
+export struct HCard {
+    // An empty cell that keeps the grid's columns even.
+    blank: bool,
+    area: string,
+    // 0 good, 1 to watch, 2 problem.
+    status: int,
+    status-label: string,
+    title: string,
+    figure: string,
+    // 0–1, or -1 for no bar.
+    gauge: float,
+    summary: string,
+    advice: string,
+    anticipate: bool,
+    group: string,
+}
+
+export struct HCardRow {
+    items: [HCard],
+}
+
+export struct Anticipate {
+    status: int,
+    title: string,
+    summary: string,
+    group: string,
+}
+
+export struct NavRow {
+    // 0 a section title, 1 a group.
+    kind: int,
+    id: string,
+    title: string,
+    // 0 good, 1 neutral, 2 warning, 3 bad.
+    tone: int,
+}
+
+export struct FieldPair {
+    a-label: string,
+    a-value: string,
+    a-private: bool,
+    has-b: bool,
+    b-label: string,
+    b-value: string,
+    b-private: bool,
+}
+
+export struct TableRow {
+    cells: [string],
+}
+
+export struct GroupView {
+    id: string,
+    title: string,
+    summary: string,
+    tone: int,
+    pairs: [FieldPair],
+    columns: [string],
+    weights: [float],
+    rows: [TableRow],
+    sort-col: int,
+    sort-desc: bool,
+    count: string,
+}
+
+export global SystemPage {
+    in property <string> subtitle;
+    in property <bool> loading: true;
+    in property <bool> has-inventory;
+    in property <string> error;
+    in-out property <bool> show-private;
+    in property <bool> copied;
+    // The report as text, without and with the private lines.
+    in property <string> report-public;
+    in property <string> report-all;
+
+    // 0 checking, 1 failed, 2 ready.
+    in property <int> h-state;
+    in property <string> h-error;
+    in property <bool> h-busy;
+    in property <int> h-verdict;
+    in property <string> h-headline;
+    in property <string> h-counts;
+    in property <[Anticipate]> h-anticipate;
+    in property <[HCardRow]> h-rows4;
+    in property <[HCardRow]> h-rows2;
+    in property <[HCardRow]> h-tiles5;
+    in property <[HCardRow]> h-tiles3;
+    in property <bool> h-has-good;
+    in property <string> h-admin;
+
+    in property <[NavRow]> nav;
+    in property <string> current;
+    in-out property <string> query;
+    in property <[GroupView]> groups;
+    in property <string> no-match;
+
+    callback refresh();
+    callback recheck();
+    callback select(string);
+    callback query-changed(string);
+    callback sort(string, int);
+    callback copy-done();
+}
+
+
+component AreaIcon inherits Icon {
+    in property <string> area;
+    source: area == "disk" ? @image-url("../icons/h-disk.svg")
+        : area == "space" ? @image-url("../icons/h-space.svg")
+        : area == "battery" ? @image-url("../icons/h-battery.svg")
+        : area == "memory" ? @image-url("../icons/h-memory.svg")
+        : area == "stability" ? @image-url("../icons/h-stability.svg")
+        : area == "windows" ? @image-url("../icons/h-windows.svg")
+        : area == "restart" ? @image-url("../icons/h-restart.svg")
+        : area == "updates" ? @image-url("../icons/h-updates.svg")
+        : area == "temperature" ? @image-url("../icons/h-temperature.svg")
+        : @image-url("../icons/h-security.svg");
+}
+
+component IconTile inherits Rectangle {
+    in property <string> area;
+    in property <color> tone;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: tone.with-alpha(0.14);
+    AreaIcon { area: root.area; tint: root.tone; }
+}
+
+component Surface inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+}
+
+// The verdict: an orb in the status colour, the headline, re-check.
+component Hero inherits Surface {
+    property <color> tone: Theme.tone(SystemPage.h-verdict);
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 20px;
+        padding-left: 18px;
+        spacing: 22px;
+        StatusOrb {
+            y: (parent.height - self.height) / 2;
+            width: 64px;
+            height: 64px;
+            core: 40px;
+            ripples: false;
+            tone: root.tone;
+            glyph: SystemPage.h-verdict == 0 ? "✓" : SystemPage.h-verdict == 1 ? "!" : "✕";
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Text { text: @tr("HEALTH CHECK"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+            Text { text: SystemPage.h-headline; color: Theme.text; font-size: 21px; font-weight: 600; wrap: word-wrap; }
+            Text { text: SystemPage.h-counts; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { text: SystemPage.h-busy ? @tr("Checking…") : @tr("Check again"); enabled: !SystemPage.h-busy; clicked => { SystemPage.recheck(); } }
+        }
+    }
+}
+
+component AnticipateBox inherits Rectangle {
+    callback open(string);
+    border-radius: Theme.radius;
+    background: Theme.busy.with-alpha(0.05);
+    border-width: 1px;
+    border-color: Theme.busy.with-alpha(0.45);
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 16px;
+        padding-left: 18px;
+        spacing: 24px;
+        HorizontalLayout {
+            width: 220px;
+            spacing: 10px;
+            Icon { width: 16px; height: 16px; source: @image-url("../icons/calendar.svg"); tint: Theme.busy; }
+            VerticalLayout {
+                spacing: 3px;
+                Text { text: @tr("To plan for"); color: Theme.text; font-weight: 600; }
+                Text { text: @tr("Nothing broken today, but worth planning before it becomes a problem."); color: Theme.text-3; font-size: 11.5px; wrap: word-wrap; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            for a in SystemPage.h-anticipate: Rectangle {
+                min-height: al.preferred-height;
+                TouchArea { mouse-cursor: pointer; clicked => { root.open(a.group); } }
+                al := HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { y: 6px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.tone(a.status); }
+                    Text { text: a.title; color: Theme.text; font-size: 13px; font-weight: 600; }
+                    Text { text: "— " + a.summary; color: Theme.text-2; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}
+
+component HealthCard inherits Surface {
+    in property <HCard> c;
+    callback open(string);
+    property <color> tone: Theme.tone(c.status);
+    visible: !c.blank;
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            IconTile { area: root.c.area; tone: root.tone; }
+            Text { text: root.c.title; color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 20px;
+                width: chip.preferred-width + 18px;
+                border-radius: 10px;
+                background: root.tone.with-alpha(0.16);
+                chip := HorizontalLayout {
+                    x: 9px;
+                    width: self.preferred-width;
+                    spacing: 5px;
+                    Text { text: root.c.status == 2 ? "▲" : "●"; color: root.tone; font-size: 9px; vertical-alignment: center; }
+                    Text { text: root.c.status-label; color: Theme.text; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+        if root.c.figure != "": Text { text: root.c.figure; color: Theme.text; font-size: 22px; font-weight: 600; wrap: word-wrap; }
+        if root.c.gauge >= 0: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.border;
+            Rectangle { x: 0; width: parent.width * root.c.gauge; border-radius: 3px; background: root.tone; }
+        }
+        Text { text: root.c.summary; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        if root.c.advice != "": Rectangle {
+            min-height: adv.preferred-height;
+            Rectangle { x: 0; width: 2px; background: root.tone.with-alpha(0.5); }
+            adv := HorizontalLayout {
+                padding-left: 12px;
+                Text { text: root.c.advice; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 8px;
+            if root.c.anticipate: HorizontalLayout {
+                spacing: 5px;
+                Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; source: @image-url("../icons/calendar.svg"); tint: Theme.busy; }
+                Text { text: @tr("To plan for"); color: Theme.busy; font-size: 12px; vertical-alignment: center; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.c.group != "": Button { kind: ButtonKind.link; text: @tr("See the details →"); clicked => { root.open(root.c.group); } }
+        }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <HCard> c;
+    callback open(string);
+    visible: !c.blank;
+    height: 56px;
+    border-radius: 12px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { if root.c.group != "" { root.open(root.c.group); } } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        AreaIcon { y: (parent.height - self.height) / 2; area: root.c.area; tint: Theme.calm; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text { text: root.c.title; color: Theme.text; font-size: 13px; overflow: elide; }
+            if root.c.figure != "": Text { text: root.c.figure; color: Theme.text-3; font-size: 11.5px; overflow: elide; }
+        }
+        Text { text: "✓"; color: Theme.calm; font-size: 13px; vertical-alignment: center; }
+    }
+}
+
+component GroupCard inherits Surface {
+    in property <GroupView> g;
+    in property <bool> show-private;
+    min-height: lay.preferred-height;
+    pure function tone-color(t: int) -> color {
+        if t == 0 { return Theme.calm; }
+        if t == 2 { return Theme.busy; }
+        if t == 3 { return Theme.hot; }
+        return Theme.text-3;
+    }
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Text { text: root.g.title; color: Theme.text; font-size: 16px; font-weight: 600; }
+        if root.g.summary != "": Rectangle {
+            border-radius: 10px;
+            background: Theme.surface-hover;
+            min-height: sum.preferred-height;
+            Rectangle { x: 0; width: 3px; border-radius: 1.5px; background: root.tone-color(root.g.tone); }
+            sum := HorizontalLayout {
+                padding: 12px;
+                padding-left: 15px;
+                Text { text: root.g.summary; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
+            }
+        }
+        for p in root.g.pairs: HorizontalLayout {
+            spacing: 24px;
+            KeyValue { horizontal-stretch: 1; preferred-width: 0px; label: p.a-label; value: p.a-value; blurred: p.a-private && !root.show-private; }
+            if p.has-b: KeyValue { horizontal-stretch: 1; preferred-width: 0px; label: p.b-label; value: p.b-value; blurred: p.b-private && !root.show-private; }
+            if !p.has-b: Rectangle { horizontal-stretch: 1; preferred-width: 0px; }
+        }
+        if root.g.columns.length > 0: VerticalLayout {
+            spacing: 0;
+            Rectangle {
+                height: 34px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    for col[i] in root.g.columns: Rectangle {
+                        horizontal-stretch: root.g.weights[i];
+                        min-width: 40px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: col; color: hta.has-hover ? Theme.text : Theme.text-2; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                            if root.g.sort-col == i: Text { text: root.g.sort-desc ? "↓" : "↑"; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        hta := TouchArea { mouse-cursor: pointer; clicked => { SystemPage.sort(root.g.id, i); } }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+            for r[ri] in root.g.rows: Rectangle {
+                height: 32px;
+                background: Math.mod(ri, 2) == 1 ? Theme.surface-2 : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    for cell[ci] in r.cells: Text {
+                        horizontal-stretch: root.g.weights[ci];
+                        min-width: 40px;
+                        text: cell;
+                        color: Theme.text;
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+            Text { text: root.g.count; color: Theme.text-3; font-size: 12px; height: 28px; vertical-alignment: bottom; }
+        }
+    }
+}
+
+component Inventory inherits HorizontalLayout {
+    in property <length> inner;
+    spacing: 20px;
+    alignment: start;
+    Surface {
+        width: 250px;
+        min-height: nav.preferred-height;
+        nav := VerticalLayout {
+            padding: 14px;
+            spacing: 2px;
+            alignment: start;
+            SearchBox {
+                placeholder: @tr("Search everything…");
+                text <=> SystemPage.query;
+                edited(q) => { SystemPage.query-changed(q); }
+            }
+            Rectangle { height: 8px; }
+            for n in SystemPage.nav: nr := Rectangle {
+                height: n.kind == 0 ? 34px : 32px;
+                border-radius: 8px;
+                property <bool> on: n.kind == 1 && SystemPage.query == "" && SystemPage.current == n.id;
+                background: self.on ? Theme.accent.with-alpha(0.14) : nta.has-hover && n.kind == 1 ? Theme.surface-hover : transparent;
+                if n.kind == 0: Text {
+                    x: 8px;
+                    y: parent.height - self.height - 6px;
+                    text: n.title;
+                    color: Theme.text-3;
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 0.9px;
+                }
+                if n.kind == 1: HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 10px;
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: n.tone == 0 ? Theme.calm : n.tone == 2 ? Theme.busy : n.tone == 3 ? Theme.hot : Theme.text-3;
+                    }
+                    Text { text: n.title; color: nr.on || nta.has-hover ? Theme.text : Theme.text-2; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                }
+                nta := TouchArea {
+                    enabled: n.kind == 1;
+                    mouse-cursor: pointer;
+                    clicked => { SystemPage.query = ""; SystemPage.select(n.id); }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        spacing: 16px;
+        if SystemPage.no-match != "": Text { text: SystemPage.no-match; color: Theme.text-2; horizontal-alignment: center; height: 80px; vertical-alignment: center; }
+        for g in SystemPage.groups: GroupCard { g: g; show-private: SystemPage.show-private; }
+    }
+}
+
+export component SystemView inherits Rectangle {
+    callback ask-ai();
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    property <bool> four: inner >= 1000px;
+    property <bool> five: inner >= 1000px;
+    // Below this, the header's buttons go under the title.
+    property <bool> narrow: inner < 980px;
+
+    function open-group(id: string) {
+        SystemPage.query = "";
+        SystemPage.select(id);
+        sv.content-y = -max(0px, anchor.y - 12px);
+    }
+
+    sv := ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 18px;
+            if !root.narrow: HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Text { text: @tr("System info"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                    Text { text: SystemPage.subtitle; color: Theme.text-2; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
+                        Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
+                        Button {
+                            text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");
+                            enabled: SystemPage.has-inventory;
+                            clicked => {
+                                clip-field.select-all();
+                                clip-field.copy();
+                                clip-field.clear-selection();
+                                SystemPage.copy-done();
+                            }
+                        }
+                        Button { text: SystemPage.loading ? @tr("Collecting…") : @tr("Refresh"); enabled: !SystemPage.loading; clicked => { SystemPage.refresh(); } }
+                    }
+                }
+            }
+            if root.narrow: VerticalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: @tr("System info"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                    Text { text: SystemPage.subtitle; color: Theme.text-2; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
+                    Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
+                    Button {
+                        text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");
+                        enabled: SystemPage.has-inventory;
+                        clicked => {
+                            clip-field.select-all();
+                            clip-field.copy();
+                            clip-field.clear-selection();
+                            SystemPage.copy-done();
+                        }
+                    }
+                    Button { text: SystemPage.loading ? @tr("Collecting…") : @tr("Refresh"); enabled: !SystemPage.loading; clicked => { SystemPage.refresh(); } }
+                }
+            }
+            if SystemPage.h-state != 2: Surface {
+                height: 96px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 14px;
+                    if SystemPage.h-state == 0: Spinner { y: (parent.height - self.height) / 2; size: 24px; }
+                    Text {
+                        text: SystemPage.h-state == 0 ? @tr("Checking the hardware and Windows…") : @tr("The health check could not run.") + " " + SystemPage.h-error;
+                        color: Theme.text-2;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if SystemPage.h-state == 2: Hero { }
+            if SystemPage.h-state == 2 && SystemPage.h-anticipate.length > 0: AnticipateBox { open(g) => { root.open-group(g); } }
+            if SystemPage.h-state == 2: VerticalLayout {
+                spacing: 16px;
+                for row in (root.four ? SystemPage.h-rows4 : SystemPage.h-rows2): HorizontalLayout {
+                    spacing: 16px;
+                    for c in row.items: HealthCard { horizontal-stretch: 1; preferred-width: 0px; c: c; open(g) => { root.open-group(g); } }
+                }
+            }
+            if SystemPage.h-state == 2 && SystemPage.h-has-good: VerticalLayout {
+                spacing: 10px;
+                Text { text: @tr("IN ORDER"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.9px; }
+                for row in (root.five ? SystemPage.h-tiles5 : SystemPage.h-tiles3): HorizontalLayout {
+                    spacing: 10px;
+                    for c in row.items: Tile { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; c: c; open(g) => { root.open-group(g); } }
+                }
+            }
+            if SystemPage.h-state == 2 && SystemPage.h-admin != "": Text { text: SystemPage.h-admin; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            if SystemPage.error != "": Notice { text: SystemPage.error; error: true; }
+            if !SystemPage.has-inventory && SystemPage.loading: Surface {
+                height: 120px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    HorizontalLayout { alignment: center; Spinner { size: 24px; } }
+                    Text { text: @tr("Asking Windows about its hardware and software…"); color: Theme.text-2; horizontal-alignment: center; }
+                }
+            }
+            anchor := Rectangle { height: 12px; }
+            if SystemPage.has-inventory: Text { text: @tr("DETAILED INVENTORY"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.9px; }
+            if SystemPage.has-inventory: Inventory { inner: root.inner; }
+        }
+    }
+    // The report as text goes through a hidden field to reach the clipboard.
+    clip-field := TextInput { x: 0; y: 0; width: 1px; height: 1px; opacity: 0; read-only: true; text: SystemPage.show-private ? SystemPage.report-all : SystemPage.report-public; }
+}

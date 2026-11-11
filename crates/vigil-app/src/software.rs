@@ -199,7 +199,7 @@ impl SoftwareState {
         }
     }
 
-    fn settings(&self) -> SoftwareSettings {
+    pub fn settings(&self) -> SoftwareSettings {
         self.settings.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
@@ -744,11 +744,11 @@ fn send(app: &Ctx, msg: Msg) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SoftwareView {
-    scan: Option<Scan>,
-    settings: SoftwareSettings,
-    sources: Vec<SourceInfo>,
-    scanning: bool,
-    download_dir: String,
+    pub scan: Option<Scan>,
+    pub settings: SoftwareSettings,
+    pub sources: Vec<SourceInfo>,
+    pub scanning: bool,
+    pub download_dir: String,
 }
 
 pub async fn software_state(app: Ctx) -> Result<SoftwareView, String> {
@@ -1038,15 +1038,15 @@ fn open_installer(path: &Path) -> Result<(), String> {
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallerFile {
     /// Package id (the folder it is in), when it was downloaded by Vigil.
-    id: Option<String>,
-    name: String,
-    path: String,
-    bytes: u64,
-    modified_ms: u64,
+    pub id: Option<String>,
+    pub name: String,
+    pub path: String,
+    pub bytes: u64,
+    pub modified_ms: u64,
 }
 
 fn installers_in(dir: &Path, depth: u8) -> Vec<InstallerFile> {
@@ -1259,13 +1259,13 @@ pub fn software_set_download_dir(dir: Option<String>, state: &SoftwareState) {
     state.save_settings(s);
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DirStats {
-    path: String,
-    exists: bool,
-    files: u64,
-    bytes: u64,
+    pub path: String,
+    pub exists: bool,
+    pub files: u64,
+    pub bytes: u64,
 }
 
 fn walk(dir: &Path) -> (u64, u64) {

@@ -1783,6 +1783,10 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             crate::pages::relabel(ui);
         }
         "weekly" => crate::pages::on_weekly(ui),
+        "software-scan" => crate::updates::on_scan(),
+        "disk-scan-progress" => crate::storage::on_progress(),
+        "disk-scan-done" => crate::storage::on_done(),
+        "health" => crate::sysinfo::on_health(),
         "identity-flags" => {
             with(|c| {
                 c.flags = identity::identity_flags(c.ctx.state::<identity::IdentityState>())

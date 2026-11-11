@@ -551,3 +551,415 @@ msgstr "Les tâches lancées par le service informatique ou par Windows qui ont 
 msgctxt "page title"
 msgid "Weekly report"
 msgstr "Bilan de la semaine"
+
+msgid "REMOVE"
+msgstr "SUPPRIMER"
+
+msgid "Vigil won't remove this service — {}"
+msgstr "Vigil ne supprimera pas ce service — {}"
+
+msgid "Disable instead"
+msgstr "Désactiver plutôt"
+
+msgid "Removing a service needs administrator rights."
+msgstr "Supprimer un service exige les droits d'administrateur."
+
+msgid "Restart as administrator"
+msgstr "Relancer en tant qu'administrateur"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Runs as"
+msgstr "Compte"
+
+msgid "Process"
+msgstr "Processus"
+
+msgid "Program"
+msgstr "Programme"
+
+msgid "* Memory of the shared host process, not of this service alone."
+msgstr "* Mémoire du processus hôte partagé, pas de ce seul service."
+
+msgid "Start"
+msgstr "Démarrer"
+
+msgid "Resume"
+msgstr "Reprendre"
+
+msgid "Restart"
+msgstr "Redémarrer"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Pause"
+msgstr "Suspendre"
+
+msgid "Working…"
+msgstr "En cours…"
+
+msgid "STARTS"
+msgstr "DÉMARRAGE"
+
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "Automatic (delayed)"
+msgstr "Automatique (différé)"
+
+msgid "Manual"
+msgstr "Manuel"
+
+msgid "Disabled"
+msgstr "Désactivé"
+
+msgid "Checking what can be done…"
+msgstr "Vérification de ce qui est possible…"
+
+msgid "3rd party"
+msgstr "tiers"
+
+msgid "Orphan"
+msgstr "Orphelin"
+
+msgid "Deleted services"
+msgstr "Services supprimés"
+
+msgid "Vigil kept their configuration. Restoring needs administrator rights, then a restart."
+msgstr "Vigil a gardé leur configuration. Restaurer exige les droits d'administrateur, puis un redémarrage."
+
+msgid "Restore"
+msgstr "Restaurer"
+
+msgid "Forget"
+msgstr "Oublier"
+
+msgid "Which can I turn off?"
+msgstr "Lesquels puis-je désactiver ?"
+
+msgctxt "services"
+msgid "All"
+msgstr "Tous"
+
+msgctxt "services"
+msgid "Running"
+msgstr "En cours d'exécution"
+
+msgctxt "services"
+msgid "Stopped"
+msgstr "Arrêtés"
+
+msgid "Start with Windows"
+msgstr "Démarrent avec Windows"
+
+msgid "Not from Microsoft"
+msgstr "Hors Microsoft"
+
+msgid "Worth reviewing"
+msgstr "À examiner"
+
+msgid "Orphans"
+msgstr "Orphelins"
+
+msgid "Changing services needs administrator rights."
+msgstr "Modifier les services nécessite les droits d'administrateur."
+
+msgid "You can browse everything now. To start, stop or reconfigure services, restart Vigil as administrator."
+msgstr "Vous pouvez tout consulter dès maintenant. Pour démarrer, arrêter ou reconfigurer des services, relancez Vigil en tant qu'administrateur."
+
+msgid "Find a service…"
+msgstr "Rechercher un service…"
+
+msgid "SERVICE"
+msgstr "SERVICE"
+
+msgid "STATUS"
+msgstr "ÉTAT"
+
+msgid "Reading services…"
+msgstr "Lecture des services…"
+
+msgid "No service matches."
+msgstr "Aucun service ne correspond."
+
+msgid "WHAT IT IS"
+msgstr "DE QUOI IL S'AGIT"
+
+msgid "Publisher"
+msgstr "Éditeur"
+
+msgid "Signature"
+msgstr "Signature"
+
+msgid "State"
+msgstr "État"
+
+msgid " — missing"
+msgstr " — introuvable"
+
+msgid "Safer: disable it"
+msgstr "Plus sûr : le désactiver"
+
+msgid "A disabled service can't start, and you can switch it back on at any time."
+msgstr "Un service désactivé ne peut plus démarrer, et vous pouvez le réactiver à tout moment."
+
+msgid "WHAT HAPPENS"
+msgstr "CE QUI VA SE PASSER"
+
+msgid "Before deleting, Vigil saves the service's configuration so you can restore it from this view."
+msgstr "Avant de supprimer, Vigil sauvegarde la configuration du service pour pouvoir la restaurer depuis cette vue."
+
+msgid "Type {} to confirm"
+msgstr "Tapez {} pour confirmer"
+
+msgid "Open the uninstaller"
+msgstr "Ouvrir la désinstallation"
+
+msgctxt "services"
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Analyze"
+msgstr "Analyser"
+
+msgid "Analyze a folder…"
+msgstr "Analyser un dossier…"
+
+msgid "MEASURED"
+msgstr "MESURÉ"
+
+msgid "FILES"
+msgstr "FICHIERS"
+
+msgid "FOLDERS"
+msgstr "DOSSIERS"
+
+msgid "partial"
+msgstr "partiel"
+
+msgid "Zoom"
+msgstr "Zoomer"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "FOLDER"
+msgstr "DOSSIER"
+
+msgid "SIZE"
+msgstr "TAILLE"
+
+msgid "SHARE"
+msgstr "PART"
+
+msgid "Largest files"
+msgstr "Fichiers les plus gros"
+
+msgid "The 100 biggest files found. Big .vhdx, .iso, .ost or backup files are often surprises."
+msgstr "Les 100 plus gros fichiers trouvés. Les gros fichiers .vhdx, .iso, .ost ou de sauvegarde réservent souvent des surprises."
+
+msgid "Where did my disk space go?"
+msgstr "Où est passé mon espace disque ?"
+
+msgid "Pick a drive or a folder. Vigil measures every folder (using all processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed."
+msgstr "Choisissez un disque ou un dossier. Vigil mesure chaque dossier (en utilisant tous les cœurs du processeur) et les classe du plus gros au plus petit, comme TreeSize. Rien n'est modifié sur votre disque."
+
+msgid "Cleaning…"
+msgstr "Nettoyage…"
+
+msgid "Clean up"
+msgstr "Nettoyer"
+
+msgid "See what fills your drives, folder by folder, and safely delete throwaway files."
+msgstr "Voyez ce qui remplit vos disques, dossier par dossier, et supprimez sans risque les fichiers jetables."
+
+msgid "Space used"
+msgstr "Espace occupé"
+
+msgid "Clean-up"
+msgstr "Nettoyage"
+
+msgid "Choose a folder to analyze"
+msgstr "Choisissez un dossier à analyser"
+
+msgid "Type or paste the folder's path."
+msgstr "Tapez ou collez le chemin du dossier."
+
+msgid "Delete the files"
+msgstr "Supprimer les fichiers"
+
+msgid "HEALTH CHECK"
+msgstr "BILAN DE SANTÉ"
+
+msgid "Checking…"
+msgstr "Vérification…"
+
+msgid "Check again"
+msgstr "Revérifier"
+
+msgid "To plan for"
+msgstr "À anticiper"
+
+msgid "Nothing broken today, but worth planning before it becomes a problem."
+msgstr "Rien de cassé aujourd'hui, mais à prévoir avant que cela devienne un problème."
+
+msgid "See the details →"
+msgstr "Voir le détail →"
+
+msgid "Search everything…"
+msgstr "Tout rechercher…"
+
+msgid "Hide private"
+msgstr "Masquer le privé"
+
+msgid "Show private"
+msgstr "Afficher le privé"
+
+msgid "Copied ✓"
+msgstr "Copié ✓"
+
+msgid "Copy report"
+msgstr "Copier le rapport"
+
+msgid "Collecting…"
+msgstr "Collecte…"
+
+msgid "Refresh"
+msgstr "Actualiser"
+
+msgid "Checking the hardware and Windows…"
+msgstr "Vérification du matériel et de Windows…"
+
+msgid "The health check could not run."
+msgstr "Le bilan de santé n'a pas pu être fait."
+
+msgid "IN ORDER"
+msgstr "EN ORDRE"
+
+msgid "Asking Windows about its hardware and software…"
+msgstr "Interrogation de Windows sur son matériel et ses logiciels…"
+
+msgid "DETAILED INVENTORY"
+msgstr "INVENTAIRE DÉTAILLÉ"
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "✓ Updated"
+msgstr "✓ À jour"
+
+msgid "✓ Wizard opened"
+msgstr "✓ Assistant ouvert"
+
+msgid "Failed"
+msgstr "Échec"
+
+msgid "Use its wizard"
+msgstr "Utiliser son assistant"
+
+msgid "Installed"
+msgstr "Installée"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Managed by"
+msgstr "Gérée par"
+
+msgid "Package"
+msgstr "Paquet"
+
+msgid "UPDATES FOR THIS APP"
+msgstr "MISES À JOUR DE CETTE APPLICATION"
+
+msgid "Some installers ask for confirmation or can't run silently. Open its own setup wizard instead and click through it."
+msgstr "Certains programmes d'installation demandent une confirmation ou ne peuvent pas s'exécuter en silence. Ouvrez plutôt son assistant d'installation et suivez les écrans."
+
+msgid "Install with its own wizard"
+msgstr "Installer avec son assistant"
+
+msgid "Choose a specific version…"
+msgstr "Choisir une version précise…"
+
+msgid "Install this version"
+msgstr "Installer cette version"
+
+msgid "This package manager doesn't list older versions."
+msgstr "Ce gestionnaire de paquets ne liste pas les anciennes versions."
+
+msgid "INSTALLER"
+msgstr "PROGRAMME D'INSTALLATION"
+
+msgid "For apps that can't update silently: Vigil gets the installer and opens it, and you finish it in its window."
+msgstr "Pour les applications qui ne peuvent pas se mettre à jour en silence : Vigil récupère le programme d'installation et l'ouvre, puis vous le terminez dans sa fenêtre."
+
+msgid "Run the downloaded installer"
+msgstr "Lancer le programme d'installation téléchargé"
+
+msgid "Download only"
+msgstr "Télécharger seulement"
+
+msgid "Loading details…"
+msgstr "Chargement des détails…"
+
+msgid "Some apps can't be updated silently: their installer needs you to click through it. Run it from here, finish it in its window, then check again."
+msgstr "Certaines applications ne peuvent pas se mettre à jour en silence : leur programme d'installation vous demande de cliquer sur quelques écrans. Lancez-le d'ici, terminez-le dans sa fenêtre, puis vérifiez de nouveau."
+
+msgid "Check now"
+msgstr "Vérifier maintenant"
+
+msgid "No installers downloaded"
+msgstr "Aucun programme d'installation téléchargé"
+
+msgid "Open an app in Updates and choose “Install with its own wizard” or “Download only”."
+msgstr "Ouvrez une application dans Mises à jour et choisissez « Installer avec son assistant » ou « Télécharger seulement »."
+
+msgid "Run installer"
+msgstr "Lancer l'installation"
+
+msgid "Open download folder"
+msgstr "Ouvrir le dossier de téléchargement"
+
+msgid "Which updates matter?"
+msgstr "Quelles mises à jour comptent ?"
+
+msgid "Updating"
+msgstr "Mise à jour de"
+
+msgid "Find an app…"
+msgstr "Rechercher une application…"
+
+msgid "Asking winget and Chocolatey what is installed… (this takes a few seconds)"
+msgstr "Recherche auprès de winget et Chocolatey des applications installées… (quelques secondes)"
+
+msgid "BACKGROUND CHECKS"
+msgstr "VÉRIFICATIONS EN ARRIÈRE-PLAN"
+
+msgid "Check for updates in the background"
+msgstr "Rechercher les mises à jour en arrière-plan"
+
+msgid "Even while Vigil sits in the tray."
+msgstr "Même quand Vigil est dans la zone de notification."
+
+msgid "Check every"
+msgstr "Vérifier toutes les"
+
+msgid "Tell me about new updates"
+msgstr "Me prévenir des nouvelles mises à jour"
+
+msgid "Once per new version, in Activity and as a notification."
+msgstr "Une fois par nouvelle version, dans Activité et par une notification."
+
+msgid "SOURCES"
+msgstr "SOURCES"
+
+msgid "DOWNLOADED INSTALLERS"
+msgstr "PROGRAMMES D'INSTALLATION TÉLÉCHARGÉS"
+
+msgid "Open folder"
+msgstr "Ouvrir le dossier"
+
+msgid "Empty it"
+msgstr "Le vider"

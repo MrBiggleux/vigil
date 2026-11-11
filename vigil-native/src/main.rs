@@ -10,9 +10,14 @@ mod fmt;
 mod host;
 mod icon;
 mod mock;
+mod mock_admin;
 mod pages;
 mod platform;
 mod prefs;
+mod services;
+mod storage;
+mod sysinfo;
+mod updates;
 
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;

@@ -1,0 +1,621 @@
+// Updates: installed apps with an update (winget, Chocolatey), a rule per app
+// (always latest, stay on a major version, ignore), and the installers for
+// apps that can't update silently.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind, IconButton } from "../kit/button.slint";
+import { Tag } from "../kit/chip.slint";
+import { SearchBox } from "../kit/search.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { Select } from "../kit/select.slint";
+import { Fact } from "../kit/facts.slint";
+import { Notice, Spinner } from "../kit/banner.slint";
+import { FillBar } from "../kit/fill-bar.slint";
+import { ToggleRow } from "../kit/toggle.slint";
+import { SectionTitle } from "../kit/card.slint";
+
+export struct SwRow {
+    key: string,
+    name: string,
+    sub: string,
+    initials: string,
+    hue: color,
+    icon: image,
+    has-icon: bool,
+    // "" or a rule: "Stays on 128.x", "Ignored".
+    badge: string,
+    badge-ignored: bool,
+    installed: string,
+    // The new version, "" when there is none to show.
+    available: string,
+    // 0 nothing, 1 the Update button, 2 updating, 3 updated, 4 wizard
+    // opened, 5 failed.
+    action: int,
+    line: string,
+    // After a failure: offer the app's own setup wizard (winget).
+    can-wizard: bool,
+}
+
+export struct InstallerRow {
+    path: string,
+    name: string,
+    file: string,
+    meta: string,
+    initials: string,
+    hue: color,
+    icon: image,
+    has-icon: bool,
+}
+
+export struct SwField {
+    label: string,
+    value: string,
+}
+
+export struct SourceRow {
+    label: string,
+    hint: string,
+    on: bool,
+    available: bool,
+}
+
+export global UpdatesPage {
+    // Settings › Updates.
+    in-out property <bool> s-background;
+    in-out property <int> s-interval;
+    in-out property <bool> s-notify;
+    in property <[SourceRow]> s-sources;
+    in property <string> s-dir;
+    in property <string> s-stats;
+    in property <bool> s-can-empty;
+    in property <string> s-message;
+    callback s-changed();
+    callback s-source(int, bool);
+    callback s-empty();
+    callback s-opened();
+
+    in property <string> subtitle;
+    in property <bool> scanning;
+    in property <bool> has-scan;
+    in-out property <int> tab;
+    in property <[string]> tabs;
+    in-out property <string> query;
+    in property <[SwRow]> rows;
+    in property <[InstallerRow]> installers;
+    in property <[string]> errors;
+    in property <string> error;
+    in property <string> empty-title;
+    in property <string> empty-hint;
+    in property <int> offered;
+    // Update all: running, its label, the app being updated, progress.
+    in property <bool> updating-all;
+    in property <string> all-label;
+    in property <string> all-current;
+    in property <float> all-fill;
+
+    // The selected app.
+    in-out property <string> selected;
+    in property <string> d-name;
+    in property <string> d-publisher;
+    in property <string> d-initials;
+    in property <color> d-hue;
+    in property <image> d-icon;
+    in property <bool> d-has-icon;
+    in property <string> d-installed;
+    in property <string> d-available;
+    in property <string> d-manager;
+    in property <string> d-package;
+    in-out property <int> d-policy;
+    in property <[string]> d-policies;
+    in property <string> d-rule-hint;
+    in property <bool> d-can-upgrade;
+    in property <string> d-upgrade-label;
+    in property <bool> d-running;
+    in property <string> d-phase;
+    // 0 in progress, 1 done, 2 failed.
+    in property <int> d-phase-tone;
+    in property <bool> d-wizard-tip;
+    // 0 not asked yet, 1 listed, 2 none listed.
+    in property <int> d-versions-state;
+    in property <[string]> d-versions;
+    in-out property <int> d-version;
+    in property <string> d-task;
+    in property <bool> d-installer-section;
+    in property <string> d-installer-name;
+    in property <bool> d-fields-loading;
+    in property <[SwField]> d-fields;
+    in property <[SwField]> d-links;
+
+    callback tab-changed(int);
+    callback query-changed(string);
+    callback select(string);
+    callback upgrade(string);
+    callback wizard(string);
+    callback upgrade-all();
+    callback check-now();
+    callback policy-changed(int);
+    callback detail-upgrade();
+    callback detail-wizard();
+    callback load-versions();
+    callback install-version();
+    callback run-installer(string);
+    callback run-detail-installer();
+    callback download-only();
+    callback open-downloads();
+    callback open-link(string);
+}
+
+// An app's icon, or its initials on a colour taken from its name.
+component AppIcon inherits Rectangle {
+    in property <string> initials;
+    in property <color> hue;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <length> size: 32px;
+    width: size;
+    height: size;
+    border-radius: 8px;
+    background: has-icon ? transparent : hue;
+    if root.has-icon: Image { width: root.size; height: root.size; source: root.icon; image-fit: contain; }
+    if !root.has-icon: Text {
+        text: root.initials;
+        color: #ffffff;
+        font-size: root.size > 40px ? 15px : 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SwLine inherits Rectangle {
+    in property <SwRow> item;
+    in property <bool> selected;
+    in property <bool> busy-all;
+    height: 58px;
+    border-radius: 10px;
+    background: root.selected ? Theme.accent.with-alpha(0.12) : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: 120ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { UpdatesPage.select(root.selected ? "" : root.item.key); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        AppIcon {
+            y: (parent.height - self.height) / 2;
+            initials: root.item.initials;
+            hue: root.item.hue;
+            icon: root.item.icon;
+            has-icon: root.item.has-icon;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.item.name; color: Theme.text; font-weight: 600; overflow: elide; }
+            Text { text: root.item.sub; color: Theme.text-2; font-size: 12.5px; overflow: elide; }
+        }
+        if root.item.badge != "": Tag {
+            y: (parent.height - self.height) / 2;
+            text: root.item.badge;
+            tone: root.item.badge-ignored ? Theme.busy : Theme.accent;
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Text { text: root.item.installed; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+            if root.item.available != "": Text { text: "→"; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+            if root.item.available != "": Text { text: root.item.available; color: Theme.accent; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+        }
+        // The action, stopped from selecting the row.
+        Rectangle {
+            width: 170px;
+            TouchArea { }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                if root.item.action == 1: Button {
+                    y: (parent.height - self.height) / 2;
+                    small: true;
+                    text: @tr("Update");
+                    enabled: !root.busy-all;
+                    clicked => { UpdatesPage.upgrade(root.item.key); }
+                }
+                if root.item.action == 2: HorizontalLayout {
+                    spacing: 6px;
+                    Spinner { y: (parent.height - self.height) / 2; size: 12px; }
+                    Text { text: root.item.line; color: Theme.text-2; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: 150px; }
+                }
+                if root.item.action == 3: Text { text: @tr("✓ Updated"); color: Theme.calm; font-size: 12.5px; vertical-alignment: center; }
+                if root.item.action == 4: Text { text: @tr("✓ Wizard opened"); color: Theme.calm; font-size: 12.5px; vertical-alignment: center; }
+                if root.item.action == 5: Text { text: @tr("Failed"); color: Theme.hot; font-size: 12.5px; vertical-alignment: center; }
+                if root.item.action == 5 && root.item.can-wizard: Button {
+                    y: (parent.height - self.height) / 2;
+                    small: true;
+                    text: @tr("Use its wizard");
+                    clicked => { UpdatesPage.wizard(root.item.key); }
+                }
+            }
+        }
+    }
+}
+
+component SectionLabel inherits Text {
+    color: Theme.text-3;
+    font-size: 11px;
+    letter-spacing: 0.9px;
+}
+
+// The selected app: facts, its rule, update or pick a version, installers.
+component Detail inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+    ScrollView {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                AppIcon {
+                    size: 44px;
+                    initials: UpdatesPage.d-initials;
+                    hue: UpdatesPage.d-hue;
+                    icon: UpdatesPage.d-icon;
+                    has-icon: UpdatesPage.d-has-icon;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: UpdatesPage.d-name; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: UpdatesPage.d-publisher; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { glyph: "✕"; clicked => { UpdatesPage.select(""); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Fact { horizontal-stretch: 1; label: @tr("Installed"); value: UpdatesPage.d-installed; }
+                Fact { horizontal-stretch: 1; label: @tr("Available"); value: UpdatesPage.d-available; }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Fact { horizontal-stretch: 1; label: @tr("Managed by"); value: UpdatesPage.d-manager; }
+                Fact { horizontal-stretch: 1; label: @tr("Package"); value: UpdatesPage.d-package; mono: true; }
+            }
+            VerticalLayout {
+                spacing: 8px;
+                SectionLabel { text: @tr("UPDATES FOR THIS APP"); }
+                Segmented {
+                    small: true;
+                    tight: true;
+                    items: UpdatesPage.d-policies;
+                    current <=> UpdatesPage.d-policy;
+                    selected(i) => { UpdatesPage.policy-changed(i); }
+                }
+                Text { text: UpdatesPage.d-rule-hint; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            }
+            if UpdatesPage.d-can-upgrade: VerticalLayout {
+                spacing: 8px;
+                if UpdatesPage.d-upgrade-label != "": Button {
+                    kind: ButtonKind.primary;
+                    stretch: true;
+                    text: UpdatesPage.d-upgrade-label;
+                    enabled: !UpdatesPage.d-running;
+                    clicked => { UpdatesPage.detail-upgrade(); }
+                }
+                if UpdatesPage.d-phase != "": Text {
+                    text: UpdatesPage.d-phase;
+                    color: UpdatesPage.d-phase-tone == 1 ? Theme.calm : UpdatesPage.d-phase-tone == 2 ? Theme.hot : Theme.text-2;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+                if UpdatesPage.d-wizard-tip: Notice { text: @tr("Some installers ask for confirmation or can't run silently. Open its own setup wizard instead and click through it."); }
+                if UpdatesPage.d-wizard-tip: Button { kind: ButtonKind.primary; stretch: true; text: @tr("Install with its own wizard"); clicked => { UpdatesPage.detail-wizard(); } }
+                if UpdatesPage.d-versions-state == 0: Button { stretch: true; text: @tr("Choose a specific version…"); clicked => { UpdatesPage.load-versions(); } }
+                if UpdatesPage.d-versions-state == 1: VerticalLayout {
+                    spacing: 8px;
+                    Select { items: UpdatesPage.d-versions; current <=> UpdatesPage.d-version; }
+                    Button { stretch: true; text: @tr("Install this version"); enabled: UpdatesPage.d-version > 0; clicked => { UpdatesPage.install-version(); } }
+                }
+                if UpdatesPage.d-versions-state == 2: Text { text: @tr("This package manager doesn't list older versions."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                if UpdatesPage.d-task != "": Text { text: UpdatesPage.d-task; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            }
+            if UpdatesPage.d-installer-section: VerticalLayout {
+                spacing: 8px;
+                SectionLabel { text: @tr("INSTALLER"); }
+                Text {
+                    text: @tr("For apps that can't update silently: Vigil gets the installer and opens it, and you finish it in its window.");
+                    color: Theme.text-2;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+                if UpdatesPage.d-installer-name != "": Button {
+                    kind: ButtonKind.primary;
+                    stretch: true;
+                    text: @tr("Run the downloaded installer");
+                    clicked => { UpdatesPage.run-detail-installer(); }
+                }
+                if UpdatesPage.d-installer-name != "": Text { text: UpdatesPage.d-installer-name; color: Theme.text-3; font-size: 11px; overflow: elide; horizontal-alignment: center; }
+                Button { stretch: true; text: @tr("Install with its own wizard"); enabled: !UpdatesPage.d-running; clicked => { UpdatesPage.detail-wizard(); } }
+                Button { stretch: true; text: @tr("Download only"); clicked => { UpdatesPage.download-only(); } }
+            }
+            if UpdatesPage.d-fields-loading: Text { text: @tr("Loading details…"); color: Theme.text-2; font-size: 12.5px; }
+            for f in UpdatesPage.d-fields: VerticalLayout {
+                spacing: 1px;
+                Text { text: f.label; color: Theme.text-3; font-size: 11.5px; }
+                Text { text: f.value; color: Theme.text; font-size: 12.5px; wrap: word-wrap; }
+            }
+            for l in UpdatesPage.d-links: HorizontalLayout {
+                alignment: start;
+                Button { kind: ButtonKind.link; text: l.label + " ↗"; clicked => { UpdatesPage.open-link(l.value); } }
+            }
+        }
+    }
+}
+
+component Downloaded inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 6px;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 10px;
+            padding-bottom: 4px;
+            spacing: 4px;
+            Text {
+                text: @tr("Some apps can't be updated silently: their installer needs you to click through it. Run it from here, finish it in its window, then check again.");
+                color: Theme.text-2;
+                font-size: 12.5px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: ButtonKind.link;
+                    text: UpdatesPage.scanning ? @tr("Checking…") : @tr("Check now");
+                    enabled: !UpdatesPage.scanning;
+                    clicked => { UpdatesPage.check-now(); }
+                }
+            }
+        }
+        if UpdatesPage.installers.length == 0: VerticalLayout {
+            padding: 40px;
+            spacing: 6px;
+            Text { text: @tr("No installers downloaded"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+            Text { text: @tr("Open an app in Updates and choose “Install with its own wizard” or “Download only”."); color: Theme.text-2; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        for f in UpdatesPage.installers: Rectangle {
+            height: 58px;
+            border-radius: 10px;
+            background: ita.has-hover ? Theme.surface-hover : transparent;
+            ita := TouchArea { }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                AppIcon { y: (parent.height - self.height) / 2; initials: f.initials; hue: f.hue; icon: f.icon; has-icon: f.has-icon; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Text { text: f.name; color: Theme.text; font-weight: 600; overflow: elide; }
+                    Text { text: f.file; color: Theme.text-2; font-size: 12.5px; overflow: elide; }
+                }
+                Text { text: f.meta; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+                Button { y: (parent.height - self.height) / 2; small: true; text: @tr("Run installer"); clicked => { UpdatesPage.run-installer(f.path); } }
+            }
+        }
+        HorizontalLayout {
+            padding: 14px;
+            alignment: start;
+            Button { text: @tr("Open download folder"); clicked => { UpdatesPage.open-downloads(); } }
+        }
+    }
+}
+
+export component UpdatesView inherits Rectangle {
+    callback ask-ai();
+    callback open-settings();
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    property <bool> with-detail: UpdatesPage.selected != "" && UpdatesPage.tab != 3;
+    // Below this, the header's buttons go under the title.
+    property <bool> narrow: inner < 1020px;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 24px;
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 18px;
+        if !root.narrow: HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                spacing: 6px;
+                horizontal-stretch: 1;
+                Text { text: @tr("Updates"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text { text: UpdatesPage.subtitle; color: Theme.text-2; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
+                    Button { text: @tr("Settings"); clicked => { root.open-settings(); } }
+                    Button { text: UpdatesPage.scanning ? @tr("Checking…") : @tr("Check now"); enabled: !UpdatesPage.scanning && !UpdatesPage.updating-all; clicked => { UpdatesPage.check-now(); } }
+                    Button { kind: ButtonKind.primary; text: UpdatesPage.all-label; enabled: !UpdatesPage.updating-all && UpdatesPage.offered > 0; clicked => { UpdatesPage.upgrade-all(); } }
+                }
+            }
+        }
+        if root.narrow: VerticalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("Updates"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text { text: UpdatesPage.subtitle; color: Theme.text-2; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
+                Button { text: @tr("Settings"); clicked => { root.open-settings(); } }
+                Button { text: UpdatesPage.scanning ? @tr("Checking…") : @tr("Check now"); enabled: !UpdatesPage.scanning && !UpdatesPage.updating-all; clicked => { UpdatesPage.check-now(); } }
+                Button { kind: ButtonKind.primary; text: UpdatesPage.all-label; enabled: !UpdatesPage.updating-all && UpdatesPage.offered > 0; clicked => { UpdatesPage.upgrade-all(); } }
+            }
+        }
+        if UpdatesPage.updating-all: Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            height: 74px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    Text { text: @tr("Updating"); color: Theme.text; }
+                    Text { text: UpdatesPage.all-current; color: Theme.text; font-weight: 600; }
+                }
+                FillBar { height: 8px; fill: UpdatesPage.all-fill; }
+            }
+        }
+        if UpdatesPage.error != "": Notice { text: UpdatesPage.error; error: true; }
+        for e in UpdatesPage.errors: Notice { text: e; }
+        HorizontalLayout {
+            spacing: 16px;
+            Segmented {
+                items: UpdatesPage.tabs;
+                current <=> UpdatesPage.tab;
+                selected(i) => { UpdatesPage.tab-changed(i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            SearchBox {
+                width: min(340px, max(180px, root.inner - 660px));
+                placeholder: @tr("Find an app…");
+                text <=> UpdatesPage.query;
+                edited(q) => { UpdatesPage.query-changed(q); }
+            }
+        }
+        if UpdatesPage.tab == 3: Downloaded { vertical-stretch: 1; }
+        if UpdatesPage.tab != 3: HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    drop-shadow-blur: Theme.shadow-blur;
+                    drop-shadow-offset-y: Theme.shadow-y;
+                    drop-shadow-color: Theme.shadow;
+                    // As tall as its rows, up to the room left (then it scrolls).
+                    min-height: 120px;
+                    preferred-height: UpdatesPage.rows.length == 0 ? 160px : UpdatesPage.rows.length * 58px + 12px;
+                    if UpdatesPage.rows.length == 0 && UpdatesPage.scanning && !UpdatesPage.has-scan: VerticalLayout {
+                        alignment: center;
+                        padding: 40px;
+                        spacing: 12px;
+                        HorizontalLayout { alignment: center; Spinner { size: 22px; } }
+                        Text {
+                            text: @tr("Asking winget and Chocolatey what is installed… (this takes a few seconds)");
+                            color: Theme.text-2;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if UpdatesPage.rows.length == 0 && !(UpdatesPage.scanning && !UpdatesPage.has-scan): VerticalLayout {
+                        alignment: start;
+                        padding: 40px;
+                        spacing: 6px;
+                        Text { text: UpdatesPage.empty-title; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                        if UpdatesPage.empty-hint != "": Text { text: UpdatesPage.empty-hint; color: Theme.text-2; horizontal-alignment: center; wrap: word-wrap; }
+                    }
+                    if UpdatesPage.rows.length > 0: ListView {
+                        x: 6px;
+                        y: 6px;
+                        width: parent.width - 12px;
+                        height: parent.height - 12px;
+                        for r in UpdatesPage.rows: SwLine {
+                            item: r;
+                            selected: UpdatesPage.selected == r.key;
+                            busy-all: UpdatesPage.updating-all;
+                        }
+                    }
+                }
+            }
+            if root.with-detail: Detail { width: 360px; }
+        }
+    }
+}
+
+// Settings › Updates: background checks, package managers, the installers
+// Vigil downloaded.
+export component UpdateSettings inherits VerticalLayout {
+    alignment: start;
+    spacing: 12px;
+    init => { UpdatesPage.s-opened(); }
+    SectionTitle { text: @tr("BACKGROUND CHECKS"); top: 16px; }
+    ToggleRow {
+        checked <=> UpdatesPage.s-background;
+        title: @tr("Check for updates in the background");
+        hint: @tr("Even while Vigil sits in the tray.");
+        toggled => { UpdatesPage.s-changed(); }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        opacity: UpdatesPage.s-background ? 1 : 0.5;
+        Text { text: @tr("Check every"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        Segmented {
+            small: true;
+            width: 300px;
+            items: ["1 h", "3 h", "6 h", "12 h", "24 h"];
+            current <=> UpdatesPage.s-interval;
+            off: [!UpdatesPage.s-background, !UpdatesPage.s-background, !UpdatesPage.s-background, !UpdatesPage.s-background, !UpdatesPage.s-background];
+            selected => { UpdatesPage.s-changed(); }
+        }
+    }
+    ToggleRow {
+        checked <=> UpdatesPage.s-notify;
+        title: @tr("Tell me about new updates");
+        hint: @tr("Once per new version, in Activity and as a notification.");
+        toggled => { UpdatesPage.s-changed(); }
+    }
+    SectionTitle { text: @tr("SOURCES"); top: 10px; }
+    for src[i] in UpdatesPage.s-sources: ToggleRow {
+        checked: src.on;
+        enabled: src.available;
+        title: src.label;
+        hint: src.hint;
+        toggled(on) => { UpdatesPage.s-source(i, on); }
+    }
+    SectionTitle { text: @tr("DOWNLOADED INSTALLERS"); top: 10px; }
+    Text { text: UpdatesPage.s-dir; color: Theme.text-2; font-size: 12.5px; font-family: Theme.mono; wrap: word-wrap; }
+    if UpdatesPage.s-stats != "": Text { text: UpdatesPage.s-stats; color: Theme.text; font-size: 13px; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: @tr("Open folder"); clicked => { UpdatesPage.open-downloads(); } }
+        Button { text: @tr("Empty it"); enabled: UpdatesPage.s-can-empty; clicked => { UpdatesPage.s-empty(); } }
+    }
+    if UpdatesPage.s-message != "": Text { text: UpdatesPage.s-message; color: Theme.text-2; font-size: 12.5px; }
+}

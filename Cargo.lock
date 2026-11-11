@@ -7867,6 +7867,7 @@ name = "vigil-native"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "image",
  "notify-rust",
  "open",
  "serde_json",

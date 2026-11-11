@@ -8,6 +8,8 @@ export component Segmented inherits Rectangle {
     in property <bool> small: false;
     // Narrow spots (a side card): smaller text, less padding.
     in property <bool> tight: false;
+    // Choices that can't be picked right now (greyed out); missing = enabled.
+    in property <[bool]> off;
     callback selected(int);
     property <bool> mouse-focus;
     height: small ? 30px : 34px;
@@ -15,25 +17,50 @@ export component Segmented inherits Rectangle {
     background: Theme.surface;
     border-width: 1px;
     border-color: Theme.border;
+    // Before the choices, so their touch areas sit on top of it: the
+    // scope only takes the keyboard.
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow && root.current > 0 && !(root.current - 1 < root.off.length && root.off[root.current - 1]) {
+                root.current -= 1;
+                root.selected(root.current);
+                return accept;
+            }
+            if e.text == Key.RightArrow && root.current < root.items.length - 1 && !(root.current + 1 < root.off.length && root.off[root.current + 1]) {
+                root.current += 1;
+                root.selected(root.current);
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if !self.has-focus { root.mouse-focus = false; }
+        }
+    }
     HorizontalLayout {
         padding: 3px;
         spacing: 2px;
         for item[i] in root.items: Rectangle {
+            property <bool> disabled: i < root.off.length && root.off[i];
             border-radius: 7px;
             min-width: t.preferred-width + (root.tight ? 10px : root.small ? 20px : 24px);
             horizontal-stretch: root.small ? 1 : 0;
+            // Small ones share the width evenly, like the web version's.
+            preferred-width: root.small ? 0px : t.preferred-width + (root.tight ? 10px : 24px);
             background: i == root.current ? Theme.surface-hover : transparent;
             border-width: i == root.current ? 1px : 0;
             border-color: Theme.border-strong;
             animate background { duration: 150ms; }
+            opacity: self.disabled && i != root.current ? 0.4 : 1;
             t := Text {
                 text: item;
                 font-size: root.tight ? 11.5px : root.small ? 12px : 13px;
-                color: i == root.current || ta.has-hover ? Theme.text : Theme.text-2;
+                color: i == root.current || (ta.has-hover && !parent.disabled) ? Theme.text : Theme.text-2;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
             ta := TouchArea {
+                enabled: !parent.disabled;
                 mouse-cursor: pointer;
                 clicked => {
                     root.mouse-focus = true;
@@ -47,22 +74,4 @@ export component Segmented inherits Rectangle {
         }
     }
     FocusRing { target-width: parent.width; target-height: parent.height; shown: fs.has-focus && !root.mouse-focus; radius: 10px; }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.LeftArrow && root.current > 0 {
-                root.current -= 1;
-                root.selected(root.current);
-                return accept;
-            }
-            if e.text == Key.RightArrow && root.current < root.items.length - 1 {
-                root.current += 1;
-                root.selected(root.current);
-                return accept;
-            }
-            reject
-        }
-        changed has-focus => {
-            if !self.has-focus { root.mouse-focus = false; }
-        }
-    }
 }

@@ -58,7 +58,7 @@ fn now_ms() -> u64 {
 }
 
 /// Patches a model to `rows`: changed rows only, unless the length changed.
-fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>) {
+pub(crate) fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>) {
     if m.row_count() != rows.len() {
         m.set_vec(rows);
         return;
@@ -140,6 +140,10 @@ fn with<R>(f: impl FnOnce(&mut Pages) -> R) -> Option<R> {
 }
 
 pub fn install(ctx: Ctx, ui: &AppWindow) {
+    crate::services::install(ctx.clone(), ui);
+    crate::updates::install(ctx.clone(), ui);
+    crate::storage::install(ctx.clone(), ui);
+    crate::sysinfo::install(ctx.clone(), ui);
     let events = Rc::new(VecModel::default());
     ui.set_events(ModelRc::from(events.clone()));
     let notify = if mock::enabled() {
@@ -384,6 +388,13 @@ pub fn open(ui: &AppWindow, view: &str) {
             _ => {}
         }
     });
+    match view {
+        "services" => crate::services::open(),
+        "updates" => crate::updates::open(),
+        "storage" => crate::storage::open(),
+        "system" => crate::sysinfo::open(),
+        _ => {}
+    }
 }
 
 /// The journal changed (a new event, events marked read).
@@ -425,6 +436,10 @@ pub fn relabel(ui: &AppWindow) {
             _ => {}
         }
     });
+    crate::services::relabel(ui);
+    crate::updates::relabel(ui);
+    crate::storage::relabel(ui);
+    crate::sysinfo::relabel(ui);
 }
 
 impl Pages {

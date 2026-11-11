@@ -14,6 +14,8 @@ import { Segmented } from "kit/segmented.slint";
 import { ToggleRow } from "kit/toggle.slint";
 import { SectionTitle } from "kit/card.slint";
 import { ScrollView } from "std-widgets.slint";
+import { RoundedFill } from "kit/shape.slint";
+import { TipLayer } from "kit/info-tip.slint";
 import { ChartSeries } from "kit/line-chart.slint";
 import { ChartBand, XTick } from "kit/line-chart.slint";
 import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow, EventRow, EpisodeRow, MomentApp, MomentEvent, WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "types.slint";
@@ -23,6 +25,14 @@ import { MemoryView } from "views/memory.slint";
 import { ActivityView } from "views/activity.slint";
 import { TimelineView } from "views/timeline.slint";
 import { WeeklyView } from "views/weekly.slint";
+import { ServicesView } from "views/services.slint";
+export { ServicesPage, SvcRow, DeletedRow } from "views/services.slint";
+import { UpdatesView, UpdateSettings } from "views/updates.slint";
+export { UpdatesPage, SwRow, InstallerRow, SwField, SourceRow } from "views/updates.slint";
+import { StorageView } from "views/storage.slint";
+export { StoragePage, VolumeRow, Crumb, TreeRow, StackSeg, BigFile, CleanTarget } from "views/storage.slint";
+import { SystemView } from "views/system.slint";
+export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
 
 export { Theme }
 
@@ -96,11 +106,15 @@ component NavItem inherits Rectangle {
 component AiLaunch inherits Rectangle {
     callback clicked();
     height: 48px;
-    border-radius: 10px;
-    background: @linear-gradient(120deg, Theme.accent.with-alpha(0.22) 0%, Theme.accent-2.with-alpha(0.16) 100%);
-    border-width: 1px;
-    border-color: Theme.accent.with-alpha(ta.has-hover ? 0.55 : 0.3);
-    animate border-color { duration: 150ms; }
+    // One rounded shape: the software renderer draws a gradient background
+    // square, which showed as a second, square border.
+    RoundedFill { from: Theme.accent.with-alpha(0.22); to: Theme.accent-2.with-alpha(0.16); radius: 10px; }
+    Rectangle {
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(ta.has-hover ? 0.55 : 0.3);
+        animate border-color { duration: 150ms; }
+    }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
@@ -725,8 +739,18 @@ export component AppWindow inherits Window {
                 }
                 apps-tab-changed(i) => { root.wk-apps-tab-changed(i); }
             }
+            if root.view == "services": ServicesView {
+                ask-ai => { root.navigate("ai"); }
+            }
+            if root.view == "storage": StorageView { }
+            if root.view == "system": SystemView { ask-ai => { root.navigate("ai"); } }
+            if root.view == "updates": UpdatesView {
+                ask-ai => { root.navigate("ai"); }
+                open-settings => { root.settings-tab = 2; root.settings-open = true; }
+            }
             if root.view != "overview" && root.view != "apps" && root.view != "memory"
-                && root.view != "activity" && root.view != "timeline" && root.view != "weekly": Placeholder {
+                && root.view != "activity" && root.view != "timeline" && root.view != "weekly"
+                && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system": Placeholder {
                 title: root.view == "ai" ? @tr("AI assistant")
                     : root.nav-index >= 0 ? root.nav[root.nav-index].label
                     : "";
@@ -852,13 +876,26 @@ export component AppWindow inherits Window {
                     Text { text: @tr("Closing the window keeps Vigil watching from the tray. Quit it from the tray icon's menu."); color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
                 }
             }
-            if root.settings-tab != 0: Placeholder {
+            if root.settings-tab == 2: ScrollView {
                 horizontal-stretch: 1;
-                title: root.settings-tab == 1 ? @tr("AI assistant") : @tr("Updates");
+                VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 20px;
+                    padding-bottom: 22px;
+                    alignment: start;
+                    UpdateSettings { }
+                }
+            }
+            if root.settings-tab == 1: Placeholder {
+                horizontal-stretch: 1;
+                title: @tr("AI assistant");
                 text: @tr("These settings are in the current version of Vigil for now.");
                 open-web => { root.open-web(); }
             }
         }
     }
+    // Tooltips, above everything (dialogs included).
+    TipLayer { }
     }
 }
