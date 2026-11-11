@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, State};
+use crate::ctx::Channel;
+use crate::ctx::Ctx;
 use vigil_core::cleanup::{self, CleanupEstimate, CleanupResult, CleanupTarget};
 use vigil_core::disk::{self, DirView, DiskTree, FileEntry, ScanProgress, VolumeInfo};
 use vigil_core::journal::EventLevel;
@@ -33,19 +33,13 @@ impl StorageState {
     }
 }
 
-#[tauri::command]
 pub fn disk_volumes() -> Vec<VolumeInfo> {
     disk::volumes()
 }
 
 /// Starts a scan in the background. Progress arrives as `disk-scan-progress`
 /// events, the end as a `disk-scan-done` event carrying the summary.
-#[tauri::command]
-pub fn disk_scan_start(
-    path: String,
-    app: AppHandle,
-    state: State<'_, Arc<StorageState>>,
-) -> Result<(), String> {
+pub fn disk_scan_start(path: String, app: Ctx, state: &Arc<StorageState>) -> Result<(), String> {
     let root = PathBuf::from(&path);
     if !root.is_dir() {
         return Err(vigil_core::tr!(
@@ -67,7 +61,7 @@ pub fn disk_scan_start(
         progress
     };
 
-    let state = state.inner().clone();
+    let state = state.clone();
     thread::Builder::new()
         .name("vigil-disk-scan".into())
         .spawn(move || {
@@ -103,33 +97,25 @@ pub fn disk_scan_start(
     Ok(())
 }
 
-#[tauri::command]
-pub fn disk_scan_cancel(state: State<'_, Arc<StorageState>>) {
+pub fn disk_scan_cancel(state: &Arc<StorageState>) {
     if let Some(p) = state.scanning.lock().ok().and_then(|s| s.clone()) {
         p.cancel();
     }
 }
 
-#[tauri::command]
-pub fn disk_children(id: u32, state: State<'_, Arc<StorageState>>) -> Result<Vec<DirView>, String> {
+pub fn disk_children(id: u32, state: &Arc<StorageState>) -> Result<Vec<DirView>, String> {
     Ok(state.tree()?.children(id))
 }
 
-#[tauri::command]
-pub fn disk_ancestors(
-    id: u32,
-    state: State<'_, Arc<StorageState>>,
-) -> Result<Vec<DirView>, String> {
+pub fn disk_ancestors(id: u32, state: &Arc<StorageState>) -> Result<Vec<DirView>, String> {
     Ok(state.tree()?.ancestors(id))
 }
 
-#[tauri::command]
-pub fn disk_largest_files(state: State<'_, Arc<StorageState>>) -> Result<Vec<FileEntry>, String> {
+pub fn disk_largest_files(state: &Arc<StorageState>) -> Result<Vec<FileEntry>, String> {
     Ok(state.tree()?.largest_files().to_vec())
 }
 
 /// Shows a file or folder in the system file manager.
-#[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     if !path.exists() {
@@ -159,7 +145,6 @@ pub fn reveal_path(path: String) -> Result<(), String> {
     result.map(|_| ()).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub fn cleanup_targets() -> Vec<CleanupTarget> {
     cleanup::targets()
 }
@@ -176,25 +161,23 @@ fn find_target(id: &str) -> Result<CleanupTarget, String> {
         })
 }
 
-#[tauri::command]
 pub async fn cleanup_estimate(id: String) -> Result<CleanupEstimate, String> {
     let target = find_target(&id)?;
-    tauri::async_runtime::spawn_blocking(move || cleanup::estimate(&target))
+    crate::rt::spawn_blocking(move || cleanup::estimate(&target))
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub async fn cleanup_run(
     ids: Vec<String>,
     on_progress: Channel<CleanupResult>,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<Vec<CleanupResult>, String> {
     let targets: Vec<CleanupTarget> = ids
         .iter()
         .map(|id| find_target(id))
         .collect::<Result<_, _>>()?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::rt::spawn_blocking(move || {
         targets
             .iter()
             .map(|t| cleanup::clean(t, |r| drop(on_progress.send(r.clone()))))
@@ -233,17 +216,16 @@ pub async fn cleanup_run(
 #[derive(Default)]
 pub struct InventoryState(Mutex<Option<Arc<vigil_core::inventory::Inventory>>>);
 
-#[tauri::command]
 pub async fn system_inventory(
     refresh: bool,
-    state: State<'_, InventoryState>,
+    state: &InventoryState,
 ) -> Result<Arc<vigil_core::inventory::Inventory>, String> {
     if !refresh {
         if let Some(cached) = state.0.lock().ok().and_then(|c| c.clone()) {
             return Ok(cached);
         }
     }
-    let inventory = tauri::async_runtime::spawn_blocking(vigil_core::inventory::collect)
+    let inventory = crate::rt::spawn_blocking(vigil_core::inventory::collect)
         .await
         .map(Arc::new)
         .map_err(|e| e.to_string())?;
@@ -254,17 +236,14 @@ pub async fn system_inventory(
 }
 
 /// Ends processes (and optionally everything they started).
-#[tauri::command]
 pub async fn end_processes(
     pids: Vec<u32>,
     tree: bool,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<vigil_core::control::EndReport, String> {
-    let report = tauri::async_runtime::spawn_blocking(move || {
-        vigil_core::control::end_processes(&pids, tree)
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let report = crate::rt::spawn_blocking(move || vigil_core::control::end_processes(&pids, tree))
+        .await
+        .map_err(|e| e.to_string())?;
     if !report.ended.is_empty() || !report.failed.is_empty() {
         let main = report
             .ended

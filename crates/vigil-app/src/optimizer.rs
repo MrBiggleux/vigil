@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::journal::{self, EventLevel};
 use vigil_core::model::Report;
 use vigil_core::optimizer::{
@@ -49,7 +49,7 @@ pub struct OptimizerState {
 }
 
 impl OptimizerState {
-    pub fn load(app: &AppHandle) -> Self {
+    pub fn load(app: &Ctx) -> Self {
         let dir = app.path().app_data_dir().ok();
         let read = |f: &str| {
             dir.as_ref()
@@ -106,7 +106,7 @@ fn own_pids(report: &Report) -> HashSet<u32> {
 
 /// Called by the sampler at each tick: cheap bookkeeping only; any run
 /// happens on its own thread.
-pub fn observe(app: &AppHandle, report: &Report, looking: bool) {
+pub fn observe(app: &Ctx, report: &Report, looking: bool) {
     let state = app.state::<OptimizerState>();
     let settings = state.settings();
     let snap = &report.snapshot;
@@ -147,7 +147,7 @@ pub fn observe(app: &AppHandle, report: &Report, looking: bool) {
 }
 
 /// Runs on a worker thread unless one is already going.
-fn start_run(app: &AppHandle, trigger: Trigger, purge: bool) {
+fn start_run(app: &Ctx, trigger: Trigger, purge: bool) {
     let state = app.state::<OptimizerState>();
     if state.running.swap(true, Ordering::SeqCst) {
         return;
@@ -162,7 +162,7 @@ fn start_run(app: &AppHandle, trigger: Trigger, purge: bool) {
 
 /// One run: lighten idle apps, measure, record, then measure again later.
 /// Clears `running` itself.
-fn run(app: &AppHandle, trigger: Trigger, purge: bool) -> Option<Run> {
+fn run(app: &Ctx, trigger: Trigger, purge: bool) -> Option<Run> {
     let state = app.state::<OptimizerState>();
     let report = app
         .state::<Arc<crate::AppState>>()
@@ -279,8 +279,7 @@ pub struct OptimizerView {
     commit_pct: Option<f64>,
 }
 
-#[tauri::command]
-pub fn optimizer_state(app: AppHandle, state: State<'_, OptimizerState>) -> OptimizerView {
+pub fn optimizer_state(app: Ctx, state: &OptimizerState) -> OptimizerView {
     let report = app
         .state::<Arc<crate::AppState>>()
         .latest
@@ -326,8 +325,7 @@ pub fn optimizer_state(app: AppHandle, state: State<'_, OptimizerState>) -> Opti
 }
 
 /// "Free memory now". Waits for the run (a couple of seconds).
-#[tauri::command]
-pub async fn optimizer_run(purge: bool, app: AppHandle) -> Result<Run, String> {
+pub async fn optimizer_run(purge: bool, app: Ctx) -> Result<Run, String> {
     let busy = tr!(
         "An optimization is already running.",
         "Une optimisation est déjà en cours."
@@ -340,7 +338,7 @@ pub async fn optimizer_run(purge: bool, app: AppHandle) -> Result<Run, String> {
         return Err(busy.into());
     }
     let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || run(&app2, Trigger::Manual, purge))
+    crate::rt::spawn_blocking(move || run(&app2, Trigger::Manual, purge))
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| {
@@ -352,11 +350,10 @@ pub async fn optimizer_run(purge: bool, app: AppHandle) -> Result<Run, String> {
         })
 }
 
-#[tauri::command]
 pub fn optimizer_set_settings(
     settings: LiveSettings,
-    app: AppHandle,
-    state: State<'_, OptimizerState>,
+    app: Ctx,
+    state: &OptimizerState,
 ) -> LiveSettings {
     let settings = settings.clamped();
     if let Ok(mut s) = state.settings.lock() {
@@ -368,13 +365,11 @@ pub fn optimizer_set_settings(
 }
 
 /// Stops the WSL / Docker virtual machines: everything they hold comes back.
-#[tauri::command]
-pub async fn optimizer_wsl_shutdown(app: AppHandle) -> Result<(), String> {
-    let out = tauri::async_runtime::spawn_blocking(|| {
-        vigil_core::software::proc::capture("wsl", &["--shutdown"])
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+pub async fn optimizer_wsl_shutdown(app: Ctx) -> Result<(), String> {
+    let out =
+        crate::rt::spawn_blocking(|| vigil_core::software::proc::capture("wsl", &["--shutdown"]))
+            .await
+            .map_err(|e| e.to_string())?;
     let level = if out.is_ok() {
         EventLevel::Success
     } else {

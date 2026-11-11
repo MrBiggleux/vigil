@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::ctx::Ctx;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
 use vigil_core::journal::EventLevel;
 use vigil_core::service_removal::{self, Assessment, Backup, Deleted};
 use vigil_core::services::{self, ServiceAction, ServiceInfo, StartType};
@@ -28,9 +28,8 @@ pub struct ServicesView {
     elevated: bool,
 }
 
-#[tauri::command]
-pub async fn services_list(state: State<'_, Arc<AppState>>) -> Result<ServicesView, String> {
-    let list = tauri::async_runtime::spawn_blocking(services::list)
+pub async fn services_list(state: &Arc<AppState>) -> Result<ServicesView, String> {
+    let list = crate::rt::spawn_blocking(services::list)
         .await
         .map_err(|e| e.to_string())??;
     // Resource figures come from Vigil's latest measurement.
@@ -62,15 +61,14 @@ pub async fn services_list(state: State<'_, Arc<AppState>>) -> Result<ServicesVi
     })
 }
 
-#[tauri::command]
 pub async fn service_control(
     name: String,
     display: String,
     action: ServiceAction,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<String, String> {
     let n = name.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || services::control(&n, action))
+    let result = crate::rt::spawn_blocking(move || services::control(&n, action))
         .await
         .map_err(|e| e.to_string())?;
     let title = vigil_core::tr!(
@@ -117,15 +115,14 @@ pub async fn service_control(
     result
 }
 
-#[tauri::command]
 pub async fn service_set_start(
     name: String,
     display: String,
     start: StartType,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<String, String> {
     let n = name.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || services::set_start_type(&n, start))
+    let result = crate::rt::spawn_blocking(move || services::set_start_type(&n, start))
         .await
         .map_err(|e| e.to_string())?;
     let level = if result.is_ok() {
@@ -152,7 +149,7 @@ pub async fn service_set_start(
 
 // ---------- removal (uninstall the program, or delete the service) ----------
 
-fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn backup_dir(app: &Ctx) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("deleted-services"))
@@ -160,27 +157,24 @@ fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// What Vigil may do to remove this service, and why (every rule is in vigil-core).
-#[tauri::command]
 pub async fn service_removal_info(name: String) -> Result<Assessment, String> {
-    tauri::async_runtime::spawn_blocking(move || service_removal::assess_service(&name))
+    crate::rt::spawn_blocking(move || service_removal::assess_service(&name))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// Deletes a service (`sc delete`) after backing up its registry key.
-#[tauri::command]
 pub async fn service_delete(
     name: String,
     display: String,
     typed: String,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<Deleted, String> {
     let dir = backup_dir(&app)?;
     let n = name.clone();
-    let result =
-        tauri::async_runtime::spawn_blocking(move || service_removal::delete(&n, &typed, &dir))
-            .await
-            .map_err(|e| e.to_string())?;
+    let result = crate::rt::spawn_blocking(move || service_removal::delete(&n, &typed, &dir))
+        .await
+        .map_err(|e| e.to_string())?;
     match &result {
         Ok(d) => crate::activity::record_service_action(
             &app,
@@ -216,15 +210,10 @@ pub async fn service_delete(
 }
 
 /// Opens the uninstaller of the program that owns the service (interactive).
-#[tauri::command]
-pub async fn service_uninstall(
-    name: String,
-    display: String,
-    app: AppHandle,
-) -> Result<String, String> {
+pub async fn service_uninstall(name: String, display: String, app: Ctx) -> Result<String, String> {
     let n = name.clone();
     let (program, args, owner) =
-        tauri::async_runtime::spawn_blocking(move || service_removal::uninstall_command(&n))
+        crate::rt::spawn_blocking(move || service_removal::uninstall_command(&n))
             .await
             .map_err(|e| e.to_string())??;
     open_program(&program, &args)?;
@@ -292,17 +281,15 @@ fn open_program(program: &str, args: &str) -> Result<(), String> {
 }
 
 /// Services Vigil deleted, with their backups.
-#[tauri::command]
-pub fn service_backups(app: AppHandle) -> Result<Vec<Backup>, String> {
+pub fn service_backups(app: Ctx) -> Result<Vec<Backup>, String> {
     Ok(service_removal::backups(&backup_dir(&app)?))
 }
 
 /// Imports a deleted service's registry backup (Windows sees it after a restart).
-#[tauri::command]
-pub async fn service_restore(id: String, app: AppHandle) -> Result<String, String> {
+pub async fn service_restore(id: String, app: Ctx) -> Result<String, String> {
     let dir = backup_dir(&app)?;
     let i = id.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || service_removal::restore(&i, &dir))
+    let result = crate::rt::spawn_blocking(move || service_removal::restore(&i, &dir))
         .await
         .map_err(|e| e.to_string())?;
     match result {
@@ -329,14 +316,12 @@ pub async fn service_restore(id: String, app: AppHandle) -> Result<String, Strin
 }
 
 /// Removes a backup (no admin needed: it only deletes Vigil's own files).
-#[tauri::command]
-pub fn service_forget_backup(id: String, app: AppHandle) -> Result<(), String> {
+pub fn service_forget_backup(id: String, app: Ctx) -> Result<(), String> {
     service_removal::forget(&id, &backup_dir(&app)?)
 }
 
 /// Restarts Vigil with administrator rights (Windows asks for consent).
-#[tauri::command]
-pub fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
+pub fn relaunch_as_admin(app: Ctx) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;

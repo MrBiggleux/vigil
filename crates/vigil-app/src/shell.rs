@@ -4,7 +4,7 @@
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::AppHandle;
+use crate::ctx::Ctx;
 use vigil_core::journal::EventLevel;
 use vigil_core::shell::{self, Action, Watchdog};
 use vigil_core::tr;
@@ -22,7 +22,7 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-pub fn start_watcher(app: &AppHandle) {
+pub fn start_watcher(app: &Ctx) {
     // Nothing to watch where there is no taskbar to find (not Windows).
     if shell::taskbar_present().is_none() {
         return;
@@ -47,7 +47,7 @@ pub fn start_watcher(app: &AppHandle) {
         });
 }
 
-fn restart(app: &AppHandle, missing_for_ms: u64, cause: Option<&str>) {
+fn restart(app: &Ctx, missing_for_ms: u64, cause: Option<&str>) {
     let outcome = shell::restart_explorer();
     thread::sleep(SETTLE);
     let back = shell::taskbar_present().unwrap_or(false);
@@ -98,7 +98,7 @@ fn restart(app: &AppHandle, missing_for_ms: u64, cause: Option<&str>) {
     // Otherwise the watchdog tries again in a minute, then gives up with advice.
 }
 
-fn give_up(app: &AppHandle) {
+fn give_up(app: &Ctx) {
     crate::activity::record_action(
         app,
         EventLevel::Warning,

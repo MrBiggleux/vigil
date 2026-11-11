@@ -12,9 +12,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Channel;
+use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::journal::{EventKind, EventLevel};
 use vigil_core::software::policy::{self, Policies, Policy};
 use vigil_core::software::{self, changes, proc, DetailField, ScannedApp, SourceError, SourceInfo};
@@ -135,7 +135,7 @@ impl SoftwareState {
             .cloned()
     }
 
-    pub fn load(app: &AppHandle) -> Self {
+    pub fn load(app: &Ctx) -> Self {
         let dir = app.path().app_data_dir().ok();
         let read = |name: &str| {
             dir.as_ref()
@@ -248,7 +248,7 @@ fn import_ressac(vigil_dir: Option<&Path>) -> Option<SoftwareSettings> {
 
 /// Updates worth offering (rules applied), from the last scan: name,
 /// installed version, available version.
-pub fn pending_updates(app: &AppHandle) -> Vec<(String, Option<String>, Option<String>)> {
+pub fn pending_updates(app: &Ctx) -> Vec<(String, Option<String>, Option<String>)> {
     let state = app.state::<SoftwareState>();
     let policies = state
         .settings
@@ -291,7 +291,7 @@ fn now_ms() -> u64 {
 }
 
 /// Runs a full scan of all active sources and stores it.
-fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
+fn scan_and_store(app: &Ctx, announce: bool) -> Result<Scan, String> {
     let state = app.state::<SoftwareState>();
     {
         let mut scanning = state.scanning.lock().map_err(|e| e.to_string())?;
@@ -349,7 +349,7 @@ fn scan_and_store(app: &AppHandle, announce: bool) -> Result<Scan, String> {
 /// After a successful update, the stored scan shows the new version right
 /// away (on disk too), so leaving the Updates view and coming back, or
 /// restarting Vigil, doesn't list the app again until the next check.
-fn mark_updated(app: &AppHandle, manager: &str, id: &str, version: Option<&str>) {
+fn mark_updated(app: &Ctx, manager: &str, id: &str, version: Option<&str>) {
     let state = app.state::<SoftwareState>();
     let Some(scan) = state.cache.lock().ok().and_then(|mut c| {
         let scan = c.as_mut()?;
@@ -390,7 +390,7 @@ fn mark_updated(app: &AppHandle, manager: &str, id: &str, version: Option<&str>)
 /// installed or uninstalled. Vigil's own updates are already in the stored
 /// scan, so what is left was done elsewhere — except installers Vigil opened,
 /// which the user finished.
-fn report_changes(app: &AppHandle, before: &Scan, after: &Scan) {
+fn report_changes(app: &Ctx, before: &Scan, after: &Scan) {
     let state = app.state::<SoftwareState>();
     let diff = changes::diff(&before.apps, &before.errors, &after.apps, &after.errors);
     if diff.is_empty() {
@@ -589,7 +589,7 @@ fn listing<'a>(
     format!("{head}\n\n{}", lines.join("\n"))
 }
 
-fn record_software(app: &AppHandle, title: String, body: String) {
+fn record_software(app: &Ctx, title: String, body: String) {
     crate::activity::record(
         app,
         vigil_core::journal::Event {
@@ -606,7 +606,7 @@ fn record_software(app: &AppHandle, title: String, body: String) {
 }
 
 /// Adds an Activity event (and so a notification) for updates not seen before.
-fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
+fn announce_new(app: &Ctx, apps: &[ScannedApp], policies: &Policies) {
     let state = app.state::<SoftwareState>();
     let current: BTreeMap<String, String> = apps
         .iter()
@@ -684,7 +684,7 @@ fn announce_new(app: &AppHandle, apps: &[ScannedApp], policies: &Policies) {
 }
 
 /// Starts the background check thread.
-pub fn start_watcher(app: &AppHandle) {
+pub fn start_watcher(app: &Ctx) {
     let (tx, rx) = mpsc::channel();
     if let Ok(mut t) = app.state::<SoftwareState>().tx.lock() {
         *t = Some(tx);
@@ -695,7 +695,7 @@ pub fn start_watcher(app: &AppHandle) {
         .spawn(move || watch(app, rx));
 }
 
-fn watch(app: AppHandle, rx: Receiver<Msg>) {
+fn watch(app: Ctx, rx: Receiver<Msg>) {
     let state = app.state::<SoftwareState>();
     let mut cfg = state.settings().background;
     let mut next = Instant::now() + if cfg.enabled { STARTUP_DELAY } else { IDLE };
@@ -727,7 +727,7 @@ fn watch(app: AppHandle, rx: Receiver<Msg>) {
     }
 }
 
-fn send(app: &AppHandle, msg: Msg) {
+fn send(app: &Ctx, msg: Msg) {
     if let Some(tx) = app
         .state::<SoftwareState>()
         .tx
@@ -751,9 +751,8 @@ pub struct SoftwareView {
     download_dir: String,
 }
 
-#[tauri::command]
-pub async fn software_state(app: AppHandle) -> Result<SoftwareView, String> {
-    let sources = tauri::async_runtime::spawn_blocking(software::describe)
+pub async fn software_state(app: Ctx) -> Result<SoftwareView, String> {
+    let sources = crate::rt::spawn_blocking(software::describe)
         .await
         .map_err(|e| e.to_string())?;
     let state = app.state::<SoftwareState>();
@@ -770,16 +769,14 @@ pub async fn software_state(app: AppHandle) -> Result<SoftwareView, String> {
     })
 }
 
-#[tauri::command]
-pub async fn software_scan(app: AppHandle) -> Result<Scan, String> {
-    tauri::async_runtime::spawn_blocking(move || scan_and_store(&app, false))
+pub async fn software_scan(app: Ctx) -> Result<Scan, String> {
+    crate::rt::spawn_blocking(move || scan_and_store(&app, false))
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
 pub async fn software_details(manager: String, id: String) -> Result<Vec<DetailField>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::rt::spawn_blocking(move || {
         software::by_id(&manager)
             .ok_or_else(|| unknown_manager(&manager))?
             .details(&id)
@@ -788,9 +785,8 @@ pub async fn software_details(manager: String, id: String) -> Result<Vec<DetailF
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
 pub async fn software_versions(manager: String, id: String) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::rt::spawn_blocking(move || {
         software::by_id(&manager)
             .ok_or_else(|| unknown_manager(&manager))?
             .versions(&id)
@@ -817,18 +813,17 @@ fn throttled(channel: Channel<String>) -> impl FnMut(&str) {
     }
 }
 
-#[tauri::command]
 pub async fn software_upgrade(
     manager: String,
     id: String,
     name: String,
     version: Option<String>,
     on_progress: Channel<String>,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<bool, String> {
     let (m, i, v) = (manager.clone(), id.clone(), version.clone());
     note_install(&name);
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = crate::rt::spawn_blocking(move || {
         let source = software::by_id(&m).ok_or_else(|| unknown_manager(&m))?;
         let mut progress = throttled(on_progress);
         source.upgrade(&i, v.as_deref(), &mut |line| progress(line))
@@ -940,15 +935,14 @@ fn downloaded_installer(base: &str, id: &str, version: Option<&str>) -> Option<P
         .map(|f| PathBuf::from(f.path))
 }
 
-#[tauri::command]
 pub async fn software_download(
     id: String,
     version: Option<String>,
     on_progress: Channel<String>,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<String, String> {
     let base = download_dir(&app);
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::rt::spawn_blocking(move || {
         let mut progress = throttled(on_progress);
         let dir = download_into(&base, &id, version.as_deref(), &mut |l| progress(l))?;
         Ok(dir.to_string_lossy().into_owned())
@@ -960,16 +954,15 @@ pub async fn software_download(
 /// For installers without a silent mode: opens the installer (downloading it
 /// first unless that version is already there) so the user goes through its
 /// own wizard, like a double-click.
-#[tauri::command]
 pub async fn software_install_interactive(
     id: String,
     name: Option<String>,
     version: Option<String>,
     on_progress: Channel<String>,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<(), String> {
     let base = download_dir(&app);
-    let installer = tauri::async_runtime::spawn_blocking({
+    let installer = crate::rt::spawn_blocking({
         let (id, version) = (id.clone(), version.clone());
         move || {
             if let Some(found) = downloaded_installer(&base, &id, version.as_deref()) {
@@ -1093,8 +1086,7 @@ fn installers_in(dir: &Path, depth: u8) -> Vec<InstallerFile> {
 }
 
 /// Installers in the download folder, newest first.
-#[tauri::command]
-pub fn software_installers(app: AppHandle) -> Vec<InstallerFile> {
+pub fn software_installers(app: Ctx) -> Vec<InstallerFile> {
     let base = PathBuf::from(download_dir(&app));
     let mut list = installers_in(&base, 3);
     for f in &mut list {
@@ -1116,8 +1108,7 @@ pub fn software_installers(app: AppHandle) -> Vec<InstallerFile> {
 }
 
 /// Opens an installer from the download folder (and only from there).
-#[tauri::command]
-pub fn software_run_installer(path: String, app: AppHandle) -> Result<(), String> {
+pub fn software_run_installer(path: String, app: Ctx) -> Result<(), String> {
     let base = Path::new(&download_dir(&app)).canonicalize().map_err(|_| {
         tr!(
             "The download folder doesn't exist.",
@@ -1202,8 +1193,7 @@ fn find_installer(dir: &Path, depth: u8) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-#[tauri::command]
-pub fn software_set_policy(key: String, policy: Option<Policy>, app: AppHandle) {
+pub fn software_set_policy(key: String, policy: Option<Policy>, app: Ctx) {
     let state = app.state::<SoftwareState>();
     let mut s = state.settings();
     match policy {
@@ -1225,15 +1215,13 @@ pub fn software_set_policy(key: String, policy: Option<Policy>, app: AppHandle) 
     state.save_settings(s);
 }
 
-#[tauri::command]
-pub fn software_set_sources(sources: BTreeMap<String, bool>, state: State<'_, SoftwareState>) {
+pub fn software_set_sources(sources: BTreeMap<String, bool>, state: &SoftwareState) {
     let mut s = state.settings();
     s.sources = sources;
     state.save_settings(s);
 }
 
-#[tauri::command]
-pub fn software_set_background(background: BackgroundCheck, app: AppHandle) {
+pub fn software_set_background(background: BackgroundCheck, app: Ctx) {
     let state = app.state::<SoftwareState>();
     let mut s = state.settings();
     s.background = background;
@@ -1241,8 +1229,7 @@ pub fn software_set_background(background: BackgroundCheck, app: AppHandle) {
     send(&app, Msg::Reconfigure);
 }
 
-#[tauri::command]
-pub fn software_check_now(app: AppHandle) {
+pub fn software_check_now(app: Ctx) {
     send(&app, Msg::Now);
 }
 
@@ -1259,15 +1246,14 @@ fn default_download_dir() -> String {
         .into_owned()
 }
 
-fn download_dir(app: &AppHandle) -> String {
+fn download_dir(app: &Ctx) -> String {
     app.state::<SoftwareState>()
         .settings()
         .download_dir
         .unwrap_or_else(default_download_dir)
 }
 
-#[tauri::command]
-pub fn software_set_download_dir(dir: Option<String>, state: State<'_, SoftwareState>) {
+pub fn software_set_download_dir(dir: Option<String>, state: &SoftwareState) {
     let mut s = state.settings();
     s.download_dir = dir.filter(|d| !d.trim().is_empty());
     state.save_settings(s);
@@ -1300,8 +1286,7 @@ fn walk(dir: &Path) -> (u64, u64) {
     (files, bytes)
 }
 
-#[tauri::command]
-pub fn software_download_stats(app: AppHandle) -> DirStats {
+pub fn software_download_stats(app: Ctx) -> DirStats {
     let path = download_dir(&app);
     let p = Path::new(&path);
     let (files, bytes) = if p.is_dir() { walk(p) } else { (0, 0) };
@@ -1315,8 +1300,7 @@ pub fn software_download_stats(app: AppHandle) -> DirStats {
 
 /// Empties the download folder. Refuses folders that are not dedicated to
 /// installers (drive roots, the profile, Downloads/Desktop/Documents).
-#[tauri::command]
-pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
+pub fn software_clean_downloads(app: Ctx) -> Result<u64, String> {
     let path = download_dir(&app);
     let canon = Path::new(&path).canonicalize().map_err(|_| {
         tr!(
@@ -1371,15 +1355,13 @@ pub fn software_clean_downloads(app: AppHandle) -> Result<u64, String> {
     Ok(freed)
 }
 
-#[tauri::command]
-pub fn software_open_downloads(app: AppHandle) -> Result<(), String> {
+pub fn software_open_downloads(app: Ctx) -> Result<(), String> {
     let path = download_dir(&app);
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     crate::storage::reveal_path(path)
 }
 
 /// Opens a product or publisher page (http/https only).
-#[tauri::command]
 pub fn software_open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(tr!(
@@ -1402,8 +1384,7 @@ pub struct IconEntry {
 
 /// Official app icons from the registry (DisplayIcon), extracted once by
 /// PowerShell and cached on disk; returned as data URLs.
-#[tauri::command]
-pub async fn software_icons(app: AppHandle) -> Result<Vec<IconEntry>, String> {
+pub async fn software_icons(app: Ctx) -> Result<Vec<IconEntry>, String> {
     if let Some(icons) = app
         .state::<SoftwareState>()
         .icons
@@ -1418,7 +1399,7 @@ pub async fn software_icons(app: AppHandle) -> Result<Vec<IconEntry>, String> {
         .app_cache_dir()
         .map_err(|e| e.to_string())?
         .join("icons");
-    let icons = tauri::async_runtime::spawn_blocking(move || extract_icons(&cache))
+    let icons = crate::rt::spawn_blocking(move || extract_icons(&cache))
         .await
         .map_err(|e| e.to_string())?;
     if let Ok(mut i) = app.state::<SoftwareState>().icons.lock() {

@@ -10,9 +10,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 use vigil_core::journal::{self, Detector, Event, EventKind, EventLevel, Journal};
 use vigil_core::Report;
 
@@ -55,7 +54,7 @@ pub struct ActivityState {
 }
 
 impl ActivityState {
-    pub fn load(app: &AppHandle) -> Self {
+    pub fn load(app: &Ctx) -> Self {
         let dir = app.path().app_data_dir().ok();
         let read = |name: &str| {
             dir.as_ref()
@@ -100,7 +99,7 @@ fn now_ms() -> u64 {
 }
 
 /// Called after every measurement.
-pub fn observe(app: &AppHandle, report: &Report) {
+pub fn observe(app: &Ctx, report: &Report) {
     let state = app.state::<ActivityState>();
     let mut events = state
         .detector
@@ -176,7 +175,7 @@ pub fn observe(app: &AppHandle, report: &Report) {
 }
 
 /// Adds an event: journal, UI, and (if enabled) a system notification.
-pub fn record(app: &AppHandle, event: Event) {
+pub fn record(app: &Ctx, event: Event) {
     let state = app.state::<ActivityState>();
     let event = {
         let Ok(mut journal) = state.journal.lock() else {
@@ -211,7 +210,7 @@ pub fn record(app: &AppHandle, event: Event) {
 }
 
 /// The journal's events, oldest first (for the weekly report).
-pub fn events(app: &AppHandle) -> Vec<Event> {
+pub fn events(app: &Ctx) -> Vec<Event> {
     app.state::<ActivityState>()
         .journal
         .lock()
@@ -221,7 +220,7 @@ pub fn events(app: &AppHandle) -> Vec<Event> {
 
 /// Records something the user did through Vigil.
 pub fn record_action(
-    app: &AppHandle,
+    app: &Ctx,
     level: EventLevel,
     title: impl Into<String>,
     body: impl Into<String>,
@@ -232,7 +231,7 @@ pub fn record_action(
 /// Records something done to a Windows service, tagged `service:<name>` so
 /// Activity's "Services" filter finds it whatever the wording.
 pub fn record_service_action(
-    app: &AppHandle,
+    app: &Ctx,
     level: EventLevel,
     name: &str,
     title: impl Into<String>,
@@ -246,7 +245,7 @@ pub fn record_service_action(
 /// Records a software action (update, installer…): tagged with the
 /// "updates" subject, so Activity's filter doesn't depend on the wording.
 pub fn record_software_action(
-    app: &AppHandle,
+    app: &Ctx,
     level: EventLevel,
     title: impl Into<String>,
     body: impl Into<String>,
@@ -265,8 +264,7 @@ pub struct ActivityView {
     unread: usize,
 }
 
-#[tauri::command]
-pub fn activity_list(state: State<'_, ActivityState>) -> ActivityView {
+pub fn activity_list(state: &ActivityState) -> ActivityView {
     let journal = state.journal.lock().unwrap_or_else(|e| e.into_inner());
     ActivityView {
         events: journal.events.clone(),
@@ -274,29 +272,25 @@ pub fn activity_list(state: State<'_, ActivityState>) -> ActivityView {
     }
 }
 
-#[tauri::command]
-pub fn activity_mark_read(state: State<'_, ActivityState>) {
+pub fn activity_mark_read(state: &ActivityState) {
     if let Ok(mut j) = state.journal.lock() {
         j.mark_all_read();
         state.save(JOURNAL_FILE, &*j);
     }
 }
 
-#[tauri::command]
-pub fn activity_clear(state: State<'_, ActivityState>) {
+pub fn activity_clear(state: &ActivityState) {
     if let Ok(mut j) = state.journal.lock() {
         j.clear();
         state.save(JOURNAL_FILE, &*j);
     }
 }
 
-#[tauri::command]
-pub fn activity_settings(state: State<'_, ActivityState>) -> NotifySettings {
+pub fn activity_settings(state: &ActivityState) -> NotifySettings {
     state.settings.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-#[tauri::command]
-pub fn activity_set_settings(settings: NotifySettings, state: State<'_, ActivityState>) {
+pub fn activity_set_settings(settings: NotifySettings, state: &ActivityState) {
     state.save(SETTINGS_FILE, &settings);
     if let Ok(mut s) = state.settings.lock() {
         *s = settings;
@@ -304,16 +298,9 @@ pub fn activity_set_settings(settings: NotifySettings, state: State<'_, Activity
 }
 
 /// Lets the UI log events it alone knows about (e.g. an AI analysis ready).
-#[tauri::command]
-pub fn activity_add(
-    kind: EventKind,
-    level: EventLevel,
-    title: String,
-    body: String,
-    app: AppHandle,
-) {
+pub fn activity_add(kind: EventKind, level: EventLevel, title: String, body: String, app: Ctx) {
     record(
-        app.app_handle(),
+        &app,
         Event {
             id: 0,
             at_ms: now_ms(),
@@ -328,8 +315,7 @@ pub fn activity_add(
 }
 
 /// Sends a sample notification so the user can check Windows lets it through.
-#[tauri::command]
-pub fn activity_test(app: AppHandle) -> Result<(), String> {
+pub fn activity_test(app: Ctx) -> Result<(), String> {
     app.notification()
         .builder()
         .title(vigil_core::tr!(

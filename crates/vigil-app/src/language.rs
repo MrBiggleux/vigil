@@ -3,17 +3,17 @@
 
 use std::path::PathBuf;
 
+use crate::ctx::Ctx;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
 use vigil_core::i18n::{self, Lang, Preference};
 
 const FILE: &str = "language.json";
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
+fn file(app: &Ctx) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join(FILE))
 }
 
-fn saved(app: &AppHandle) -> Preference {
+fn saved(app: &Ctx) -> Preference {
     file(app)
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -21,7 +21,7 @@ fn saved(app: &AppHandle) -> Preference {
 }
 
 /// Applies the saved preference; called once at startup.
-pub fn init(app: &AppHandle) {
+pub fn init(app: &Ctx) {
     i18n::set(saved(app).resolve());
 }
 
@@ -32,8 +32,7 @@ pub struct LanguageView {
     resolved: Lang,
 }
 
-#[tauri::command]
-pub fn language_get(app: AppHandle) -> LanguageView {
+pub fn language_get(app: Ctx) -> LanguageView {
     let preference = saved(&app);
     LanguageView {
         preference,
@@ -41,8 +40,7 @@ pub fn language_get(app: AppHandle) -> LanguageView {
     }
 }
 
-#[tauri::command]
-pub fn language_set(preference: Preference, app: AppHandle) -> LanguageView {
+pub fn language_set(preference: Preference, app: Ctx) -> LanguageView {
     if let Some(f) = file(&app) {
         if let Some(dir) = f.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -53,11 +51,7 @@ pub fn language_set(preference: Preference, app: AppHandle) -> LanguageView {
     i18n::set(resolved);
     // The tray menu is built once: rebuild it in the new language. The
     // tooltip is rewritten by the sampler on its next tick.
-    if let Some(tray) = app.tray_by_id(crate::TRAY_ID) {
-        if let Ok(menu) = crate::tray_menu(&app) {
-            let _ = tray.set_menu(Some(menu));
-        }
-    }
+    app.host().language_changed();
     let _ = app.emit("language-changed", resolved);
     LanguageView {
         preference,

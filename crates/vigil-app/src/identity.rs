@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::catalog;
 use vigil_core::i18n::{self, Lang};
 use vigil_core::identity::{self as id, Caution, ExeFacts, OnlineDescription, SignState};
@@ -76,7 +76,7 @@ pub struct IdentityState {
 }
 
 impl IdentityState {
-    pub fn load(app: &AppHandle) -> Self {
+    pub fn load(app: &Ctx) -> Self {
         let dir = app.path().app_data_dir().ok();
         let read = |name: &str| {
             dir.as_ref()
@@ -226,7 +226,7 @@ fn main_exe(app: &AppGroup) -> Option<String> {
         .and_then(|p| p.exe.as_deref().map(str::to_owned))
 }
 
-fn find_app(app: &AppHandle, key: &str) -> Option<(String, Option<String>)> {
+fn find_app(app: &Ctx, key: &str) -> Option<(String, Option<String>)> {
     let state = app.state::<Arc<AppState>>();
     let latest = state.latest.lock().ok()?;
     let found = latest
@@ -238,7 +238,7 @@ fn find_app(app: &AppHandle, key: &str) -> Option<(String, Option<String>)> {
     Some((found.display_name.clone(), main_exe(found)))
 }
 
-fn build(app: &AppHandle, key: &str) -> Option<AppIdentity> {
+fn build(app: &Ctx, key: &str) -> Option<AppIdentity> {
     let (name, exe) = find_app(app, key)?;
     let state = app.state::<IdentityState>();
     let facts = exe.as_deref().map(|p| state.facts_for(p));
@@ -297,31 +297,26 @@ fn build(app: &AppHandle, key: &str) -> Option<AppIdentity> {
     })
 }
 
-async fn build_async(app: AppHandle, key: String) -> Result<Option<AppIdentity>, String> {
-    tauri::async_runtime::spawn_blocking(move || build(&app, &key))
+async fn build_async(app: Ctx, key: String) -> Result<Option<AppIdentity>, String> {
+    crate::rt::spawn_blocking(move || build(&app, &key))
         .await
         .map_err(|e| e.to_string())
 }
 
 // ---------- commands ----------
 
-#[tauri::command]
-pub async fn app_identity(key: String, app: AppHandle) -> Result<Option<AppIdentity>, String> {
+pub async fn app_identity(key: String, app: Ctx) -> Result<Option<AppIdentity>, String> {
     build_async(app, key).await
 }
 
 /// Asks the package manager for its description of the app (a few seconds).
-#[tauri::command]
-pub async fn app_identity_package(
-    key: String,
-    app: AppHandle,
-) -> Result<Option<AppIdentity>, String> {
+pub async fn app_identity_package(key: String, app: Ctx) -> Result<Option<AppIdentity>, String> {
     let Some(card) = build_async(app.clone(), key.clone()).await? else {
         return Ok(None);
     };
     if let (Some(p), false) = (&card.package, card.package_checked) {
         let (manager, pkg) = (p.manager.clone(), p.id.clone());
-        let description = tauri::async_runtime::spawn_blocking(move || {
+        let description = crate::rt::spawn_blocking(move || {
             software::by_id(&manager)
                 .and_then(|s| s.details(&pkg).ok())
                 .and_then(|fields| {
@@ -344,11 +339,10 @@ pub async fn app_identity_package(
 }
 
 /// Looks the app up on Wikidata / Wikipedia (only its product name is sent).
-#[tauri::command]
 pub async fn app_identity_online(
     key: String,
     force: bool,
-    app: AppHandle,
+    app: Ctx,
 ) -> Result<Option<AppIdentity>, String> {
     let Some(card) = build_async(app.clone(), key.clone()).await? else {
         return Ok(None);
@@ -392,9 +386,8 @@ pub struct ExeIdentity {
 }
 
 /// Description, publisher and signature of the given processes (process table tooltips).
-#[tauri::command]
-pub async fn exe_identities(pids: Vec<u32>, app: AppHandle) -> Result<Vec<ExeIdentity>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn exe_identities(pids: Vec<u32>, app: Ctx) -> Result<Vec<ExeIdentity>, String> {
+    crate::rt::spawn_blocking(move || {
         let exes: Vec<(u32, String)> = {
             let state = app.state::<Arc<AppState>>();
             let Ok(latest) = state.latest.lock() else {
@@ -430,13 +423,11 @@ pub async fn exe_identities(pids: Vec<u32>, app: AppHandle) -> Result<Vec<ExeIde
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn identity_settings(state: State<'_, IdentityState>) -> IdentitySettings {
+pub fn identity_settings(state: &IdentityState) -> IdentitySettings {
     state.settings.lock().map(|s| *s).unwrap_or_default()
 }
 
-#[tauri::command]
-pub fn identity_set_settings(settings: IdentitySettings, app: AppHandle) -> IdentitySettings {
+pub fn identity_set_settings(settings: IdentitySettings, app: Ctx) -> IdentitySettings {
     let state = app.state::<IdentityState>();
     if let Ok(mut s) = state.settings.lock() {
         *s = settings;
@@ -464,8 +455,7 @@ fn flag_list(flags: &BTreeMap<String, String>) -> Vec<IdentityFlag> {
 }
 
 /// Apps whose executable deserves a second look.
-#[tauri::command]
-pub fn identity_flags(state: State<'_, IdentityState>) -> Vec<IdentityFlag> {
+pub fn identity_flags(state: &IdentityState) -> Vec<IdentityFlag> {
     state
         .flags
         .lock()
@@ -477,7 +467,7 @@ pub fn identity_flags(state: State<'_, IdentityState>) -> Vec<IdentityFlag> {
 
 /// Checks new executables slowly (one every 150 ms, every minute) so the
 /// "À vérifier" pill can show on the Apps list without opening each app.
-pub fn start_watcher(app: &AppHandle) {
+pub fn start_watcher(app: &Ctx) {
     let app = app.clone();
     let _ = thread::Builder::new()
         .name("vigil-identity".into())
@@ -490,7 +480,7 @@ pub fn start_watcher(app: &AppHandle) {
         });
 }
 
-fn pass(app: &AppHandle) {
+fn pass(app: &Ctx) {
     let apps: Vec<(String, String)> = {
         let state = app.state::<Arc<AppState>>();
         let Ok(latest) = state.latest.lock() else {

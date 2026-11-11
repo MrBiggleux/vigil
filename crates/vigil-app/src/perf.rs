@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager};
+use crate::ctx::Ctx;
 use vigil_core::{Monitor, Report};
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -31,7 +31,7 @@ pub struct PerfLog {
 }
 
 impl PerfLog {
-    pub fn from_env(app: &AppHandle) -> Option<Self> {
+    pub fn from_env(app: &Ctx) -> Option<Self> {
         let dir = app.path().app_data_dir().ok()?;
         let wanted = std::env::var_os("VIGIL_PERF").is_some_and(|v| v != "0")
             || dir.join("perf.on").exists();

@@ -7,9 +7,9 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use chrono::{Datelike, Local, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::history;
 use vigil_core::journal::{Event, EventKind, EventLevel};
 use vigil_core::tr;
@@ -61,7 +61,7 @@ pub struct WeeklyState {
 }
 
 impl WeeklyState {
-    pub fn load(app: &AppHandle) -> Self {
+    pub fn load(app: &Ctx) -> Self {
         let dir = app.path().app_data_dir().ok();
         let settings = dir
             .as_ref()
@@ -174,7 +174,7 @@ fn due_end(now: u64, day: u8) -> u64 {
     end
 }
 
-fn system_drive(app: &AppHandle, from: u64) -> Option<DriveWeek> {
+fn system_drive(app: &Ctx, from: u64) -> Option<DriveWeek> {
     let system = std::env::var("SystemDrive")
         .map(|d| format!("{d}\\"))
         .unwrap_or_else(|_| "/".into());
@@ -194,7 +194,7 @@ fn system_drive(app: &AppHandle, from: u64) -> Option<DriveWeek> {
 }
 
 /// Builds and stores a report for `from..to`.
-fn make(app: &AppHandle, from: u64, to: u64, manual: bool) -> Option<WeeklyReport> {
+fn make(app: &Ctx, from: u64, to: u64, manual: bool) -> Option<WeeklyReport> {
     let state = app.state::<WeeklyState>();
     let _one = state.making.lock();
     let history_dir = app.path().app_data_dir().ok()?.join("history");
@@ -235,7 +235,7 @@ fn make(app: &AppHandle, from: u64, to: u64, manual: bool) -> Option<WeeklyRepor
     Some(report)
 }
 
-fn announce(app: &AppHandle, report: &WeeklyReport) {
+fn announce(app: &Ctx, report: &WeeklyReport) {
     crate::activity::record(
         app,
         Event {
@@ -259,7 +259,7 @@ fn announce(app: &AppHandle, report: &WeeklyReport) {
 }
 
 /// Makes the week's report if it is due and not made yet.
-fn check(app: &AppHandle) {
+fn check(app: &Ctx) {
     let state = app.state::<WeeklyState>();
     let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
     if !settings.enabled {
@@ -286,7 +286,7 @@ fn check(app: &AppHandle) {
     }
 }
 
-pub fn start_scheduler(app: &AppHandle) {
+pub fn start_scheduler(app: &Ctx) {
     let app = app.clone();
     let _ = thread::Builder::new()
         .name("vigil-weekly".into())
@@ -302,8 +302,7 @@ pub fn start_scheduler(app: &AppHandle) {
 // ---------- commands ----------
 
 /// Past reports, newest first.
-#[tauri::command]
-pub fn weekly_list(state: State<'_, WeeklyState>) -> Vec<ReportEntry> {
+pub fn weekly_list(state: &WeeklyState) -> Vec<ReportEntry> {
     let mut list: Vec<ReportEntry> = state
         .all()
         .into_iter()
@@ -320,11 +319,10 @@ pub fn weekly_list(state: State<'_, WeeklyState>) -> Vec<ReportEntry> {
 }
 
 /// A stored report (the latest when `id` is `None`), worded in the current language.
-#[tauri::command]
 pub fn weekly_get(
     id: Option<String>,
     manual: Option<bool>,
-    state: State<'_, WeeklyState>,
+    state: &WeeklyState,
 ) -> Option<WeeklyReport> {
     let mut all = state.all();
     let mut report = match id {
@@ -338,9 +336,8 @@ pub fn weekly_get(
 }
 
 /// Makes a report now, over the last 7 days.
-#[tauri::command]
-pub async fn weekly_generate(app: AppHandle) -> Result<WeeklyReport, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn weekly_generate(app: Ctx) -> Result<WeeklyReport, String> {
+    crate::rt::spawn_blocking(move || {
         let to = now_ms();
         make(&app, to.saturating_sub(WEEK_MS), to, true)
     })
@@ -349,17 +346,11 @@ pub async fn weekly_generate(app: AppHandle) -> Result<WeeklyReport, String> {
     .ok_or_else(|| "no data folder".into())
 }
 
-#[tauri::command]
-pub fn weekly_settings(state: State<'_, WeeklyState>) -> WeeklySettings {
+pub fn weekly_settings(state: &WeeklyState) -> WeeklySettings {
     state.settings.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-#[tauri::command]
-pub fn weekly_set_settings(
-    settings: WeeklySettings,
-    app: AppHandle,
-    state: State<'_, WeeklyState>,
-) {
+pub fn weekly_set_settings(settings: WeeklySettings, app: Ctx, state: &WeeklyState) {
     if let Some(dir) = &state.dir {
         let _ = std::fs::create_dir_all(dir);
         let _ = std::fs::write(

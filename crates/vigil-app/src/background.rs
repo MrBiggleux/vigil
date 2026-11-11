@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 use vigil_core::background::{self, BgEpisode, POLICY_MIN_SECONDS};
 use vigil_core::journal::{Event, EventKind, EventLevel};
 use vigil_core::Report;
@@ -28,7 +28,7 @@ fn now_ms() -> u64 {
 }
 
 /// Called after every measurement: episodes that just ended become events.
-pub fn observe(app: &AppHandle, report: &Report) {
+pub fn observe(app: &Ctx, report: &Report) {
     for ep in &report.background.ended {
         activity::record(app, episode_event(ep));
     }
@@ -61,11 +61,11 @@ struct Seen {
     read_once: bool,
 }
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
+fn file(app: &Ctx) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join(FILE))
 }
 
-fn check_group_policy(app: &AppHandle) {
+fn check_group_policy(app: &Ctx) {
     // Not Windows, or the log refused us: nothing to say.
     let Some(runs) = background::group_policy_runs() else {
         return;
@@ -119,7 +119,7 @@ fn check_group_policy(app: &AppHandle) {
     }
 }
 
-pub fn start_watcher(app: &AppHandle) {
+pub fn start_watcher(app: &Ctx) {
     let app = app.clone();
     let _ = thread::Builder::new()
         .name("vigil-group-policy".into())

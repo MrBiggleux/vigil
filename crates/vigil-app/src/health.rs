@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
 use vigil_core::health::{self, Facts, HealthReport, SpaceSample, Status};
 use vigil_core::journal::{Event, EventKind, EventLevel};
 use vigil_core::tr;
@@ -46,18 +46,18 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
+fn file(app: &Ctx) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join(FILE))
 }
 
-fn load(app: &AppHandle) -> Saved {
+fn load(app: &Ctx) -> Saved {
     file(app)
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
-fn save(app: &AppHandle, saved: &Saved) {
+fn save(app: &Ctx, saved: &Saved) {
     if let Some(f) = file(app) {
         if let Some(dir) = f.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -67,7 +67,7 @@ fn save(app: &AppHandle, saved: &Saved) {
 }
 
 /// Asks Windows, assesses, records what changed. Blocking (a second or two).
-fn run(app: &AppHandle) -> HealthReport {
+fn run(app: &Ctx) -> HealthReport {
     let state = app.state::<HealthState>();
     let _one = state.running.lock();
     let facts = Arc::new(health::gather());
@@ -147,7 +147,7 @@ fn event(check: &health::Check, status: Status, at_ms: u64) -> Event {
 
 /// The last health checks, re-assessed from the cached facts (no Windows
 /// query); `None` before the first check has run.
-pub fn current(app: &AppHandle) -> Option<HealthReport> {
+pub fn current(app: &Ctx) -> Option<HealthReport> {
     let state = app.state::<HealthState>();
     let (facts, at) = state.facts.lock().ok().and_then(|f| f.clone())?;
     let mut report = health::assess(&facts, &load(app).space, now_ms());
@@ -156,12 +156,12 @@ pub fn current(app: &AppHandle) -> Option<HealthReport> {
 }
 
 /// The system drive's free space over the last weeks (one sample per 6 h).
-pub fn space_history(app: &AppHandle) -> Vec<SpaceSample> {
+pub fn space_history(app: &Ctx) -> Vec<SpaceSample> {
     load(app).space
 }
 
 /// Checks at startup (after a short delay) and every few hours.
-pub fn start_watcher(app: &AppHandle) {
+pub fn start_watcher(app: &Ctx) {
     let app = app.clone();
     let _ = thread::Builder::new()
         .name("vigil-health".into())
@@ -176,11 +176,10 @@ pub fn start_watcher(app: &AppHandle) {
 
 /// The health checks. `refresh` asks Windows again; otherwise the last facts
 /// are re-assessed (cheap, and in the current language).
-#[tauri::command]
 pub async fn health_check(
     refresh: bool,
-    app: AppHandle,
-    state: State<'_, HealthState>,
+    app: Ctx,
+    state: &HealthState,
 ) -> Result<HealthReport, String> {
     if !refresh {
         let cached = state.facts.lock().ok().and_then(|f| f.clone());
@@ -191,7 +190,7 @@ pub async fn health_check(
             return Ok(report);
         }
     }
-    tauri::async_runtime::spawn_blocking(move || run(&app))
+    crate::rt::spawn_blocking(move || run(&app))
         .await
         .map_err(|e| e.to_string())
 }
