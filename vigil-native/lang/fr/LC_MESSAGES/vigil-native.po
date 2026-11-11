@@ -310,3 +310,244 @@ msgstr "Ces réglages sont dans la version actuelle de Vigil pour l'instant."
 
 msgid "WINDOW"
 msgstr "FENÊTRE"
+
+msgid "WEEKLY REPORT"
+msgstr "BILAN DE LA SEMAINE"
+
+msgid "Make a weekly report"
+msgstr "Faire un bilan chaque semaine"
+
+msgid "A summary of the week with a notification, on the chosen day from 8 a.m. (or the first time the PC is on after that)."
+msgstr "Un résumé de la semaine avec une notification, le jour choisi à partir de 8 h (ou au premier allumage du PC ensuite)."
+
+msgid "Day"
+msgstr "Jour"
+
+msgid "Open the report →"
+msgstr "Ouvrir le bilan →"
+
+msgid "Notifications"
+msgstr "Notifications"
+
+msgid "{} notifications"
+msgstr "Notifications {}"
+
+msgid "Pop up in the corner of the screen and stay in the notification centre."
+msgstr "Elles s'affichent dans le coin de l'écran et restent dans le centre de notifications."
+
+msgid "NOTIFY ME ABOUT"
+msgstr "ME PRÉVENIR POUR"
+
+msgid "Only serious problems"
+msgstr "Graves seulement"
+
+msgid "Problems"
+msgstr "Problèmes"
+
+msgid "Everything"
+msgstr "Tout"
+
+msgid "When things go back to normal"
+msgstr "Quand tout redevient normal"
+
+msgid "So you know you can stop worrying."
+msgstr "Pour savoir que vous pouvez cesser de vous inquiéter."
+
+msgid "Only when Vigil is in the background"
+msgstr "Seulement quand Vigil est en arrière-plan"
+
+msgid "While you are looking at Vigil, alerts appear inside the app instead."
+msgstr "Quand vous regardez Vigil, les alertes s'affichent plutôt dans l'application."
+
+msgid "Send a test notification"
+msgstr "Envoyer une notification de test"
+
+msgid "Vigil waits until a problem lasts at least 10 seconds before telling you, and won't repeat the same alert within 15 minutes."
+msgstr "Vigil attend qu'un problème dure au moins 10 secondes avant de vous prévenir, et ne répète pas la même alerte dans les 15 minutes."
+
+msgid "What happened on your PC — problems, when they went away, and what you did about them. Vigil keeps watching from the tray, so nothing is missed while you are away."
+msgstr "Ce qui s'est passé sur votre PC : les problèmes, le moment où ils ont disparu et ce que vous avez fait. Vigil continue de surveiller depuis la zone de notification : rien ne vous échappe pendant votre absence."
+
+msgid "Clear history"
+msgstr "Effacer l'historique"
+
+msgid "Nothing to report"
+msgstr "Rien à signaler"
+
+msgid "Vigil records an event when something lasts long enough to matter."
+msgstr "Vigil enregistre un événement quand quelque chose dure assez longtemps pour compter."
+
+msgid "Back to normal"
+msgstr "Retours à la normale"
+
+msgid "Installed apps"
+msgstr "Applications installées"
+
+msgid "Your actions & AI"
+msgstr "Vos actions et l'IA"
+
+msgid "Your weekly report is ready"
+msgstr "Votre bilan de la semaine est prêt"
+
+msgid "See the report →"
+msgstr "Voir le bilan →"
+
+msgid "Click the chart to see what was running at that moment."
+msgstr "Cliquez sur le graphique pour voir ce qui tournait à ce moment-là."
+
+msgid "Slowdowns are listed below; click one to jump to it."
+msgstr "Les ralentissements sont listés plus bas ; cliquez sur l'un d'eux pour y aller."
+
+msgid "Reading the history…"
+msgstr "Lecture de l'historique…"
+
+msgid "No measurement at that moment: Vigil was not running or the PC was asleep."
+msgstr "Aucune mesure à ce moment-là : Vigil ne tournait pas ou le PC était en veille."
+
+msgid "DURING A SLOWDOWN"
+msgstr "PENDANT UN RALENTISSEMENT"
+
+msgid "WHAT WAS RUNNING"
+msgstr "CE QUI TOURNAIT"
+
+msgid "The apps that stood out at that moment (processor, memory, disk or network)."
+msgstr "Les applications qui ressortaient à ce moment-là (processeur, mémoire, disque ou réseau)."
+
+msgid "IN THE ACTIVITY JOURNAL AROUND THEN"
+msgstr "DANS LE JOURNAL D'ACTIVITÉ À CE MOMENT-LÀ"
+
+msgid "Nothing recorded in the journal around then."
+msgstr "Rien d'enregistré dans le journal à ce moment-là."
+
+msgid "What your PC did, minute by minute, even while Vigil was in the tray. Click a moment to see what was running then."
+msgstr "Ce que votre PC a fait, minute par minute, même quand Vigil était dans la zone de notification. Cliquez sur un moment pour voir ce qui tournait."
+
+msgid "7 days"
+msgstr "7 jours"
+
+msgid "Nothing recorded yet for this period. Vigil keeps a sample every 15 seconds while it runs; come back in a few minutes."
+msgstr "Rien d'enregistré pour cette période. Vigil garde une mesure toutes les 15 secondes tant qu'il tourne ; revenez dans quelques minutes."
+
+msgid "Slowdowns"
+msgstr "Ralentissements"
+
+msgid "No measurements"
+msgstr "Pas de mesure"
+
+msgid "Processor and memory"
+msgstr "Processeur et mémoire"
+
+msgid "Averages per point. Amber: slowdowns; grey: no measurements (Vigil closed or PC asleep)."
+msgstr "Moyennes par point. En orangé : les ralentissements ; en gris : pas de mesure (Vigil fermé ou PC en veille)."
+
+msgid "Dashed: the share taken by background work forced on the PC (IT agents, Windows maintenance)."
+msgstr "En pointillés : la part prise par les tâches imposées en arrière-plan (agents du service informatique, maintenance de Windows)."
+
+msgid "Disk and network"
+msgstr "Disque et réseau"
+
+msgid "Data read and written on disk, and received + sent on the network, per second."
+msgstr "Données lues et écrites sur le disque, reçues et envoyées sur le réseau, par seconde."
+
+msgid "Moments when the PC was strained for at least a minute, and why."
+msgstr "Les moments où le PC a peiné pendant au moins une minute, et pourquoi."
+
+msgid "No slowdown in this period: the PC kept up."
+msgstr "Aucun ralentissement sur cette période : le PC a suivi."
+
+msgid "Few measurements: take these figures with a pinch of salt."
+msgstr "Peu de mesures : ces chiffres sont à prendre avec prudence."
+
+msgid "What to do"
+msgstr "Que faire"
+
+msgid "Nothing to do this week: the PC is doing fine."
+msgstr "Rien à faire cette semaine : le PC se porte bien."
+
+msgid "The week's heaviest apps"
+msgstr "Les applications les plus lourdes de la semaine"
+
+msgid "Not enough measurements."
+msgstr "Pas assez de mesures."
+
+msgid "Health points"
+msgstr "Points de santé"
+
+msgid "Open System info →"
+msgstr "Ouvrir Infos système →"
+
+msgid "All the checks were fine."
+msgstr "Toutes les vérifications étaient bonnes."
+
+msgid "MEMORY LEAKS SPOTTED"
+msgstr "FUITES DE MÉMOIRE REPÉRÉES"
+
+msgid "Pending updates"
+msgstr "Mises à jour en attente"
+
+msgid "Open Updates →"
+msgstr "Ouvrir Mises à jour →"
+
+msgid "Everything is up to date."
+msgstr "Tout est à jour."
+
+msgid "Important"
+msgstr "Importante"
+
+msgid "Open Storage →"
+msgstr "Ouvrir Stockage →"
+
+msgid "What the past week looked like, what slowed the PC down, and what is worth doing."
+msgstr "À quoi a ressemblé la semaine passée, ce qui a ralenti le PC, et ce qui vaut la peine d'être fait."
+
+msgid "Making the report…"
+msgstr "Bilan en cours…"
+
+msgid "Make a report now"
+msgstr "Faire le bilan maintenant"
+
+msgid "Copied"
+msgstr "Copié"
+
+msgid "Copy the report"
+msgstr "Copier le bilan"
+
+msgid "Reading the reports…"
+msgstr "Lecture des bilans…"
+
+msgid "No report yet"
+msgstr "Pas encore de bilan"
+
+msgid "Day by day"
+msgstr "Jour par jour"
+
+msgid "Measured"
+msgstr "Mesuré"
+
+msgid "Slowed down"
+msgstr "Ralenti"
+
+msgid "How long Vigil measured each day, and the time spent in a slowdown."
+msgstr "Combien de temps Vigil a mesuré chaque jour, et le temps passé en ralentissement."
+
+msgid "The worst slowdown"
+msgstr "Le pire ralentissement"
+
+msgid "See it in the Timeline →"
+msgstr "Le voir dans la Chronologie →"
+
+msgid "No slowdown this week, so no culprit."
+msgstr "Aucun ralentissement cette semaine, donc aucun coupable."
+
+msgid "MOST OFTEN INVOLVED"
+msgstr "LE PLUS SOUVENT EN CAUSE"
+
+msgid "Forced background work"
+msgstr "Arrière-plan imposé"
+
+msgid "Work started by IT or Windows that slowed the PC: worth showing IT if it keeps landing during working hours."
+msgstr "Les tâches lancées par le service informatique ou par Windows qui ont ralenti le PC : à montrer au service informatique si elles tombent souvent aux heures de travail."
+
+msgctxt "page title"
+msgid "Weekly report"
+msgstr "Bilan de la semaine"

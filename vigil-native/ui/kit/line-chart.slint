@@ -13,6 +13,22 @@ export struct ChartSeries {
     // Position of the last point, 0 (top) – 1 (bottom); negative = no point.
     last-y: float,
     faint: bool,
+    // Drawn dashed (the path already is: Rust cuts it); the legend says so too.
+    dashed: bool,
+}
+
+// A shaded period behind the lines, x from 0 to 1. kind 0 = slowdown (amber),
+// 1 = nothing measured (grey).
+export struct ChartBand {
+    start: float,
+    end: float,
+    kind: int,
+}
+
+// A label under the x axis, at 0–1 (a clock time, a day).
+export struct XTick {
+    pos: float,
+    label: string,
 }
 
 export component LineChart inherits Rectangle {
@@ -24,8 +40,16 @@ export component LineChart inherits Rectangle {
     // Number of points per series (for the hover index).
     in property <int> points;
     in property <bool> legend: true;
+    in property <[ChartBand]> bands;
+    // When given, replace the left / right labels.
+    in property <[XTick]> x-ticks;
+    // A point marked with a dashed line (the moment picked), -1 = none.
+    in property <int> selected: -1;
+    // Clicking the plot picks the point under the pointer.
+    in property <bool> pickable: false;
     pure callback tip(int) -> string;
     pure callback dot(int, int) -> float;
+    callback pick(int);
 
     property <length> pad-left: 58px;
     property <length> pad-right: 12px;
@@ -49,12 +73,20 @@ export component LineChart inherits Rectangle {
                 width: 14px;
                 height: 3px;
                 y: 9px;
-                border-radius: 2px;
-                background: s.color;
-                opacity: s.faint ? 0.6 : 1;
+                if !s.dashed: Rectangle { border-radius: 2px; background: s.color; opacity: s.faint ? 0.6 : 1; }
+                if s.dashed: Rectangle { x: 0; width: 5px; border-radius: 1px; background: s.color; }
+                if s.dashed: Rectangle { x: 9px; width: 5px; border-radius: 1px; background: s.color; }
             }
             Text { text: s.label; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
         }
+    }
+
+    for b in root.bands: Rectangle {
+        x: root.pad-left + root.plot-w * b.start;
+        y: root.pad-top;
+        width: max(1px, root.plot-w * (b.end - b.start));
+        height: root.plot-h;
+        background: b.kind == 0 ? Theme.busy.with-alpha(0.18) : Theme.text-3.with-alpha(0.12);
     }
 
     for t[i] in root.ticks: Rectangle {
@@ -81,14 +113,21 @@ export component LineChart inherits Rectangle {
         }
     }
 
-    Text {
+    for t in root.x-ticks: Text {
+        x: clamp(root.pad-left + root.plot-w * t.pos - self.width / 2, root.pad-left, root.width - root.pad-right - self.width);
+        y: root.height - 16px;
+        text: t.label;
+        color: Theme.text-3;
+        font-size: 11px;
+    }
+    if root.x-ticks.length == 0: Text {
         x: root.pad-left;
         y: root.height - 16px;
         text: root.left-label;
         color: Theme.text-3;
         font-size: 11px;
     }
-    Text {
+    if root.x-ticks.length == 0: Text {
         x: root.width - root.pad-right - self.width;
         y: root.height - 16px;
         text: root.right-label;
@@ -108,6 +147,19 @@ export component LineChart inherits Rectangle {
         stroke: s.color;
         stroke-width: 2px;
         opacity: s.faint ? 0.6 : 1;
+    }
+
+    if root.selected >= 0 && root.points >= 2: Path {
+        x: root.pad-left + root.plot-w * root.selected / (root.points - 1) - 1px;
+        y: root.pad-top;
+        width: 2px;
+        height: root.plot-h;
+        viewbox-width: 2;
+        viewbox-height: 1000;
+        fit: fill;
+        commands: "M 1 0 L 1 28 M 1 50 L 1 78 M 1 100 L 1 128 M 1 150 L 1 178 M 1 200 L 1 228 M 1 250 L 1 278 M 1 300 L 1 328 M 1 350 L 1 378 M 1 400 L 1 428 M 1 450 L 1 478 M 1 500 L 1 528 M 1 550 L 1 578 M 1 600 L 1 628 M 1 650 L 1 678 M 1 700 L 1 728 M 1 750 L 1 778 M 1 800 L 1 828 M 1 850 L 1 878 M 1 900 L 1 928 M 1 950 L 1 978";
+        stroke: Theme.accent;
+        stroke-width: 1.5px;
     }
 
     // End dots while nothing is hovered, and the series' names next to them
@@ -189,6 +241,10 @@ export component LineChart inherits Rectangle {
         }
         changed has-hover => {
             if !self.has-hover { root.hover = -1; }
+        }
+        mouse-cursor: root.pickable ? pointer : default;
+        clicked => {
+            if root.pickable && root.hover >= 0 { root.pick(root.hover); }
         }
     }
 }

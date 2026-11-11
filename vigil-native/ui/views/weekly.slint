@@ -1,0 +1,675 @@
+// The weekly report: the past week at a glance, and what is worth doing.
+// Past weeks can be browsed; each recommendation leads to the page that helps.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card, CardTitle } from "../kit/card.slint";
+import { StatusChip } from "../kit/chip.slint";
+import { FillBar } from "../kit/fill-bar.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { Select } from "../kit/select.slint";
+import { WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "../types.slint";
+
+// 0 good, 1 watch, 2 problem — the health check's tones.
+global Verdict {
+    public pure function tone(status: int) -> color {
+        if status >= 2 { return Theme.hot; }
+        if status == 1 { return Theme.busy; }
+        return Theme.calm;
+    }
+}
+
+component SubTitle inherits Text {
+    color: Theme.text-3;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+}
+
+component CardHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> link;
+    callback clicked();
+    spacing: 12px;
+    CardTitle { text: root.title; horizontal-stretch: 1; wrap: word-wrap; }
+    if root.link != "": Button { kind: ButtonKind.link; text: root.link; clicked => { root.clicked(); } }
+}
+
+component FigureCard inherits Rectangle {
+    in property <WeekFigure> f;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 4px;
+        alignment: start;
+        Text { text: root.f.label; color: Theme.text-3; font-size: 11.5px; letter-spacing: 0.7px; wrap: word-wrap; }
+        Text { text: root.f.value; color: Theme.text; font-size: 22px; font-weight: 600; }
+        if root.f.trend >= 0: Text {
+            text: root.f.delta;
+            color: root.f.trend == 1 ? Theme.calm : root.f.trend == 2 ? Theme.hot : Theme.text-3;
+            font-size: 12px;
+            font-weight: root.f.trend == 0 ? 500 : 600;
+            overflow: elide;
+        }
+    }
+}
+
+component DayBar inherits Rectangle {
+    in property <WeekDayBar> d;
+    VerticalLayout {
+        spacing: 6px;
+        Text { text: root.d.value; color: Theme.text-3; font-size: 11px; horizontal-alignment: center; height: 15px; }
+        Rectangle {
+            height: 150px;
+            Rectangle {
+                width: min(parent.width, 44px);
+                border-radius: 8px;
+                background: Theme.surface-hover;
+                clip: true;
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: parent.height * root.d.measured;
+                    border-radius: 8px;
+                    background: @linear-gradient(180deg, Theme.accent.with-alpha(0.55) 0%, Theme.accent.with-alpha(0.30) 100%);
+                    animate height { duration: 450ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                }
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: parent.height * root.d.slow;
+                    background: Theme.busy;
+                    animate height { duration: 450ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                }
+            }
+        }
+        Text { text: root.d.day; color: Theme.text-2; font-size: 12px; horizontal-alignment: center; }
+        Text { text: root.d.note; color: root.d.warn ? Theme.busy : Theme.calm; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+    }
+    TouchArea { }
+}
+
+// Repeated rows with wrapped text are components (a Rectangle around their
+// layout): their height then follows the text at the row's width.
+component BgItem inherits Rectangle {
+    in property <WeekLine> line;
+    VerticalLayout {
+        spacing: 2px;
+        padding-top: 4px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.line.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.line.value; color: Theme.text-2; font-size: 13px; }
+        }
+        Text { text: root.line.detail; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+    }
+}
+
+component HealthItem inherits Rectangle {
+    in property <WeekLine> line;
+    HorizontalLayout {
+        spacing: 10px;
+        Rectangle { width: 2px; background: Verdict.tone(root.line.status); }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.line.name; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                StatusChip { text: root.line.value; tone: Verdict.tone(root.line.status); }
+            }
+            Text { text: root.line.detail; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        }
+    }
+}
+
+component LeakItem inherits Rectangle {
+    in property <WeekLine> line;
+    VerticalLayout {
+        spacing: 2px;
+        Text { text: root.line.name; color: Theme.text; font-size: 13px; }
+        Text { text: root.line.detail; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+component WorstBox inherits Rectangle {
+    in property <string> title;
+    in property <string> when;
+    in property <string> with;
+    callback navigate(string);
+    VerticalLayout {
+        spacing: 4px;
+        Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.when; color: Theme.text-2; wrap: word-wrap; }
+        if root.with != "": Text { text: root.with; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 4px;
+            Button { kind: ButtonKind.link; text: @tr("See it in the Timeline →"); clicked => { root.navigate("timeline"); } }
+        }
+    }
+}
+
+component Hero inherits Rectangle {
+    in property <int> verdict;
+    in property <float> pulse;
+    in property <string> period;
+    in property <string> verdict-text;
+    in property <string> headline;
+    in property <string> subline;
+    in property <string> comparison;
+    in property <bool> thin;
+    property <color> tone: Verdict.tone(root.verdict);
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+    clip: true;
+    Rectangle { x: 0; width: 4px; background: root.tone; }
+    HorizontalLayout {
+        padding-top: 22px;
+        padding-bottom: 22px;
+        padding-left: 26px;
+        padding-right: 24px;
+        spacing: 22px;
+        Rectangle {
+            width: 54px;
+            height: 54px;
+            y: (parent.height - self.height) / 2;
+            // A slow breath (the shared 2.5-frame clock, like the Overview orb).
+            Rectangle {
+                property <float> s: 1 + 0.12 * sin(root.pulse * 360deg) * 0.5 + 0.06;
+                width: 54px * self.s;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                background: root.tone.with-alpha(0.16);
+            }
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                x: 13px;
+                y: 13px;
+                border-radius: 14px;
+                background: root.tone;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: root.tone.with-alpha(0.45);
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    x: 5px;
+                    y: 4px;
+                    border-radius: 7px;
+                    background: root.tone.mix(#ffffff, 0.45);
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { text: root.period; color: Theme.text-3; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                StatusChip { text: root.verdict-text; tone: root.tone; }
+            }
+            Text { text: root.headline; color: Theme.text; font-size: 22px; font-weight: 600; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                Text { text: root.subline; color: Theme.text-2; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.comparison != "": Text { text: root.comparison; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+            if root.thin: Text { text: @tr("Few measurements: take these figures with a pinch of salt."); color: Theme.busy; font-size: 12.5px; wrap: word-wrap; }
+        }
+    }
+}
+
+// A recommendation: its number, what to do, and a link to the page that helps.
+component RecItem inherits Rectangle {
+    in property <WeekRec> rec;
+    in property <int> n;
+    callback navigate(string);
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: Theme.accent.with-alpha(0.14);
+                Text { text: root.n; color: Theme.accent; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.rec.title; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+            Text { text: root.rec.detail; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                Button { kind: ButtonKind.link; text: root.rec.action; clicked => { root.navigate(root.rec.target); } }
+            }
+        }
+    }
+}
+
+component WeeklyRecs inherits Card {
+    in property <[WeekRec]> recs;
+    callback navigate(string);
+    gap: 14px;
+    CardTitle { text: @tr("What to do"); }
+    if root.recs.length == 0: Text { text: @tr("Nothing to do this week: the PC is doing fine."); color: Theme.text-2; wrap: word-wrap; }
+    for r[i] in root.recs: RecItem { rec: r; n: i + 1; navigate(t) => { root.navigate(t); } }
+}
+
+component WeeklyApps inherits Card {
+    in-out property <int> tab;
+    in property <[WeekApp]> apps;
+    callback tab-changed(int);
+    property <color> bar: root.tab == 0 ? Theme.m-cpu : root.tab == 1 ? Theme.m-memory : Theme.m-net;
+    gap: 12px;
+    CardTitle { text: @tr("The week's heaviest apps"); }
+    HorizontalLayout {
+        alignment: start;
+        padding-bottom: 2px;
+        Segmented {
+            small: true;
+            width: 300px;
+            items: [@tr("Processor"), @tr("Memory"), @tr("Network")];
+            current <=> root.tab;
+            selected(i) => { root.tab-changed(i); }
+        }
+    }
+    if root.apps.length == 0: Text { text: @tr("Not enough measurements."); color: Theme.text-2; }
+    for a in root.apps: VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: a.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: a.text; color: Theme.text-2; font-size: 12.5px; }
+        }
+        FillBar { height: 5px; fill: a.fill; min-fill: 0.01; tint: root.bar; }
+    }
+}
+
+component WeeklyHealth inherits Card {
+    in property <[WeekLine]> health;
+    in property <[WeekLine]> leaks;
+    callback navigate(string);
+    gap: 12px;
+    CardHead { title: @tr("Health points"); link: @tr("Open System info →"); clicked => { root.navigate("system"); } }
+    if root.health.length == 0: Text { text: @tr("All the checks were fine."); color: Theme.text-2; wrap: word-wrap; }
+    for h in root.health: HealthItem { line: h; }
+    if root.leaks.length > 0: VerticalLayout {
+        spacing: 8px;
+        padding-top: 6px;
+        SubTitle { text: @tr("MEMORY LEAKS SPOTTED"); }
+        for l in root.leaks: LeakItem { line: l; }
+    }
+}
+
+component WeeklyUpdates inherits Card {
+    in property <[WeekLine]> updates;
+    in property <string> more;
+    callback navigate(string);
+    gap: 12px;
+    CardHead { title: @tr("Pending updates"); link: @tr("Open Updates →"); clicked => { root.navigate("updates"); } }
+    if root.updates.length == 0: Text { text: @tr("Everything is up to date."); color: Theme.text-2; }
+    VerticalLayout {
+        spacing: 8px;
+        for u in root.updates: HorizontalLayout {
+            spacing: 12px;
+            Text { text: u.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            if u.badge: Rectangle {
+                height: 18px;
+                width: bt.preferred-width + 16px;
+                border-radius: 9px;
+                background: Theme.busy.with-alpha(0.18);
+                bt := Text { text: @tr("Important"); color: Theme.text; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            if !u.badge: Text { text: u.value; color: Theme.text-2; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
+        }
+        if root.more != "": Text { text: root.more; color: Theme.text-2; font-size: 13px; }
+    }
+}
+
+component WeeklyDrive inherits Card {
+    in property <string> title;
+    in property <bool> has-drive;
+    in property <float> fill;
+    in property <string> free;
+    in property <string> change;
+    callback navigate(string);
+    gap: 12px;
+    CardHead { title: root.title; link: @tr("Open Storage →"); clicked => { root.navigate("storage"); } }
+    if root.has-drive: VerticalLayout {
+        spacing: 8px;
+        FillBar { height: 10px; fill: root.fill; tint: Theme.accent; track: Theme.calm.with-alpha(0.22); }
+        Text { text: root.free; color: Theme.text; font-size: 13.5px; }
+        if root.change != "": Text { text: root.change; color: Theme.text-2; font-size: 13px; }
+    }
+}
+
+// The header's buttons: the week, make a report, copy it, ask the AI.
+component WeeklyActions inherits HorizontalLayout {
+    in property <bool> has-report;
+    in property <[string]> weeks;
+    in-out property <int> week;
+    in property <bool> making;
+    in property <bool> copied;
+    callback week-changed(int);
+    callback make();
+    callback copy();
+    callback ask-ai();
+                        spacing: 10px;
+                        if root.has-report && root.weeks.length > 0: Select {
+                            min-width: 210px;
+                            items: root.weeks;
+                            current <=> root.week;
+                            selected(i) => { root.week-changed(i); }
+                        }
+                        Button {
+                            text: root.making ? @tr("Making the report…") : @tr("Make a report now");
+                            enabled: !root.making;
+                            clicked => { root.make(); }
+                        }
+                        if root.has-report: Button {
+                            text: root.copied ? @tr("Copied") : @tr("Copy the report");
+                            clicked => { root.copy(); }
+                        }
+                        if root.has-report: Button {
+                            kind: ButtonKind.ai;
+                            has-icon: true;
+                            icon: @image-url("../icons/sparkle.svg");
+                            text: @tr("Ask AI");
+                            clicked => { root.ask-ai(); }
+                        }
+}
+
+export component WeeklyView inherits Rectangle {
+    in property <bool> loading;
+    in property <bool> has-report;
+    in property <string> empty-text;
+    in property <[string]> weeks;
+    in-out property <int> week;
+    in property <bool> making;
+    in property <bool> copied;
+    in property <float> pulse;
+    in property <int> verdict;
+    in property <string> period;
+    in property <string> verdict-text;
+    in property <string> headline;
+    in property <string> subline;
+    in property <string> comparison;
+    in property <bool> thin;
+    in property <[WeekFigure]> figures;
+    in property <[WeekDayBar]> days;
+    in property <bool> has-worst;
+    in property <string> worst-title;
+    in property <string> worst-when;
+    in property <string> worst-with;
+    in property <[WeekLine]> culprits;
+    in property <string> bg-text;
+    in property <[WeekLine]> bg-items;
+    in property <[WeekRec]> recs;
+    in-out property <int> apps-tab;
+    in property <[WeekApp]> apps;
+    in property <[WeekLine]> health;
+    in property <[WeekLine]> leaks;
+    in property <[WeekLine]> updates;
+    in property <string> updates-more;
+    in property <bool> has-drive;
+    in property <string> drive-title;
+    in property <float> drive-fill;
+    in property <string> drive-free;
+    in property <string> drive-change;
+    in property <string> report-text;
+    callback week-changed(int);
+    callback make();
+    callback copied-text();
+    callback ask-ai();
+    callback navigate(string);
+    callback apps-tab-changed(int);
+
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    // Like the web version below 1150 px (sidebar included): one column.
+    property <bool> wide: root.width >= 922px;
+    // The header's buttons go under the title when the page is narrow.
+    property <bool> wide-head: root.inner >= 1080px;
+    property <length> fig-w: (root.inner - (root.figure-cols - 1) * 12px) / root.figure-cols;
+    property <int> figure-cols: root.inner >= 960px ? 6 : root.inner >= 474px ? 3 : 2;
+    property <length> gap: 20px;
+    property <length> col-a: (root.inner - root.gap) * 1.1 / 2.1;
+    property <length> col-b: (root.inner - root.gap) / 2.1;
+    property <length> third: (root.inner - 2 * root.gap) / 3;
+
+    // The report as text goes through a hidden field to reach the clipboard.
+    clip-field := TextInput {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        read-only: true;
+        text: root.report-text;
+    }
+
+    public function copy() {
+        clip-field.select-all();
+        clip-field.copy();
+        clip-field.clear-selection();
+        root.copied-text();
+    }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+                    Text { text: @tr("page title" => "Weekly report"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                    Text {
+                        text: @tr("What the past week looked like, what slowed the PC down, and what is worth doing.");
+                        color: Theme.text-2;
+                        wrap: word-wrap;
+                        max-width: 720px;
+                    }
+                }
+                if root.wide-head: VerticalLayout {
+                    alignment: end;
+                    WeeklyActions {
+                    has-report: root.has-report;
+                    weeks: root.weeks;
+                    week <=> root.week;
+                    making: root.making;
+                    copied: root.copied;
+                    week-changed(i) => { root.week-changed(i); }
+                    make => { root.make(); }
+                    copy => { root.copy(); }
+                    ask-ai => { root.ask-ai(); }
+                }
+                }
+            }
+
+            if !root.wide-head: HorizontalLayout {
+                alignment: start;
+                WeeklyActions {
+                    has-report: root.has-report;
+                    weeks: root.weeks;
+                    week <=> root.week;
+                    making: root.making;
+                    copied: root.copied;
+                    week-changed(i) => { root.week-changed(i); }
+                    make => { root.make(); }
+                    copy => { root.copy(); }
+                    ask-ai => { root.ask-ai(); }
+                }
+            }
+
+            if root.loading: Text { text: @tr("Reading the reports…"); color: Theme.text-2; }
+
+            if !root.loading && !root.has-report: Card {
+                inset: 28px;
+                inset-x: 28px;
+                gap: 10px;
+                CardTitle { text: @tr("No report yet"); font-size: 17px; }
+                Text { text: root.empty-text; color: Theme.text-2; wrap: word-wrap; max-width: 620px; }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        kind: ButtonKind.primary;
+                        text: root.making ? @tr("Making the report…") : @tr("Make a report now");
+                        enabled: !root.making;
+                        clicked => { root.make(); }
+                    }
+                }
+            }
+
+            if root.has-report: Hero {
+                verdict: root.verdict;
+                pulse: root.pulse;
+                period: root.period;
+                verdict-text: root.verdict-text;
+                headline: root.headline;
+                subline: root.subline;
+                comparison: root.comparison;
+                thin: root.thin;
+            }
+
+            // Figures: six on a row when there is room, else three (or two).
+            if root.has-report: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for f in (root.figure-cols == 6 ? root.figures
+                        : root.figure-cols == 3 ? [root.figures[0], root.figures[1], root.figures[2]]
+                        : [root.figures[0], root.figures[1]]): FigureCard { width: root.fig-w; f: f; }
+                }
+                if root.figure-cols < 6: HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for f in (root.figure-cols == 3 ? [root.figures[3], root.figures[4], root.figures[5]]
+                        : [root.figures[2], root.figures[3]]): FigureCard { width: root.fig-w; f: f; }
+                }
+                if root.figure-cols == 2: HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for f in [root.figures[4], root.figures[5]]: FigureCard { width: root.fig-w; f: f; }
+                }
+            }
+
+            if root.has-report: HorizontalLayout {
+                spacing: root.gap;
+                alignment: start;
+                VerticalLayout {
+                    spacing: root.gap;
+                    alignment: start;
+                    width: root.wide ? root.col-a : root.inner;
+                    // Day by day
+                    Card {
+                        gap: 10px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            CardTitle { text: @tr("Day by day"); horizontal-stretch: 1; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                horizontal-stretch: 0;
+                                Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.accent.with-alpha(0.45); }
+                                Text { text: @tr("Measured"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                            }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                horizontal-stretch: 0;
+                                Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.busy; }
+                                Text { text: @tr("Slowed down"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                            }
+                        }
+                        Text { text: @tr("How long Vigil measured each day, and the time spent in a slowdown."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                        HorizontalLayout {
+                            padding-top: 6px;
+                            spacing: 10px;
+                            for d in root.days: HorizontalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                DayBar { d: d; width: 44px; }
+                            }
+                        }
+                    }
+                    // The worst slowdown, and who was most often involved
+                    Card {
+                        gap: 8px;
+                        CardTitle { text: @tr("The worst slowdown"); }
+                        if root.has-worst: WorstBox { title: root.worst-title; when: root.worst-when; with: root.worst-with; navigate(t) => { root.navigate(t); } }
+                        if !root.has-worst: Text { text: @tr("No slowdown this week, so no culprit."); color: Theme.text-2; wrap: word-wrap; }
+                        if root.culprits.length > 0: VerticalLayout {
+                            spacing: 8px;
+                            padding-top: 10px;
+                            SubTitle { text: @tr("MOST OFTEN INVOLVED"); }
+                            for c in root.culprits: HorizontalLayout {
+                                spacing: 12px;
+                                Text { text: c.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                                Text { text: c.value; color: Theme.text-2; font-size: 13px; }
+                            }
+                        }
+                    }
+                    // Forced background work
+                    if root.bg-items.length > 0: Card {
+                        gap: 8px;
+                        CardTitle { text: @tr("Forced background work"); }
+                        if root.bg-text != "": Text { text: root.bg-text; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
+                        Text { text: @tr("Work started by IT or Windows that slowed the PC: worth showing IT if it keeps landing during working hours."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                        for b in root.bg-items: BgItem { line: b; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { kind: ButtonKind.link; text: @tr("See it in the Timeline →"); clicked => { root.navigate("timeline"); } }
+                        }
+                    }
+                }
+                if root.wide: VerticalLayout {
+                    spacing: root.gap;
+                    alignment: start;
+                    width: root.col-b;
+                    WeeklyRecs { recs: root.recs; navigate(t) => { root.navigate(t); } }
+                    WeeklyApps { tab <=> root.apps-tab; apps: root.apps; tab-changed(i) => { root.apps-tab-changed(i); } }
+                }
+            }
+            if root.has-report && !root.wide: WeeklyRecs { recs: root.recs; navigate(t) => { root.navigate(t); } }
+            if root.has-report && !root.wide: WeeklyApps { tab <=> root.apps-tab; apps: root.apps; tab-changed(i) => { root.apps-tab-changed(i); } }
+
+            if root.has-report: HorizontalLayout {
+                spacing: root.gap;
+                alignment: start;
+                if root.wide: WeeklyHealth { width: root.third; health: root.health; leaks: root.leaks; navigate(t) => { root.navigate(t); } }
+                if root.wide: WeeklyUpdates { width: root.third; updates: root.updates; more: root.updates-more; navigate(t) => { root.navigate(t); } }
+                if root.wide: WeeklyDrive { width: root.third; title: root.drive-title; has-drive: root.has-drive; fill: root.drive-fill; free: root.drive-free; change: root.drive-change; navigate(t) => { root.navigate(t); } }
+            }
+            if root.has-report && !root.wide: WeeklyHealth { health: root.health; leaks: root.leaks; navigate(t) => { root.navigate(t); } }
+            if root.has-report && !root.wide: WeeklyUpdates { updates: root.updates; more: root.updates-more; navigate(t) => { root.navigate(t); } }
+            if root.has-report && !root.wide: WeeklyDrive { title: root.drive-title; has-drive: root.has-drive; fill: root.drive-fill; free: root.drive-free; change: root.drive-change; navigate(t) => { root.navigate(t); } }
+        }
+    }
+}
+

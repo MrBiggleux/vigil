@@ -137,7 +137,7 @@ component MetricCard inherits Rectangle {
             viewbox-width: 1000;
             viewbox-height: 1000;
             fit: fill;
-            commands: root.m.spark;
+            commands: root.m.spark-line != "" ? root.m.spark-line : root.m.spark;
             stroke: root.tint;
             stroke-width: 1.6px;
         }
@@ -250,6 +250,10 @@ export component OverviewView inherits Rectangle {
     in property <int> away-count;
     in property <string> away-title;
     in property <string> away-latest;
+    in property <bool> teaser;
+    in property <string> teaser-headline;
+    in property <int> teaser-tone;
+    callback open-weekly();
     callback open-apps();
     callback open-insights();
     callback open-activity();
@@ -302,6 +306,39 @@ export component OverviewView inherits Rectangle {
                     Text { text: @tr("See activity →"); color: Theme.accent; font-size: 13px; vertical-alignment: center; }
                 }
                 away := TouchArea { mouse-cursor: pointer; clicked => { root.open-activity(); } }
+            }
+
+            // A fresh weekly report waiting to be read.
+            if root.teaser: teaser-box := Rectangle {
+                property <color> t: Theme.tone(root.teaser-tone);
+                height: 58px;
+                border-radius: Theme.radius;
+                background: Theme.card.mix(self.t, teaser-ta.has-hover ? 0.88 : 0.93);
+                border-width: 1px;
+                border-color: self.t.with-alpha(0.4);
+                animate background { duration: 150ms; }
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 9px;
+                        background: teaser-box.t.with-alpha(0.2);
+                        Rectangle { width: 10px; height: 10px; x: 4px; y: 4px; border-radius: 5px; background: teaser-box.t; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text { text: @tr("Your weekly report is ready"); color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                        Text { text: root.teaser-headline; color: Theme.text-2; font-size: 13px; overflow: elide; }
+                    }
+                    Text { text: @tr("See the report →"); color: Theme.accent; font-size: 13px; vertical-alignment: center; }
+                }
+                teaser-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-weekly(); } }
             }
 
             // Hero: the breathing orb, the headline and the machine.

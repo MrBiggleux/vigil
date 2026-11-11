@@ -10,6 +10,7 @@ mod fmt;
 mod host;
 mod icon;
 mod mock;
+mod pages;
 mod platform;
 mod prefs;
 
@@ -18,7 +19,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use vigil_app::{Ctx, ELEVATED_ARG, MINIMIZED_ARG};
 
 slint::include_modules!();
@@ -161,7 +162,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // For screenshots and tests: open on a given page (`VIGIL_VIEW=apps`).
     if let Ok(view) = std::env::var("VIGIL_VIEW") {
-        ui.set_view(view.into());
+        ui.invoke_navigate(view.into());
     }
     // Also for screenshots: `VIGIL_THEME=dark|light` (otherwise the system's),
     // `VIGIL_SIZE=1400x900`, `VIGIL_EXPAND=<app key>` (opens an app in Apps).
@@ -180,6 +181,17 @@ fn main() -> Result<(), slint::PlatformError> {
         .and_then(|(w, h)| Some((w.ok()?, h.ok()?)))
     {
         ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    // Timeline screenshots: `VIGIL_PICK=1` picks the latest slowdown.
+    if std::env::var_os("VIGIL_PICK").is_some() {
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_secs(3), move || {
+            if let Some(ui) = weak.upgrade() {
+                if let Some(e) = ui.get_tl_episodes().row_data(0) {
+                    ui.invoke_tl_pick(e.index);
+                }
+            }
+        });
     }
     if let Ok(key) = std::env::var("VIGIL_EXPAND") {
         if !key.is_empty() {

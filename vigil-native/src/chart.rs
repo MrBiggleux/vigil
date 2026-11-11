@@ -54,6 +54,53 @@ pub fn path(values: &[Option<f64>], top: f64) -> String {
     out
 }
 
+/// Like [`path`], cut into dashes along x (in the 1000-wide box): `on`
+/// units drawn, `off` units skipped. Slint's Path has no dash pattern.
+pub fn dashed_path(values: &[Option<f64>], top: f64, on: f64, off: f64) -> String {
+    let n = values.len();
+    let at = |i: usize, v: f64| {
+        let x = if n <= 1 {
+            1000.0
+        } else {
+            i as f64 * 1000.0 / (n - 1) as f64
+        };
+        (x, 1000.0 - (v.min(top).max(0.0) / top) * 1000.0)
+    };
+    let mut out = String::with_capacity(n * 16);
+    // Where we are in the pattern: drawing or not, and what is left of it.
+    let (mut drawing, mut left) = (true, on);
+    let mut pen = false;
+    for i in 1..n {
+        let (Some(a), Some(b)) = (values[i - 1], values[i]) else {
+            pen = false;
+            continue;
+        };
+        let ((x0, y0), (x1, y1)) = (at(i - 1, a), at(i, b));
+        let dx = x1 - x0;
+        let mut done = 0.0;
+        while done < dx {
+            let step = left.min(dx - done);
+            let (xa, ya) = (x0 + done, y0 + (y1 - y0) * done / dx);
+            let (xb, yb) = (x0 + done + step, y0 + (y1 - y0) * (done + step) / dx);
+            if drawing {
+                if !pen {
+                    out.push_str(&format!("M{xa:.1} {ya:.1} "));
+                }
+                out.push_str(&format!("L{xb:.1} {yb:.1} "));
+                pen = true;
+            }
+            done += step;
+            left -= step;
+            if left <= 1e-9 {
+                drawing = !drawing;
+                left = if drawing { on } else { off };
+                pen = false;
+            }
+        }
+    }
+    out
+}
+
 /// Position (0 top – 1 bottom) of a value on the scale.
 pub fn y(v: f64, top: f64) -> f32 {
     (1.0 - (v.min(top).max(0.0) / top)) as f32
@@ -75,6 +122,12 @@ mod tests {
     fn paths_break_on_gaps() {
         let p = path(&[Some(0.0), Some(50.0), None, Some(100.0)], 100.0);
         assert_eq!(p, "M0.0 1000.0 L333.3 500.0 M1000.0 0.0 ");
+    }
+
+    #[test]
+    fn dashes_alternate() {
+        let p = dashed_path(&[Some(0.0), Some(0.0)], 100.0, 400.0, 200.0);
+        assert_eq!(p, "M0.0 1000.0 L400.0 1000.0 M600.0 1000.0 L1000.0 1000.0 ");
     }
 
     #[test]

@@ -78,3 +78,25 @@ export component Badge inherits Rectangle {
         vertical-alignment: center;
     }
 }
+
+// A filter chip: one of a row of choices, the selected one in the accent.
+export component FilterChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 30px;
+    width: t.preferred-width + 22px;
+    border-radius: 15px;
+    background: selected ? Theme.accent.with-alpha(0.14) : Theme.surface;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : ta.has-hover ? Theme.border-strong : Theme.border;
+    animate background, border-color { duration: 150ms; }
+    t := Text {
+        text: root.text;
+        color: root.selected || ta.has-hover ? Theme.text : Theme.text-2;
+        font-size: 12.5px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

@@ -12,6 +12,8 @@ export struct Metric {
     tone: int,
     chip: string,
     spark: string,
+    // The line over the area when it differs from it (dashed); "" = `spark`.
+    spark-line: string,
     help: string,
 }
 
@@ -104,4 +106,94 @@ export struct RunRow {
     text: string,
     back: string,
     when: string,
+}
+
+// ---------- Activity ----------
+
+// One row of the journal: a day heading, or an event under it.
+export struct EventRow {
+    heading: bool,
+    title: string,
+    // First paragraph, then the rest (advice, details) in a tinted box.
+    body: string,
+    tip: string,
+    time: string,
+    icon: string,
+    // 0 info, 1 success, 2 warning, 3 critical
+    level: int,
+    // New since the page was opened.
+    fresh: bool,
+    // A weekly report to open ("" otherwise).
+    report: string,
+    // The vertical line joins the dots of one day: none above the first.
+    first: bool,
+    last: bool,
+}
+
+// ---------- Timeline ----------
+
+export struct EpisodeRow {
+    when: string,
+    title: string,
+    detail: string,
+    strains: [string],
+    background: bool,
+    // Where to jump on the charts (point index).
+    index: int,
+}
+
+export struct MomentApp {
+    name: string,
+    cpu: string,
+    mem: string,
+}
+
+export struct MomentEvent {
+    time: string,
+    title: string,
+    // 0 info, 1 success, 2 warning, 3 critical
+    level: int,
+}
+
+// ---------- Weekly report ----------
+
+export struct WeekFigure {
+    label: string,
+    value: string,
+    delta: string,
+    // 0 flat, 1 better, 2 worse; -1 = no comparison
+    trend: int,
+}
+
+export struct WeekDayBar {
+    day: string,
+    value: string,
+    tip: string,
+    measured: float,
+    slow: float,
+    note: string,
+    warn: bool,
+}
+
+export struct WeekRec {
+    title: string,
+    detail: string,
+    target: string,
+    action: string,
+}
+
+// A two-sided line (name, figures), with an optional status for health points.
+export struct WeekLine {
+    name: string,
+    value: string,
+    detail: string,
+    // -1 none, 0 good, 1 watch, 2 problem
+    status: int,
+    badge: bool,
+}
+
+export struct WeekApp {
+    name: string,
+    text: string,
+    fill: float,
 }

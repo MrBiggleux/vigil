@@ -1,0 +1,415 @@
+// Timeline: "why was my PC slow at 14:32?" The measures of the past hours or
+// days, the slowdowns Vigil found in them, and what was running at a moment.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card, CardTitle } from "../kit/card.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { Pill } from "../kit/chip.slint";
+import { LineChart, ChartSeries, ChartBand, XTick } from "../kit/line-chart.slint";
+import { EpisodeRow, MomentApp, MomentEvent } from "../types.slint";
+
+// A slowdown in the list: click it to see it on the charts.
+component EpisodeCard inherits Rectangle {
+    in property <EpisodeRow> e;
+    in property <string> bg-label;
+    callback clicked();
+    border-radius: 11px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    animate background { duration: 150ms; }
+    Rectangle { x: 0; width: 3px; background: Theme.busy; }
+    VerticalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: 3px;
+        Text { text: root.e.when; color: Theme.text-3; font-size: 11.5px; }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.e.title; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+            HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                for s in root.e.strains: Rectangle {
+                    y: 1px;
+                    height: 18px;
+                    width: st.preferred-width + 16px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    st := Text { text: s; color: Theme.text-2; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                if root.e.background: Pill { y: 1px; text: root.bg-label; tone: Theme.busy; }
+            }
+        }
+        Text { text: root.e.detail; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Figure inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint;
+    border-radius: 9px;
+    background: Theme.surface-hover;
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle { width: 8px; height: 8px; y: 4px; border-radius: 4px; background: root.tint; }
+            Text { text: root.label; color: Theme.text-3; font-size: 11.5px; overflow: elide; }
+        }
+        Text { text: root.value; color: Theme.text; font-size: 17px; font-weight: 600; }
+    }
+}
+
+component MomentAppItem inherits Rectangle {
+    in property <MomentApp> app;
+    in property <bool> last;
+    height: 29px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.app.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        Text { text: root.app.cpu; color: Theme.text-2; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+        Text { text: root.app.mem; color: Theme.text-2; font-size: 13px; width: 64px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+component MomentEventItem inherits Rectangle {
+    in property <MomentEvent> ev;
+    HorizontalLayout {
+        spacing: 8px;
+        padding-top: 2px;
+        Text { text: root.ev.time; color: Theme.text-3; font-size: 12.5px; width: 44px; }
+        Text { text: root.ev.title; color: root.ev.level >= 2 ? Theme.text : Theme.text-2; font-size: 12.5px; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+}
+
+component SideTitle inherits Text {
+    color: Theme.text-3;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+}
+
+// Conditional pieces with wrapped text are components: inline `if` / `for`
+// layouts don't grow with their wrapped lines.
+component WhyBox inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    border-radius: 10px;
+    background: Theme.busy.with-alpha(0.12);
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 3px;
+        Text { text: @tr("DURING A SLOWDOWN"); color: Theme.busy; font-size: 11px; font-weight: 600; letter-spacing: 0.7px; }
+        Text { text: root.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.detail; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
+
+component RunningList inherits Rectangle {
+    in property <[MomentApp]> apps;
+    VerticalLayout {
+        spacing: 2px;
+        padding-top: 4px;
+        SideTitle { text: @tr("WHAT WAS RUNNING"); }
+        Text { text: @tr("The apps that stood out at that moment (processor, memory, disk or network)."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        for a[i] in root.apps: MomentAppItem { app: a; last: i == root.apps.length - 1; }
+    }
+}
+
+// What was going on at the picked moment. A component of its own: its height
+// then follows its wrapped texts (see kit/card.slint).
+component MomentBody inherits Rectangle {
+    in property <int> state;
+    in property <string> title;
+    in property <[string]> figures;
+    in property <string> bg-line;
+    in property <string> why-title;
+    in property <string> why-detail;
+    in property <[MomentApp]> apps;
+    in property <[MomentEvent]> events;
+VerticalLayout {
+        spacing: 10px;
+        Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 600; wrap: word-wrap; }
+        if root.state == 0: Text { text: @tr("Reading the history…"); color: Theme.text-2; font-size: 12.5px; }
+        if root.state == 1: Text { text: @tr("No measurement at that moment: Vigil was not running or the PC was asleep."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        if root.state == 2 && root.figures.length >= 4: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Figure { label: @tr("Processor"); value: root.figures[0]; tint: Theme.m-cpu; horizontal-stretch: 1; }
+                Figure { label: @tr("Memory"); value: root.figures[1]; tint: Theme.m-memory; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Figure { label: @tr("Disk"); value: root.figures[2]; tint: Theme.m-disk; horizontal-stretch: 1; }
+                Figure { label: @tr("Network"); value: root.figures[3]; tint: Theme.m-net; horizontal-stretch: 1; }
+            }
+        }
+        if root.state == 2 && root.bg-line != "": Text { text: root.bg-line; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        if root.state == 2 && root.why-title != "": WhyBox { title: root.why-title; detail: root.why-detail; }
+        if root.state == 2: RunningList { apps: root.apps; }
+        VerticalLayout {
+            spacing: 4px;
+            padding-top: 4px;
+            SideTitle { text: @tr("IN THE ACTIVITY JOURNAL AROUND THEN"); wrap: word-wrap; }
+            if root.events.length == 0: Text { text: @tr("Nothing recorded in the journal around then."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+            for ev in root.events: MomentEventItem { ev: ev; }
+        }
+    }
+}
+
+component MomentPanel inherits Card {
+    in property <bool> picked;
+    // 0 reading, 1 nothing measured then, 2 shown
+    in property <int> state;
+    in property <string> title;
+    in property <[string]> figures;
+    in property <string> bg-line;
+    in property <string> why-title;
+    in property <string> why-detail;
+    in property <[MomentApp]> apps;
+    in property <[MomentEvent]> events;
+    gap: 10px;
+    min-height: 200px;
+    if !root.picked: Rectangle {
+        VerticalLayout {
+            padding-top: 18px;
+            padding-bottom: 18px;
+            spacing: 8px;
+            Text { text: @tr("Click the chart to see what was running at that moment."); color: Theme.text; font-weight: 500; horizontal-alignment: center; wrap: word-wrap; }
+            Text { text: @tr("Slowdowns are listed below; click one to jump to it."); color: Theme.text-2; font-size: 12.5px; horizontal-alignment: center; wrap: word-wrap; }
+        }
+    }
+    if root.picked: MomentBody {
+        state: root.state;
+        title: root.title;
+        figures: root.figures;
+        bg-line: root.bg-line;
+        why-title: root.why-title;
+        why-detail: root.why-detail;
+        apps: root.apps;
+        events: root.events;
+    }
+}
+
+export component TimelineView inherits Rectangle {
+    in-out property <int> range: 2;
+    in property <bool> loading;
+    in property <string> error;
+    in property <bool> empty;
+    in property <bool> has-slowdowns;
+    in property <string> slowdown-text;
+    in property <string> coverage;
+    in property <[ChartSeries]> load;
+    in property <[string]> load-ticks;
+    in property <[ChartSeries]> io;
+    in property <[string]> io-ticks;
+    in property <[ChartBand]> bands;
+    in property <[XTick]> x-ticks;
+    in property <int> points;
+    in property <int> selected: -1;
+    in property <bool> has-bg;
+    in property <[EpisodeRow]> episodes;
+    in property <bool> picked;
+    in property <int> m-state;
+    in property <string> m-title;
+    in property <[string]> m-figures;
+    in property <string> m-bg;
+    in property <string> m-why-title;
+    in property <string> m-why-detail;
+    in property <[MomentApp]> m-apps;
+    in property <[MomentEvent]> m-events;
+    callback range-changed(int);
+    callback pick(int);
+    callback ask-ai();
+    pure callback tip(int, int) -> string;
+    pure callback dot(int, int, int) -> float;
+
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    property <bool> wide: root.width >= 872px;
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+                    Text { text: @tr("Timeline"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                    Text {
+                        text: @tr("What your PC did, minute by minute, even while Vigil was in the tray. Click a moment to see what was running then.");
+                        color: Theme.text-2;
+                        wrap: word-wrap;
+                        max-width: 720px;
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Segmented {
+                            items: ["1 h", "6 h", "24 h", @tr("7 days")];
+                            current <=> root.range;
+                            selected(i) => { root.range-changed(i); }
+                        }
+                        Button {
+                            kind: ButtonKind.ai;
+                            has-icon: true;
+                            icon: @image-url("../icons/sparkle.svg");
+                            text: @tr("Ask AI");
+                            clicked => { root.ask-ai(); }
+                        }
+                    }
+                }
+            }
+
+            if root.error != "": Text { text: root.error; color: Theme.hot; wrap: word-wrap; }
+            if root.loading: Text { text: @tr("Reading the history…"); color: Theme.text-2; }
+            if root.empty: Text {
+                text: @tr("Nothing recorded yet for this period. Vigil keeps a sample every 15 seconds while it runs; come back in a few minutes.");
+                color: Theme.text-2;
+                wrap: word-wrap;
+            }
+
+            if !root.loading && !root.empty && root.error == "": HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    y: 1px;
+                    height: 22px;
+                    width: pill.preferred-width + 20px;
+                    border-radius: 11px;
+                    background: (root.has-slowdowns ? Theme.busy : Theme.calm).with-alpha(0.16);
+                    pill := Text { text: root.slowdown-text; color: Theme.text; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text { text: root.coverage; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    horizontal-stretch: 0;
+                    Rectangle { width: 14px; height: 10px; y: 6px; border-radius: 3px; background: Theme.busy.with-alpha(0.28); }
+                    Text { text: @tr("Slowdowns"); color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                    Rectangle { width: 8px; }
+                    Rectangle { width: 14px; height: 10px; y: 6px; border-radius: 3px; background: Theme.text-3.with-alpha(0.22); }
+                    Text { text: @tr("No measurements"); color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+
+            if !root.loading && !root.empty && root.error == "": HorizontalLayout {
+                spacing: 20px;
+                alignment: start;
+                VerticalLayout {
+                    spacing: 20px;
+                    width: root.wide ? root.inner - 340px : root.inner;
+                    Card {
+                        gap: 10px;
+                        CardTitle { text: @tr("Processor and memory"); }
+                        LineChart {
+                            height: 230px;
+                            series: root.load;
+                            ticks: root.load-ticks;
+                            bands: root.bands;
+                            x-ticks: root.x-ticks;
+                            points: root.points;
+                            selected: root.selected;
+                            pickable: true;
+                            tip(i) => { return root.tip(3, i); }
+                            dot(k, i) => { return root.dot(3, k, i); }
+                            pick(i) => { root.pick(i); }
+                        }
+                        Text {
+                            text: root.has-bg
+                                ? @tr("Averages per point. Amber: slowdowns; grey: no measurements (Vigil closed or PC asleep).") + " " + @tr("Dashed: the share taken by background work forced on the PC (IT agents, Windows maintenance).")
+                                : @tr("Averages per point. Amber: slowdowns; grey: no measurements (Vigil closed or PC asleep).");
+                            color: Theme.text-2;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Card {
+                        gap: 10px;
+                        CardTitle { text: @tr("Disk and network"); }
+                        LineChart {
+                            height: 180px;
+                            series: root.io;
+                            ticks: root.io-ticks;
+                            bands: root.bands;
+                            x-ticks: root.x-ticks;
+                            points: root.points;
+                            selected: root.selected;
+                            pickable: true;
+                            tip(i) => { return root.tip(4, i); }
+                            dot(k, i) => { return root.dot(4, k, i); }
+                            pick(i) => { root.pick(i); }
+                        }
+                        Text {
+                            text: @tr("Data read and written on disk, and received + sent on the network, per second.");
+                            color: Theme.text-2;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Card {
+                        gap: 10px;
+                        CardTitle { text: @tr("Slowdowns"); }
+                        Text { text: @tr("Moments when the PC was strained for at least a minute, and why."); color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                        if root.episodes.length == 0: Text { text: @tr("No slowdown in this period: the PC kept up."); color: Theme.text-3; }
+                        for e in root.episodes: EpisodeCard {
+                            e: e;
+                            bg-label: @tr("Background");
+                            clicked => { root.pick(e.index); }
+                        }
+                    }
+                    if !root.wide: MomentPanel {
+                        picked: root.picked;
+                        state: root.m-state;
+                        title: root.m-title;
+                        figures: root.m-figures;
+                        bg-line: root.m-bg;
+                        why-title: root.m-why-title;
+                        why-detail: root.m-why-detail;
+                        apps: root.m-apps;
+                        events: root.m-events;
+                    }
+                }
+                if root.wide: VerticalLayout {
+                    width: 320px;
+                    alignment: start;
+                    MomentPanel {
+                        picked: root.picked;
+                        state: root.m-state;
+                        title: root.m-title;
+                        figures: root.m-figures;
+                        bg-line: root.m-bg;
+                        why-title: root.m-why-title;
+                        why-detail: root.m-why-detail;
+                        apps: root.m-apps;
+                        events: root.m-events;
+                    }
+                }
+            }
+        }
+    }
+}

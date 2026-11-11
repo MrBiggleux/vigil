@@ -47,23 +47,38 @@ struct Point {
     net: f64,
 }
 
-/// What a chart shows, kept for its tooltips.
+/// What a chart shows, kept for its tooltips. 0–2: Apps; 3–4: Timeline.
 #[derive(Default)]
-struct ChartData {
-    times: Vec<u64>,
-    series: Vec<(String, Vec<Option<f64>>)>,
-    top: f64,
-    binary: bool,
+pub(crate) struct ChartData {
+    pub times: Vec<u64>,
+    pub series: Vec<(String, Vec<Option<f64>>)>,
+    pub top: f64,
+    pub binary: bool,
+    /// Values are per second (disk, network).
+    pub per_second: bool,
+    /// The tooltip names the moment ("today 14:32") rather than "5 min ago".
+    pub clock: bool,
 }
 
 impl ChartData {
     fn format(&self, v: f64) -> String {
-        if self.binary {
+        if self.per_second {
+            crate::fmt::rate(v as u64)
+        } else if self.binary {
             bytes(v as u64)
         } else {
             pct(v, if v < 10.0 { 1 } else { 0 })
         }
     }
+}
+
+/// Hands a chart's data to the tooltips (the Timeline's charts).
+pub(crate) fn set_chart(which: usize, data: ChartData) {
+    with(|c| {
+        if let Some(slot) = c.charts.get_mut(which) {
+            *slot = data;
+        }
+    });
 }
 
 struct Models {
@@ -97,7 +112,7 @@ pub struct Controller {
     details_pids: String,
     show_all_procs: bool,
     prefs: Prefs,
-    charts: [ChartData; 3],
+    charts: [ChartData; 5],
     last_run: Option<Run>,
     models: Models,
 }
@@ -338,6 +353,12 @@ impl Controller {
         chart::path(&values, top)
     }
 
+    fn spark_dashed(&self, f: impl Fn(&Point) -> Option<f64>, top: f64) -> String {
+        let start = self.points.len().saturating_sub(SPARK);
+        let values: Vec<Option<f64>> = self.points.iter().skip(start).map(f).collect();
+        chart::dashed_path(&values, top, 14.0, 10.0)
+    }
+
     // ---------- every report ----------
 
     fn on_report(&mut self, ui: &AppWindow, r: Arc<Report>) {
@@ -350,10 +371,7 @@ impl Controller {
         });
         ui.set_live(true);
         ui.set_live_label(ss(tr!("Live", "En direct")));
-        let unread = self
-            .ctx
-            .state::<vigil_app::activity::ActivityState>()
-            .unread();
+        let unread = crate::pages::unread(&self.ctx);
         ui.set_unread(unread as i32);
         ui.set_alerts(
             r.insights
@@ -380,7 +398,7 @@ impl Controller {
         if unread == 0 {
             return;
         }
-        let events = vigil_app::activity::events(&self.ctx);
+        let events = crate::pages::events(&self.ctx);
         let fresh: Vec<_> = events.iter().filter(|e| !e.read).collect();
         let problems = fresh
             .iter()
@@ -472,6 +490,7 @@ impl Controller {
                 tone: cpu_level,
                 chip: ss(chip(cpu_level)),
                 spark: ss(self.spark(|p| Some(p.cpu), Some(100.0))),
+                spark_line: SharedString::default(),
                 help: ss(tr!("How hard the processor is working right now. Sustained values above 80% make everything feel slow.", "L'effort que fournit le processeur en ce moment. Au-delà de 80\u{202f}% pendant longtemps, tout semble lent.")),
             },
             Metric {
@@ -490,6 +509,7 @@ impl Controller {
                 tone: mem_level,
                 chip: ss(chip(mem_level)),
                 spark: ss(self.spark(|p| Some(p.mem_pct), Some(100.0))),
+                spark_line: SharedString::default(),
                 help: ss(tr!("RAM: the fast memory apps use for what they are working on. Above ~85%, Windows starts pushing data to the disk.", "La mémoire vive\u{a0}: la mémoire rapide où les applications gardent ce sur quoi elles travaillent. Au-delà d'environ 85\u{202f}%, Windows commence à déplacer des données sur le disque.")),
             },
         ];
@@ -512,6 +532,8 @@ impl Controller {
                 tone: l,
                 chip: ss(chip(l)),
                 spark: ss(self.spark(|p| p.commit_pct, Some(100.0))),
+                // Dashed, like the web version: reserved, not used.
+                spark_line: ss(self.spark_dashed(|p| p.commit_pct, 100.0)),
                 help: ss(tr!("Memory apps have reserved (RAM + page file). If it reaches the limit, apps crash or refuse to open.", "La mémoire réservée par les applications (mémoire vive + fichier d'échange). Si elle atteint la limite, des applications plantent ou refusent de s'ouvrir.")),
             });
         }
@@ -542,6 +564,7 @@ impl Controller {
                 tone: 0,
                 chip: ss(""),
                 spark: ss(self.spark(|p| Some(p.disk), None)),
+                spark_line: SharedString::default(),
                 help: ss(tr!("Data apps read from and write to your drives each second. Long bursts make apps slow to open and save.", "Les données que les applications lisent et écrivent sur vos disques chaque seconde. Les longues rafales ralentissent l'ouverture et l'enregistrement.")),
             },
             Metric {
@@ -566,6 +589,7 @@ impl Controller {
                 tone: 0,
                 chip: ss(""),
                 spark: ss(self.spark(|p| Some(p.net), None)),
+                spark_line: SharedString::default(),
                 help: ss(tr!("Data received and sent each second by the whole PC (Internet and local network), and the app using it most.", "Les données reçues et envoyées chaque seconde par tout le PC (Internet et réseau local), et l'application qui en utilise le plus.")),
             },
         ];
@@ -849,6 +873,7 @@ impl Controller {
                 .collect(),
             top,
             binary,
+            ..Default::default()
         };
         let theme = ui.global::<crate::Theme>();
         let slot_color = |slot: i32| match slot {
@@ -871,6 +896,7 @@ impl Controller {
                     .map(|v| chart::y(v, top))
                     .unwrap_or(-1.0),
                 faint: false,
+                dashed: false,
             })
             .collect();
         let ticks: Vec<SharedString> = chart::ticks(top, |v| data.format(v))
@@ -1411,13 +1437,15 @@ fn with<R>(f: impl FnOnce(&mut Controller) -> R) -> Option<R> {
 pub fn install(ctx: Ctx, ui: &AppWindow) {
     CONTROLLER.with(|c| *c.borrow_mut() = Some(Controller::new(ctx.clone(), ui)));
     sync_settings(&ctx, ui);
+    crate::pages::install(ctx.clone(), ui);
 
     ui.on_navigate({
         let ui = ui.as_weak();
         move |view| {
             let Some(ui) = ui.upgrade() else { return };
-            ui.set_view(view);
+            ui.set_view(view.clone());
             with(|c| c.refresh(&ui));
+            crate::pages::open(&ui, &view);
         }
     });
     ui.on_open_activity({
@@ -1578,7 +1606,11 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
                 })
                 .collect();
             rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let mut text = ago(last.saturating_sub(*t));
+            let mut text = if d.clock {
+                crate::fmt::capitalize(&crate::fmt::when(*t))
+            } else {
+                ago(last.saturating_sub(*t))
+            };
             for (_, r) in rows {
                 text.push('\n');
                 text.push_str(&r);
@@ -1748,7 +1780,9 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             }
             crate::relabel_tray();
             with(|c| c.refresh(ui));
+            crate::pages::relabel(ui);
         }
+        "weekly" => crate::pages::on_weekly(ui),
         "identity-flags" => {
             with(|c| {
                 c.flags = identity::identity_flags(c.ctx.state::<identity::IdentityState>())
@@ -1759,9 +1793,8 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             });
         }
         "activity" => {
-            with(|c| {
-                ui.set_unread(c.ctx.state::<vigil_app::activity::ActivityState>().unread() as i32)
-            });
+            with(|c| ui.set_unread(crate::pages::unread(&c.ctx) as i32));
+            crate::pages::on_activity(ui);
         }
         "optimizer" => {
             with(|c| {

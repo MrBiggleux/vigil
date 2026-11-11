@@ -15,10 +15,14 @@ import { ToggleRow } from "kit/toggle.slint";
 import { SectionTitle } from "kit/card.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ChartSeries } from "kit/line-chart.slint";
-import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow } from "types.slint";
+import { ChartBand, XTick } from "kit/line-chart.slint";
+import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow, EventRow, EpisodeRow, MomentApp, MomentEvent, WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "types.slint";
 import { OverviewView } from "views/overview.slint";
 import { AppsView } from "views/apps.slint";
 import { MemoryView } from "views/memory.slint";
+import { ActivityView } from "views/activity.slint";
+import { TimelineView } from "views/timeline.slint";
+import { WeeklyView } from "views/weekly.slint";
 
 export { Theme }
 
@@ -246,8 +250,91 @@ export component AppWindow inherits Window {
     in property <[RunRow]> runs;
     in-out property <bool> purge;
 
+    // Weekly report teaser on Overview (a report less than 3 days old).
+    in property <bool> teaser;
+    in property <string> teaser-headline;
+    in property <int> teaser-tone;
+
+    // Activity
+    in property <[EventRow]> events;
+    in property <bool> has-events;
+    in-out property <int> activity-filter;
+    in-out property <bool> notify-system;
+    in-out property <int> notify-level;
+    in-out property <bool> notify-resolved;
+    in-out property <bool> notify-background;
+
+    // Timeline
+    in-out property <int> tl-range: 2;
+    in property <bool> tl-loading: true;
+    in property <string> tl-error;
+    in property <bool> tl-empty;
+    in property <bool> tl-has-slowdowns;
+    in property <string> tl-slowdown-text;
+    in property <string> tl-coverage;
+    in property <[ChartSeries]> tl-load;
+    in property <[string]> tl-load-ticks;
+    in property <[ChartSeries]> tl-io;
+    in property <[string]> tl-io-ticks;
+    in property <[ChartBand]> tl-bands;
+    in property <[XTick]> tl-x-ticks;
+    in property <int> tl-points;
+    in property <int> tl-selected: -1;
+    in property <bool> tl-has-bg;
+    in property <[EpisodeRow]> tl-episodes;
+    in property <bool> tl-picked;
+    in property <int> tl-m-state;
+    in property <string> tl-m-title;
+    in property <[string]> tl-m-figures;
+    in property <string> tl-m-bg;
+    in property <string> tl-m-why-title;
+    in property <string> tl-m-why-detail;
+    in property <[MomentApp]> tl-m-apps;
+    in property <[MomentEvent]> tl-m-events;
+
+    // Weekly report
+    in property <bool> wk-loading: true;
+    in property <bool> wk-has-report;
+    in property <string> wk-empty-text;
+    in property <[string]> wk-weeks;
+    in-out property <int> wk-week;
+    in property <bool> wk-making;
+    in property <bool> wk-copied;
+    in property <int> wk-verdict;
+    in property <string> wk-period;
+    in property <string> wk-verdict-text;
+    in property <string> wk-headline;
+    in property <string> wk-subline;
+    in property <string> wk-comparison;
+    in property <bool> wk-thin;
+    in property <[WeekFigure]> wk-figures;
+    in property <[WeekDayBar]> wk-days;
+    in property <bool> wk-has-worst;
+    in property <string> wk-worst-title;
+    in property <string> wk-worst-when;
+    in property <string> wk-worst-with;
+    in property <[WeekLine]> wk-culprits;
+    in property <string> wk-bg-text;
+    in property <[WeekLine]> wk-background;
+    in property <[WeekRec]> wk-recs;
+    in-out property <int> wk-apps-tab;
+    in property <[WeekApp]> wk-apps;
+    in property <[WeekLine]> wk-health;
+    in property <[WeekLine]> wk-leaks;
+    in property <[WeekLine]> wk-updates;
+    in property <string> wk-updates-more;
+    in property <bool> wk-has-drive;
+    in property <string> wk-drive-title;
+    in property <float> wk-drive-fill;
+    in property <string> wk-drive-free;
+    in property <string> wk-drive-change;
+    in property <string> wk-report-text;
+
     // Settings
     in-out property <bool> settings-open;
+    in-out property <bool> weekly-enabled;
+    in-out property <int> weekly-day;
+    in property <[string]> weekdays;
     in property <[string]> languages;
     in-out property <int> language-index;
     in-out property <bool> autostart;
@@ -276,6 +363,18 @@ export component AppWindow inherits Window {
     callback language-changed(int);
     callback autostart-changed(bool);
     callback interval-changed(int);
+    callback activity-filter-changed(int);
+    callback activity-clear();
+    callback notify-changed();
+    callback notify-test();
+    callback open-report(string);
+    callback tl-range-changed(int);
+    callback tl-pick(int);
+    callback wk-week-changed(int);
+    callback wk-make();
+    callback wk-copied-text();
+    callback wk-apps-tab-changed(int);
+    callback weekly-settings-changed();
 
     // A slow clock for the "alive" pulses (live dot, health orb): 2.5 frames a
     // second, stopped while nobody looks. The software renderer redraws the
@@ -441,6 +540,10 @@ export component AppWindow inherits Window {
                 away-count: root.away-count;
                 away-title: root.away-title;
                 away-latest: root.away-latest;
+                teaser: root.teaser;
+                teaser-headline: root.teaser-headline;
+                teaser-tone: root.teaser-tone;
+                open-weekly => { root.navigate("weekly"); }
                 open-apps => { root.navigate("apps"); }
                 open-insights => { root.navigate("insights"); }
                 open-activity => { root.open-activity(); }
@@ -527,7 +630,103 @@ export component AppWindow inherits Window {
                 live-changed(on, i) => { root.live-changed(on, i); }
                 lever(k) => { root.lever(k); }
             }
-            if root.view != "overview" && root.view != "apps" && root.view != "memory": Placeholder {
+            if root.view == "activity": ActivityView {
+                rows: root.events;
+                has-events: root.has-events;
+                filter <=> root.activity-filter;
+                system-name: root.system-name;
+                notify-system <=> root.notify-system;
+                notify-level <=> root.notify-level;
+                notify-resolved <=> root.notify-resolved;
+                notify-background <=> root.notify-background;
+                filter-changed(i) => { root.activity-filter-changed(i); }
+                clear => { root.activity-clear(); }
+                notify-changed => { root.notify-changed(); }
+                test-notification => { root.notify-test(); }
+                open-report(id) => { root.open-report(id); }
+            }
+            if root.view == "timeline": TimelineView {
+                range <=> root.tl-range;
+                loading: root.tl-loading;
+                error: root.tl-error;
+                empty: root.tl-empty;
+                has-slowdowns: root.tl-has-slowdowns;
+                slowdown-text: root.tl-slowdown-text;
+                coverage: root.tl-coverage;
+                load: root.tl-load;
+                load-ticks: root.tl-load-ticks;
+                io: root.tl-io;
+                io-ticks: root.tl-io-ticks;
+                bands: root.tl-bands;
+                x-ticks: root.tl-x-ticks;
+                points: root.tl-points;
+                selected: root.tl-selected;
+                has-bg: root.tl-has-bg;
+                episodes: root.tl-episodes;
+                picked: root.tl-picked;
+                m-state: root.tl-m-state;
+                m-title: root.tl-m-title;
+                m-figures: root.tl-m-figures;
+                m-bg: root.tl-m-bg;
+                m-why-title: root.tl-m-why-title;
+                m-why-detail: root.tl-m-why-detail;
+                m-apps: root.tl-m-apps;
+                m-events: root.tl-m-events;
+                range-changed(i) => { root.tl-range-changed(i); }
+                pick(i) => { root.tl-pick(i); }
+                ask-ai => { root.navigate("ai"); }
+                tip(c, i) => { return root.chart-tip(c, i); }
+                dot(c, k, i) => { return root.chart-dot(c, k, i); }
+            }
+            if root.view == "weekly": WeeklyView {
+                loading: root.wk-loading;
+                has-report: root.wk-has-report;
+                empty-text: root.wk-empty-text;
+                weeks: root.wk-weeks;
+                week <=> root.wk-week;
+                making: root.wk-making;
+                copied: root.wk-copied;
+                pulse: root.pulse;
+                verdict: root.wk-verdict;
+                period: root.wk-period;
+                verdict-text: root.wk-verdict-text;
+                headline: root.wk-headline;
+                subline: root.wk-subline;
+                comparison: root.wk-comparison;
+                thin: root.wk-thin;
+                figures: root.wk-figures;
+                days: root.wk-days;
+                has-worst: root.wk-has-worst;
+                worst-title: root.wk-worst-title;
+                worst-when: root.wk-worst-when;
+                worst-with: root.wk-worst-with;
+                culprits: root.wk-culprits;
+                bg-text: root.wk-bg-text;
+                bg-items: root.wk-background;
+                recs: root.wk-recs;
+                apps-tab <=> root.wk-apps-tab;
+                apps: root.wk-apps;
+                health: root.wk-health;
+                leaks: root.wk-leaks;
+                updates: root.wk-updates;
+                updates-more: root.wk-updates-more;
+                has-drive: root.wk-has-drive;
+                drive-title: root.wk-drive-title;
+                drive-fill: root.wk-drive-fill;
+                drive-free: root.wk-drive-free;
+                drive-change: root.wk-drive-change;
+                report-text: root.wk-report-text;
+                week-changed(i) => { root.wk-week-changed(i); }
+                make => { root.wk-make(); }
+                copied-text => { root.wk-copied-text(); }
+                ask-ai => { root.navigate("ai"); }
+                navigate(v) => {
+                    if v == "overview" { root.settings-open = true; } else { root.navigate(v); }
+                }
+                apps-tab-changed(i) => { root.wk-apps-tab-changed(i); }
+            }
+            if root.view != "overview" && root.view != "apps" && root.view != "memory"
+                && root.view != "activity" && root.view != "timeline" && root.view != "weekly": Placeholder {
                 title: root.view == "ai" ? @tr("AI assistant")
                     : root.nav-index >= 0 ? root.nav[root.nav-index].label
                     : "";
@@ -614,6 +813,23 @@ export component AppWindow inherits Window {
                             items: root.intervals;
                             current <=> root.interval-index;
                             selected(i) => { root.interval-changed(i); }
+                        }
+                    }
+                    SectionTitle { text: @tr("WEEKLY REPORT"); top: 10px; }
+                    ToggleRow {
+                        checked <=> root.weekly-enabled;
+                        title: @tr("Make a weekly report");
+                        hint: @tr("A summary of the week with a notification, on the chosen day from 8 a.m. (or the first time the PC is on after that).");
+                        toggled => { root.weekly-settings-changed(); }
+                    }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        opacity: root.weekly-enabled ? 1 : 0.5;
+                        Text { text: @tr("Day"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                        Select {
+                            items: root.weekdays;
+                            current <=> root.weekly-day;
+                            selected => { root.weekly-settings-changed(); }
                         }
                     }
                     SectionTitle { text: @tr("MEMORY"); top: 10px; }

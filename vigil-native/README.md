@@ -32,7 +32,8 @@ Options:
 - `VIGIL_MOCK=1`: a simulated work laptop instead of the real measurements,
   the same as the web preview's (`src/lib/mock.ts`), to compare both
   versions screen by screen. With `VIGIL_THEME=dark|light`,
-  `VIGIL_SIZE=1400x900` and `VIGIL_EXPAND=chrome` (opens an app in Apps).
+  `VIGIL_SIZE=1400x900`, `VIGIL_EXPAND=chrome` (opens an app in Apps) and
+  `VIGIL_PICK=1` (picks the latest slowdown in the Timeline).
 
 Keyboard: `Ctrl+,` opens Settings, `Escape` closes dialogs and lists, `Tab`
 moves through the controls (a focus ring shows where), `Enter` / `Space`
@@ -45,9 +46,12 @@ press the focused control, arrows move segmented controls and lists.
 | Overview | Ported: health, measures with rings and sparklines, top consumers, insights |
 | Apps | Ported: sort and pause sorting, filters (all / mine / background), chart of the four leaders + whole PC, expandable detail with identity card, per-app charts, process table with sortable and resizable columns, end task with confirmation |
 | Memory | Ported: composition, virtual memory, biggest users, memory optimizer with Live mode and real levers |
-| Settings | Resizable dialog with tabs (General ported; AI and Updates point to the current version): language, start with the system, refresh interval, memory Live mode |
+| Activity | Ported: journal by day (a virtualised list), filters, events marked read after a moment, clear history, notification settings, link to the weekly report |
+| Timeline | Ported: 1 h / 6 h / 24 h / 7 days, processor-memory and disk-network charts with slowdowns and gaps shaded, dashed virtual memory and background work, slowdown list, what was running at a picked moment; reloads every minute while on screen |
+| Weekly report | Ported: week picker, make a report now, copy as text, verdict, figures against last week, day by day, worst slowdown and culprits, background work, recommendations, heaviest apps, health, leaks, updates, drive; teaser on Overview |
+| Settings | Resizable dialog with tabs (General ported; AI and Updates point to the current version): language, start with the system, refresh interval, weekly report, memory Live mode |
 | Tray, notifications, single instance, close to tray | Ported (tray: Windows) |
-| Storage, Updates, Services, System info, Insights, Activity, Timeline, Weekly report, Learn, AI assistant | Not yet: a page offers to open the current version |
+| Storage, Updates, Services, System info, Insights, Learn, AI assistant | Not yet: a page offers to open the current version |
 
 ## Layout
 
@@ -55,12 +59,14 @@ press the focused control, arrows move segmented controls and lists.
 - `ui/kit/`: generic components with no Vigil logic (Card, SectionTitle,
   StatusChip, Pill, Count, Badge, Button, IconButton, Icon, Kbd, InfoTip,
   FocusRing, Segmented, Toggle, CheckBox, FillBar, Select, Modal, Dialog,
-  LineChart) — candidates for a shared Bestiaire UI kit.
+  LineChart with bands, time axis and a picked point, FilterChip) — candidates for a shared Bestiaire UI kit.
 - `ui/icons/`: the web version's line icons as SVG files (one colour,
   tinted by `Icon`).
 - `ui/views/`: Vigil's pages; `ui/app.slint`: the window.
 - `src/controller.rs`: turns reports into what the page on screen shows,
   patching list models row by row.
+- `src/pages.rs`: Activity, Timeline and Weekly report, built when opened and
+  when their files change, never at every report.
 - `src/host.rs`: what vigil-app sees of the window (events, notifications,
   visibility).
 - `lang/fr/LC_MESSAGES/vigil-native.po`: the French translation of the

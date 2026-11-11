@@ -46,11 +46,11 @@ impl Default for WeeklySettings {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportEntry {
-    id: String,
-    from: u64,
-    to: u64,
-    manual: bool,
-    verdict: vigil_core::health::Status,
+    pub id: String,
+    pub from: u64,
+    pub to: u64,
+    pub manual: bool,
+    pub verdict: vigil_core::health::Status,
 }
 
 pub struct WeeklyState {

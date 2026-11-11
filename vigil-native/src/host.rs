@@ -38,7 +38,9 @@ impl Host for NativeHost {
         // A native UI doesn't need the payload: it reads what it shows from
         // the services. Only the events that change what is on screen matter.
         let name = match name {
-            "optimizer" | "language-changed" | "identity-flags" | "activity" => name.to_owned(),
+            "optimizer" | "language-changed" | "identity-flags" | "activity" | "weekly" => {
+                name.to_owned()
+            }
             _ => return,
         };
         let _ = self

@@ -1,10 +1,17 @@
 // A surface with the suite's look: rounded, bordered, a soft shadow.
+//
+// Astuce Slint : wrapped text inside an inline `if` or `for` layout (`if x:
+// VerticalLayout { Text { wrap: word-wrap; } }`) doesn't make the card grow
+// with its extra lines, and the content spills out. Make such a piece a
+// component (a Rectangle around its layout): its height then follows the text.
 import { Theme } from "../theme.slint";
 
 export component Card inherits Rectangle {
     in property <length> inset: 18px;
     in property <length> inset-x: 20px;
     in property <length> gap: 12px;
+    // `stretch` lets a child fill the card (a list that scrolls inside it).
+    in property <LayoutAlignment> align: LayoutAlignment.start;
     background: Theme.surface;
     border-radius: Theme.radius;
     border-width: 1px;
@@ -18,7 +25,7 @@ export component Card inherits Rectangle {
         padding-left: root.inset-x;
         padding-right: root.inset-x;
         spacing: root.gap;
-        alignment: start;
+        alignment: root.align;
         @children
     }
 }

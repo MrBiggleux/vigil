@@ -1,0 +1,313 @@
+// Activity: the journal of what happened, by day, and the notification
+// settings. The journal can hold 500 events: a ListView only builds the rows
+// on screen.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card, CardTitle } from "../kit/card.slint";
+import { FilterChip } from "../kit/chip.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { ToggleRow } from "../kit/toggle.slint";
+import { EventRow } from "../types.slint";
+
+// One line of the journal: a dot on the day's thread, the title and the time,
+// then the text.
+component EventLine inherits Rectangle {
+    in property <EventRow> e;
+    callback open-report(string);
+    property <color> lvl: e.level == 3 ? Theme.hot : e.level == 2 ? Theme.busy : e.level == 1 ? Theme.calm : Theme.info;
+    // A ListView row needs its height up front: the text's, at the row's width.
+    height: body.preferred-height + 18px;
+    // The thread joining the day's dots.
+    Rectangle {
+        x: 13px;
+        y: root.e.first ? 14px : 0;
+        width: 2px;
+        height: root.height - (root.e.first ? 14px : 0) - (root.e.last ? root.height - 14px : 0);
+        background: Theme.border;
+    }
+    if root.e.fresh: Rectangle {
+        border-radius: 10px;
+        background: Theme.accent.with-alpha(0.06);
+    }
+    Rectangle {
+        x: 0;
+        y: 8px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.bg-elev;
+        border-width: 2px;
+        border-color: root.lvl.with-alpha(0.6);
+        Text { text: root.e.icon; color: root.lvl; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    body := VerticalLayout {
+        x: 42px;
+        y: 8px;
+        width: root.width - 52px;
+        height: self.preferred-height;
+        spacing: 4px;
+        padding-top: 4px;
+        padding-bottom: 2px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.e.title; color: Theme.text; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+            Text { text: root.e.time; color: Theme.text-3; font-size: 12px; horizontal-stretch: 0; }
+        }
+        if root.e.body != "": Text { text: root.e.body; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+        if root.e.tip != "": Rectangle {
+            border-radius: 8px;
+            background: root.lvl.with-alpha(0.08);
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                Text { text: root.e.tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+        if root.e.report != "": HorizontalLayout {
+            alignment: start;
+            Button { kind: ButtonKind.link; text: @tr("Open the report →"); clicked => { root.open-report(root.e.report); } }
+        }
+    }
+}
+
+component DayHeading inherits Rectangle {
+    in property <string> text;
+    height: 34px;
+    Text {
+        x: 0;
+        width: parent.width;
+        y: parent.height - self.height - 8px;
+        text: root.text;
+        color: Theme.text-3;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+    }
+}
+
+// A row of the journal's ListView: a day heading or an event.
+component JournalRow inherits Rectangle {
+    in property <EventRow> item;
+    callback open-report(string);
+    height: item.heading ? 34px : line.height;
+    if root.item.heading: DayHeading { width: root.width; text: root.item.title; }
+    line := EventLine {
+        visible: !root.item.heading;
+        width: root.width;
+        e: root.item;
+        open-report(id) => { root.open-report(id); }
+    }
+}
+
+component NotifyCard inherits Card {
+    in property <string> system-name;
+    in-out property <bool> system;
+    in-out property <int> level;
+    in-out property <bool> resolved;
+    in-out property <bool> in-background;
+    callback changed-settings();
+    callback test();
+    gap: 16px;
+    CardTitle { text: @tr("Notifications"); }
+    ToggleRow {
+        checked <=> root.system;
+        title: @tr("{} notifications", root.system-name);
+        hint: @tr("Pop up in the corner of the screen and stay in the notification centre.");
+        toggled => { root.changed-settings(); }
+    }
+    VerticalLayout {
+        spacing: 14px;
+        opacity: root.system ? 1 : 0.45;
+        animate opacity { duration: 200ms; }
+        Text { text: @tr("NOTIFY ME ABOUT"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+        Segmented {
+            small: true;
+            tight: true;
+            items: [@tr("Only serious problems"), @tr("Problems"), @tr("Everything")];
+            current <=> root.level;
+            selected => { root.changed-settings(); }
+        }
+        ToggleRow {
+            enabled: root.system;
+            checked <=> root.resolved;
+            title: @tr("When things go back to normal");
+            hint: @tr("So you know you can stop worrying.");
+            toggled => { root.changed-settings(); }
+        }
+        ToggleRow {
+            enabled: root.system;
+            checked <=> root.in-background;
+            title: @tr("Only when Vigil is in the background");
+            hint: @tr("While you are looking at Vigil, alerts appear inside the app instead.");
+            toggled => { root.changed-settings(); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: @tr("Send a test notification"); enabled: root.system; clicked => { root.test(); } }
+        }
+    }
+    Text {
+        text: @tr("Vigil waits until a problem lasts at least 10 seconds before telling you, and won't repeat the same alert within 15 minutes.");
+        color: Theme.text-2;
+        font-size: 12.5px;
+        wrap: word-wrap;
+    }
+}
+
+component ActivityHead inherits HorizontalLayout {
+    in property <bool> can-clear;
+    callback clear();
+    spacing: 16px;
+    VerticalLayout {
+        spacing: 6px;
+        horizontal-stretch: 1;
+        Text { text: @tr("Activity"); color: Theme.text; font-size: 26px; font-weight: 600; }
+        Text {
+            text: @tr("What happened on your PC — problems, when they went away, and what you did about them. Vigil keeps watching from the tray, so nothing is missed while you are away.");
+            color: Theme.text-2;
+            wrap: word-wrap;
+            max-width: 720px;
+        }
+    }
+    VerticalLayout {
+        alignment: end;
+        Button { kind: ButtonKind.ghost; text: @tr("Clear history"); enabled: root.can-clear; clicked => { root.clear(); } }
+    }
+}
+
+component Journal inherits Card {
+    in property <[EventRow]> rows;
+    in property <[string]> filters;
+    in-out property <int> filter;
+    callback filter-changed(int);
+    callback open-report(string);
+    gap: 10px;
+    align: stretch;
+    // The chips wrap onto a second row when the card is narrow (the parent
+    // knows the card's width: asking the card would be a binding loop).
+    in property <bool> two-rows;
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        for f[i] in (root.two-rows ? [root.filters[0], root.filters[1], root.filters[2], root.filters[3]] : root.filters): FilterChip {
+            text: f;
+            selected: i == root.filter;
+            clicked => { root.filter = i; root.filter-changed(i); }
+        }
+    }
+    if root.two-rows: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        for f[i] in [root.filters[4], root.filters[5], root.filters[6]]: FilterChip {
+            text: f;
+            selected: i + 4 == root.filter;
+            clicked => { root.filter = i + 4; root.filter-changed(i + 4); }
+        }
+    }
+    if root.rows.length == 0: VerticalLayout {
+        padding: 40px;
+        spacing: 6px;
+        Text { text: @tr("Nothing to report"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+        Text { text: @tr("Vigil records an event when something lasts long enough to matter."); color: Theme.text-2; horizontal-alignment: center; wrap: word-wrap; }
+    }
+    if root.rows.length > 0: ListView {
+        vertical-stretch: 1;
+        min-height: 200px;
+        for r in root.rows: JournalRow {
+            item: r;
+            open-report(id) => { root.open-report(id); }
+        }
+    }
+}
+
+export component ActivityView inherits Rectangle {
+    in property <[EventRow]> rows;
+    in property <bool> has-events;
+    in-out property <int> filter;
+    in property <string> system-name;
+    in-out property <bool> notify-system;
+    in-out property <int> notify-level;
+    in-out property <bool> notify-resolved;
+    in-out property <bool> notify-background;
+    callback filter-changed(int);
+    callback clear();
+    callback notify-changed();
+    callback test-notification();
+    callback open-report(string);
+
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    // Like the web version below 1100 px (sidebar included): one column.
+    property <bool> wide: root.width >= 872px;
+    property <[string]> filters: [
+        @tr("Everything"), @tr("Problems"), @tr("Back to normal"), @tr("Installed apps"),
+        @tr("Background"), @tr("Services"), @tr("Your actions & AI"),
+    ];
+
+    if root.wide: VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 28px;
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 20px;
+        ActivityHead { can-clear: root.has-events; clear => { root.clear(); } }
+        HorizontalLayout {
+            spacing: 20px;
+            vertical-stretch: 1;
+            Journal {
+                horizontal-stretch: 1;
+                two-rows: root.inner - 340px - 40px < 860px;
+                rows: root.rows;
+                filters: root.filters;
+                filter <=> root.filter;
+                filter-changed(i) => { root.filter-changed(i); }
+                open-report(id) => { root.open-report(id); }
+            }
+            VerticalLayout {
+                width: 320px;
+                alignment: start;
+                NotifyCard {
+                    system-name: root.system-name;
+                    system <=> root.notify-system;
+                    level <=> root.notify-level;
+                    resolved <=> root.notify-resolved;
+                    in-background <=> root.notify-background;
+                    changed-settings => { root.notify-changed(); }
+                    test => { root.test-notification(); }
+                }
+            }
+        }
+    }
+    if !root.wide: ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+            ActivityHead { can-clear: root.has-events; clear => { root.clear(); } }
+            Journal {
+                height: 620px;
+                two-rows: root.inner - 40px < 860px;
+                rows: root.rows;
+                filters: root.filters;
+                filter <=> root.filter;
+                filter-changed(i) => { root.filter-changed(i); }
+                open-report(id) => { root.open-report(id); }
+            }
+            NotifyCard {
+                system-name: root.system-name;
+                system <=> root.notify-system;
+                level <=> root.notify-level;
+                resolved <=> root.notify-resolved;
+                in-background <=> root.notify-background;
+                changed-settings => { root.notify-changed(); }
+                test => { root.test-notification(); }
+            }
+        }
+    }
+}
