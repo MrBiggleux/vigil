@@ -62,6 +62,10 @@ export const scanStore = {
     }
   },
   cancel: () => storage.cancelScan(),
+  /** A finished scan from elsewhere (the native app, for the assistant's context). */
+  prime(s: Pick<ScanState, "summary" | "topFolders" | "largestFiles">) {
+    set({ phase: "done", path: s.summary?.root.path ?? null, progress: null, error: null, ...s });
+  },
 };
 
 export function useScan(): ScanState {

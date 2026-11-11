@@ -51,6 +51,11 @@ export async function loadHealth(refresh = false): Promise<HealthReport> {
 
 /** Last loaded report, for the AI context and the weekly report (no fetch). */
 export const cachedHealth = () => cache;
+/** A health report from the native app (assistant window), for the AI context. */
+export const primeHealth = (report: HealthReport | null) => {
+  cache = report;
+  cacheLocale = getLocale();
+};
 
 /** Called when the background check (every few hours) finds new results. */
 export function onHealth(cb: (report: HealthReport) => void): () => void {

@@ -34,6 +34,8 @@ struct Assistant {
 }
 
 thread_local! {
+    /// Fingerprint of each page context last sent, to send only what changed.
+    static SENT: RefCell<std::collections::HashMap<&'static str, u64>> = RefCell::default();
     static ASSISTANT: RefCell<Assistant> = RefCell::default();
     static LAST_REPORT: RefCell<Option<Arc<Report>>> = const { RefCell::new(None) };
 }
@@ -70,6 +72,7 @@ fn send(a: &mut Assistant, msg: &Value) -> bool {
 
 /// Starts the window if needed (with the latest report), then sends `msg`.
 fn deliver(ui: &AppWindow, msg: Value) {
+    let mut spawned = false;
     ASSISTANT.with(|cell| {
         let mut a = cell.borrow_mut();
         if a.stdin.is_some() && send(&mut a, &msg) {
@@ -128,7 +131,53 @@ fn deliver(ui: &AppWindow, msg: Value) {
             send(&mut a, &report_msg(&r));
         }
         send(&mut a, &msg);
+        SENT.with(|s| s.borrow_mut().clear());
+        spawned = true;
     });
+    // A new window: what the pages already hold goes to it (outside the
+    // borrow above, since publishing sends through it).
+    if spawned {
+        publish_all();
+    }
+}
+
+/// Is the assistant's window running?
+pub fn is_open() -> bool {
+    ASSISTANT.with(|cell| cell.borrow().stdin.is_some())
+}
+
+/// A page's data for the AI context (Services, Updates, Storage, System info,
+/// Timeline, Weekly report, Activity, Memory optimizer), in the same JSON as
+/// the Tauri commands return, so the assistant builds the same prompt as the
+/// web version. Built only while the window is open, sent only when changed.
+pub fn context(section: &'static str, build: impl FnOnce() -> Value) {
+    if !is_open() {
+        return;
+    }
+    let data = build();
+    let text = data.to_string();
+    let print = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut h);
+        h.finish()
+    };
+    if SENT.with(|s| s.borrow_mut().insert(section, print)) == Some(print) {
+        return;
+    }
+    let msg = json!({ "type": "context", "section": section, "data": data });
+    ASSISTANT.with(|cell| {
+        send(&mut cell.borrow_mut(), &msg);
+    });
+}
+
+/// Every page publishes what it holds (a new window).
+fn publish_all() {
+    crate::services::publish_context();
+    crate::updates::publish_context();
+    crate::storage::publish_context();
+    crate::sysinfo::publish_context();
+    crate::pages::publish_context();
 }
 
 /// The child's messages, until it exits.
@@ -175,7 +224,21 @@ fn report_msg(r: &Report) -> Value {
 
 /// Shows the assistant (or its settings).
 pub fn open(ui: &AppWindow, settings: bool) {
-    deliver(ui, json!({ "type": "open", "settings": settings }));
+    deliver(
+        ui,
+        json!({ "type": "open", "settings": settings, "view": ui.get_view().as_str() }),
+    );
+}
+
+/// The page on screen changed: the assistant's suggestions and context follow.
+pub fn view(view: &str) {
+    if !is_open() {
+        return;
+    }
+    let msg = json!({ "type": "view", "view": view });
+    ASSISTANT.with(|cell| {
+        send(&mut cell.borrow_mut(), &msg);
+    });
 }
 
 /// A question from a page; empty fields are left out.

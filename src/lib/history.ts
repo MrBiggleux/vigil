@@ -79,6 +79,10 @@ export interface Moment {
 /** The last timeline shown, for the AI context (read synchronously). */
 let last: Timeline | null = null;
 export const timelineSnapshot = () => last;
+/** A timeline from the native app (assistant window), for the AI context. */
+export const primeTimeline = (tl: Timeline | null) => {
+  last = tl;
+};
 
 export const historyApi = {
   async timeline(from: number, to: number): Promise<Timeline> {

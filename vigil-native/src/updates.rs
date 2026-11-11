@@ -269,6 +269,7 @@ impl Page {
     }
 
     fn got_state(&mut self, view: SoftwareView, scan_if_old: bool) {
+        publish(&view);
         let stale = view
             .scan
             .as_ref()
@@ -1492,4 +1493,26 @@ impl Page {
         self.settings_to_ui(ui);
         self.load_installers();
     }
+}
+
+/// Apps with updates and the per-app rules, as the web Updates page hands
+/// them to the AI context.
+fn publish(view: &SoftwareView) {
+    crate::assistant::context("software", || {
+        let apps = view
+            .scan
+            .as_ref()
+            .map(|s| serde_json::json!(s.apps))
+            .unwrap_or_else(|| serde_json::json!([]));
+        serde_json::json!({ "apps": apps, "policies": view.settings.policies })
+    });
+}
+
+/// The Updates page's data for the AI assistant's context.
+pub fn publish_context() {
+    with(|p| {
+        if let Some(view) = &p.view {
+            publish(view);
+        }
+    });
 }

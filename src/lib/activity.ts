@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "./backend";
+import { isAssistant } from "./bridge";
 import { getT } from "../i18n";
 
 export type EventKind = "problem" | "resolved" | "status" | "action" | "ai" | "updates" | "report";
@@ -55,6 +56,8 @@ function receive(e: ActivityEvent) {
 function start() {
   if (started) return;
   started = true;
+  // The assistant window gets the journal from the native app (prime).
+  if (isAssistant) return;
   if (isDesktop) {
     invoke<{ events: ActivityEvent[]; unread: number }>("activity_list").then((v) => set({ events: v.events, unread: v.unread }));
     listen<ActivityEvent>("activity", (e) => receive(e.payload));
@@ -73,6 +76,8 @@ export const activity = {
     return () => void listeners.delete(l);
   },
   get: () => state,
+  /** The journal from the native app (assistant window), for the AI context. */
+  prime: (events: ActivityEvent[]) => set({ events, unread: events.filter((e) => !e.read).length }),
   dismissToast(id: number) {
     set({ toasts: state.toasts.filter((t) => t.id !== id) });
   },

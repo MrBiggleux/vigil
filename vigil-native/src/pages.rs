@@ -400,6 +400,7 @@ pub fn open(ui: &AppWindow, view: &str) {
 /// The journal changed (a new event, events marked read).
 pub fn on_activity(ui: &AppWindow) {
     with(|p| {
+        crate::assistant::context("activity", || serde_json::json!(events(&p.ctx)));
         if ui.get_view() == "activity" {
             p.activity(ui);
             p.schedule_read();
@@ -787,6 +788,7 @@ impl Pages {
             .collect();
         ui.set_tl_episodes(list(episodes));
         ui.set_tl_selected(self.picked.map(nearest).unwrap_or(-1));
+        crate::assistant::context("timeline", || serde_json::json!(tl));
         self.timeline = Some(tl);
     }
 
@@ -860,6 +862,7 @@ impl Pages {
             .and_then(|id| self.entries.iter().position(|e| e.id == id))
             .unwrap_or(0);
         self.report = weekly_report(&self.ctx, self.entries.get(index));
+        crate::assistant::context("weekly", || serde_json::json!(self.report));
         self.week_list(ui, index);
         self.weekly_page(ui);
     }
@@ -1644,6 +1647,19 @@ fn markdown(r: &WeeklyReport) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// Activity, Timeline and Weekly report data for the AI assistant's context.
+pub fn publish_context() {
+    with(|p| {
+        crate::assistant::context("activity", || serde_json::json!(events(&p.ctx)));
+        if let Some(tl) = &p.timeline {
+            crate::assistant::context("timeline", || serde_json::json!(tl));
+        }
+        if p.report.is_some() {
+            crate::assistant::context("weekly", || serde_json::json!(p.report));
+        }
+    });
 }
 
 #[cfg(test)]

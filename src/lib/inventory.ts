@@ -51,6 +51,11 @@ export async function loadInventory(refresh = false): Promise<Inventory> {
 
 /** Last loaded inventory, for the AI context (no fetch). */
 export const cachedInventory = () => cache;
+/** An inventory from the native app (assistant window), for the AI context. */
+export const primeInventory = (inv: Inventory | null) => {
+  cache = inv;
+  cacheLocale = getLocale();
+};
 
 /** Plain-text report for a support ticket. Private fields are optional. */
 export function inventoryText(inv: Inventory, includePrivate: boolean): string {

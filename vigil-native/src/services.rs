@@ -230,6 +230,7 @@ impl Page {
         match result {
             Ok((list, elevated)) => {
                 self.all = list;
+                crate::assistant::context("services", || serde_json::json!(self.all));
                 self.elevated = elevated;
                 self.loaded = true;
                 page.set_error(SharedString::new());
@@ -1003,5 +1004,14 @@ pub fn relabel(ui: &AppWindow) {
             p.load();
         }
         p.render(ui);
+    });
+}
+
+/// The service list for the AI assistant's context (see `assistant::context`).
+pub fn publish_context() {
+    with(|p| {
+        if p.loaded {
+            crate::assistant::context("services", || serde_json::json!(p.all));
+        }
     });
 }

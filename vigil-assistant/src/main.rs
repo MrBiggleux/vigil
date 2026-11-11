@@ -75,6 +75,10 @@ struct Shared {
     report: Option<String>,
     /// A request that arrived before the page was ready.
     pending_ask: Option<Value>,
+    /// The pages' data for the AI context, by section (see protocol.rs).
+    context: serde_json::Map<String, Value>,
+    /// The page on screen in the native window, before the page was ready.
+    view: Option<String>,
     open_settings: bool,
 }
 
@@ -250,6 +254,19 @@ fn read_native(proxy: EventLoopProxy<UserEvent>, shared: Arc<Mutex<Shared>>) {
                     s.report = Some(report);
                 }
             }
+            Some("context") => {
+                let Some(section) = msg["section"].as_str().map(str::to_owned) else {
+                    continue;
+                };
+                if ready {
+                    let _ = proxy.send_event(UserEvent::Js(format!(
+                        "window.__vigil._emit('context', {msg})"
+                    )));
+                }
+                if let Ok(mut s) = shared.lock() {
+                    s.context.insert(section, msg["data"].clone());
+                }
+            }
             Some("ask") => {
                 if ready {
                     let _ = proxy
@@ -259,7 +276,29 @@ fn read_native(proxy: EventLoopProxy<UserEvent>, shared: Arc<Mutex<Shared>>) {
                 }
                 let _ = proxy.send_event(UserEvent::Focus);
             }
+            Some("view") => {
+                if let Some(view) = msg["view"].as_str() {
+                    if ready {
+                        let _ = proxy.send_event(UserEvent::Js(format!(
+                            "window.__vigil._emit('view', {})",
+                            Value::String(view.to_owned())
+                        )));
+                    } else if let Ok(mut s) = shared.lock() {
+                        s.view = Some(view.to_owned());
+                    }
+                }
+            }
             Some("open") => {
+                if let Some(view) = msg["view"].as_str() {
+                    if ready {
+                        let _ = proxy.send_event(UserEvent::Js(format!(
+                            "window.__vigil._emit('view', {})",
+                            Value::String(view.to_owned())
+                        )));
+                    } else if let Ok(mut s) = shared.lock() {
+                        s.view = Some(view.to_owned());
+                    }
+                }
                 if msg["settings"].as_bool() == Some(true) {
                     if ready {
                         let _ = proxy.send_event(UserEvent::Js(
@@ -317,7 +356,7 @@ impl Ctx {
                     .report
                     .as_deref()
                     .and_then(|r| serde_json::from_str::<Value>(r).ok());
-                let v = json!({ "report": report, "ask": s.pending_ask.take(), "settings": std::mem::take(&mut s.open_settings) });
+                let v = json!({ "report": report, "ask": s.pending_ask.take(), "settings": std::mem::take(&mut s.open_settings), "context": s.context.clone(), "view": s.view.take() });
                 drop(s);
                 self.reply(id, Ok(v));
             }

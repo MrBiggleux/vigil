@@ -100,6 +100,9 @@ const publish = (v: OptimizerView) => {
   listeners.forEach((l) => l());
 };
 
+/** The optimizer's state from the native app (assistant window), for the AI context. */
+export const primeOptimizer = (v: OptimizerView) => publish(v);
+
 export const optimizerApi = {
   async refresh(): Promise<OptimizerView> {
     // Preview: app names follow the language, like the simulated report's.

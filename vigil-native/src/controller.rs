@@ -1279,6 +1279,7 @@ impl Controller {
     fn optimizer(&self, ui: &AppWindow) {
         let view: OptimizerView =
             optimizer::optimizer_state(self.ctx.clone(), self.ctx.state::<OptimizerState>());
+        crate::assistant::context("optimizer", || serde_json::json!(view));
         ui.set_opt_running(view.running);
         ui.set_opt_admin(view.elevated);
         if let Some(run) = &self.last_run {
@@ -1437,6 +1438,8 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
             ui.set_view(view.clone());
             with(|c| c.refresh(&ui));
             crate::pages::open(&ui, &view);
+            // The assistant follows the page, as the web panel does.
+            crate::assistant::view(&view);
         }
     });
     ui.on_open_activity({

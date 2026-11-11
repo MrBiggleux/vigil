@@ -4,7 +4,15 @@
 //! - `{"type":"report","report":{…}}`: the latest measurements, while open;
 //! - `{"type":"ask","view":"apps","appKey":"chrome","question":"…","reason":"…","insight":{"title","detail"}}`:
 //!   a question from a page (every field but `type` optional);
-//! - `{"type":"open","settings":true}`: show the window (on its settings);
+//! - `{"type":"open","settings":true,"view":"services"}`: show the window (on
+//!   its settings), `view` being the page on screen;
+//! - `{"type":"view","view":"storage"}`: the native window changed page (the
+//!   panel's suggestions and context follow it);
+//! - `{"type":"context","section":"services","data":…}`: a page's data for the
+//!   AI context, in the JSON the Tauri commands return (sections: `services`,
+//!   `software`, `storage`, `system`, `timeline`, `weekly`, `activity`,
+//!   `optimizer`); sent while open, only when changed. Added in version 1
+//!   without a bump: an older assistant ignores it;
 //! - `{"type":"quit"}`, or the end of stdin: close.
 //!
 //! Assistant → native (stdout): `{"type":"ready"}` once the window exists,

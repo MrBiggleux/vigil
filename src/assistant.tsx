@@ -11,6 +11,8 @@ import { AiSettingsForm } from "./components/AiSettingsForm";
 import type { View } from "./components/Sidebar";
 import { ai, type AiSettingsView } from "./lib/ai";
 import { assistantInfo, bridge } from "./lib/bridge";
+import { applyNativeContext, applyNativeContexts } from "./lib/nativeContext";
+import { pauseAnimationsWhenHidden } from "./lib/rest";
 import { getT, i18n, useT } from "./i18n";
 import "./styles.css";
 
@@ -77,14 +79,24 @@ function AssistantApp() {
     const b = bridge();
     const offAsk = b.on("ask", (a) => receive(a as NativeAsk));
     const offSettings = b.on("settings", () => setSettingsOpen(true));
+    const offView = b.on("view", (v) => setView(v as View));
+    // The pages' data (Services, Storage, System info…) for the AI context.
+    const offContext = b.on("context", (m) => {
+      const { section, data } = m as { section: string; data: unknown };
+      applyNativeContext(section, data);
+    });
     // Start data: what the native window sent before this page was loaded.
-    b.call<{ ask: NativeAsk | null; settings: boolean }>("assistant_init").then((init) => {
+    b.call<{ ask: NativeAsk | null; settings: boolean; context?: Record<string, unknown>; view?: View | null }>("assistant_init").then((init) => {
+      applyNativeContexts(init.context);
+      if (init.view) setView(init.view);
       if (init.ask) receive(init.ask);
       if (init.settings) setSettingsOpen(true);
     });
     return () => {
       offAsk();
       offSettings();
+      offContext();
+      offView();
     };
   }, [receive]);
 
@@ -136,6 +148,7 @@ function AssistantApp() {
 }
 
 applyTheme(assistantInfo?.theme ?? "dark");
+pauseAnimationsWhenHidden();
 i18n.init().finally(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

@@ -219,6 +219,7 @@ impl Page {
         self.focus = summary.root.id;
         self.summary = Some(summary);
         self.largest = largest;
+        self.publish();
         self.volumes = if mock::enabled() {
             mock_admin::volumes()
         } else {
@@ -922,4 +923,28 @@ pub fn relabel(ui: &AppWindow) {
         }
         p.render(ui);
     });
+}
+
+impl Page {
+    /// The last scan for the AI assistant's context: the web keeps the root,
+    /// its children and the largest files (scanStore).
+    fn publish(&mut self) {
+        let Some(summary) = self.summary.clone() else {
+            return;
+        };
+        if !crate::assistant::is_open() {
+            return;
+        }
+        let top = self.children(summary.root.id);
+        let largest = &self.largest;
+        crate::assistant::context(
+            "storage",
+            || serde_json::json!({ "summary": summary, "topFolders": top, "largestFiles": largest }),
+        );
+    }
+}
+
+/// The Storage page's data for the AI assistant's context.
+pub fn publish_context() {
+    with(Page::publish);
 }

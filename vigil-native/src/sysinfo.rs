@@ -197,6 +197,7 @@ impl Page {
                 with(|p| {
                     p.inv_loading = false;
                     p.inventory = Some(Arc::new(mock_admin::inventory()));
+                    p.publish();
                     p.redraw();
                 });
             });
@@ -214,6 +215,7 @@ impl Page {
                         Ok(inv) => p.inventory = Some(inv),
                         Err(e) => p.inv_error = e,
                     }
+                    p.publish();
                     p.redraw();
                 });
             });
@@ -237,6 +239,7 @@ impl Page {
                             .unwrap_or_default();
                     }
                     p.health = Some(report);
+                    p.publish();
                     p.redraw();
                 });
             });
@@ -254,6 +257,7 @@ impl Page {
                         Ok(r) => p.health = Some(r),
                         Err(e) => p.health_error = e,
                     }
+                    p.publish();
                     p.redraw();
                 });
             });
@@ -644,6 +648,7 @@ pub fn on_health() {
         if let Some(r) = app_health::current(&p.ctx) {
             if !mock::enabled() {
                 p.health = Some(r);
+                p.publish();
                 p.redraw();
             }
         }
@@ -660,4 +665,23 @@ pub fn relabel(ui: &AppWindow) {
             p.lang_fr = vigil_core::i18n::is_fr();
         }
     });
+}
+
+impl Page {
+    /// The health check and the inventory for the AI assistant's context. The
+    /// assistant's page leaves private fields out, as the web version does.
+    fn publish(&self) {
+        if self.inventory.is_none() && self.health.is_none() {
+            return;
+        }
+        crate::assistant::context(
+            "system",
+            || serde_json::json!({ "inventory": self.inventory.as_deref(), "health": self.health }),
+        );
+    }
+}
+
+/// The System info page's data for the AI assistant's context.
+pub fn publish_context() {
+    with(|p| p.publish());
 }
