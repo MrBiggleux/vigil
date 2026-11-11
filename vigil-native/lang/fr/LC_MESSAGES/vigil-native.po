@@ -1,0 +1,245 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "APPLICATION"
+msgstr "APPLICATION"
+
+msgid "Activity"
+msgstr "Activité"
+
+msgid "All"
+msgstr "Toutes"
+
+msgid "All apps →"
+msgstr "Toutes les applications →"
+
+msgid "All {} of its processes will be closed. Unsaved work in {} will be lost."
+msgstr "Ses {} processus seront fermés. Le travail non enregistré dans {} sera perdu."
+
+msgid "Also empty the standby list"
+msgstr "Vider aussi la liste de réserve"
+
+msgid "Apps"
+msgstr "Applications"
+
+msgid "Background"
+msgstr "Arrière-plan"
+
+msgid "Biggest memory users"
+msgstr "Les plus gros consommateurs de mémoire"
+
+msgid "COMMAND LINE"
+msgstr "LIGNE DE COMMANDE"
+
+msgid "CPU"
+msgstr "PROC."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Coming soon in the native version. Meanwhile, this page is in the current version of Vigil."
+msgstr "Bientôt dans la version native. En attendant, cette page est dans la version actuelle de Vigil."
+
+msgid "Confirm"
+msgstr "Confirmer"
+
+msgid "DISK"
+msgstr "DISQUE"
+
+msgid "Disk"
+msgstr "Disque"
+
+msgid "End"
+msgstr "Arrêter"
+
+msgid "End task"
+msgstr "Fin de tâche"
+
+msgid "End {}?"
+msgstr "Arrêter {} ?"
+
+msgid "Free memory now"
+msgstr "Libérer maintenant"
+
+msgid "Freeing…"
+msgstr "Libération…"
+
+msgid "IDENTITY"
+msgstr "FICHE D'IDENTITÉ"
+
+msgid "Insights"
+msgstr "Constats"
+
+msgid "LANGUAGE"
+msgstr "LANGUE"
+
+msgid "LAST RUNS"
+msgstr "DERNIERS PASSAGES"
+
+msgid "LIVE MEASUREMENTS"
+msgstr "MESURES EN DIRECT"
+
+msgid "LIVE MODE"
+msgstr "MODE LIVE"
+
+msgid "Learn"
+msgstr "Comprendre"
+
+msgid "Live mode · Off"
+msgstr "Mode Live · Désactivé"
+
+msgid "Live mode · On"
+msgstr "Mode Live · Activé"
+
+msgid "Look for a description online"
+msgstr "Chercher une description en ligne"
+
+msgid "MEMORY"
+msgstr "MÉMOIRE"
+
+msgid "Memory"
+msgstr "Mémoire"
+
+msgid "Memory optimizer"
+msgstr "Optimiseur de mémoire"
+
+msgid "My apps"
+msgstr "Mes applications"
+
+msgid "NETWORK"
+msgstr "RÉSEAU"
+
+msgid "Needs Vigil to run as administrator."
+msgstr "Nécessite de lancer Vigil en administrateur."
+
+msgid "Network"
+msgstr "Réseau"
+
+msgid "No AI. When memory in use stays above the threshold for a minute, Vigil lightens idle apps, at most once every 12 minutes. It never closes an app. Each run is noted in Activity."
+msgstr "Sans IA. Quand la mémoire utilisée reste au-dessus du seuil pendant une minute, Vigil allège les applications inactives, au plus une fois toutes les 12 minutes. Il ne ferme jamais d'application. Chaque passage est noté dans l'Activité."
+
+msgid "No app matches “{}”."
+msgstr "Aucune application ne correspond à « {} »."
+
+msgid "Nothing worth your attention right now."
+msgstr "Rien qui mérite votre attention pour le moment."
+
+msgid "Open the current version"
+msgstr "Ouvrir la version actuelle"
+
+msgid "Optimize automatically when memory is high"
+msgstr "Optimiser automatiquement quand la mémoire est haute"
+
+msgid "Overview"
+msgstr "Vue d'ensemble"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "PROCESS"
+msgstr "PROCESSUS"
+
+msgid "PROCESSOR"
+msgstr "PROCESSEUR"
+
+msgid "Process {} will be closed immediately."
+msgstr "Le processus {} sera fermé immédiatement."
+
+msgid "Processor"
+msgstr "Processeur"
+
+msgid "Protected Windows processes are never ended."
+msgstr "Les processus protégés de Windows ne sont jamais arrêtés."
+
+msgid "Quietly, in the tray, so background checks and notifications keep working."
+msgstr "Discrètement, dans la zone de notification, pour que les vérifications et les notifications continuent."
+
+msgid "Refresh every"
+msgstr "Actualiser toutes les"
+
+msgid "STARTUP"
+msgstr "DÉMARRAGE"
+
+msgid "Search an app…"
+msgstr "Chercher une application…"
+
+msgid "Services"
+msgstr "Services"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "Shorter is more responsive; longer uses a little less CPU."
+msgstr "Plus court : plus réactif ; plus long : un peu moins de processeur."
+
+msgid "Show {} more processes"
+msgstr "Afficher {} processus de plus"
+
+msgid "Start Vigil with {}"
+msgstr "Démarrer Vigil avec {}"
+
+msgid "Storage"
+msgstr "Stockage"
+
+msgid "System info"
+msgstr "Infos système"
+
+msgid "The language of Vigil's screens and notifications."
+msgstr "La langue des écrans et des notifications de Vigil."
+
+msgid "These free memory for good, but stop something: Vigil only does them when you ask."
+msgstr "Ces actions libèrent de la mémoire pour de bon, mais arrêtent quelque chose : Vigil ne les fait que si vous le demandez."
+
+msgid "Threshold"
+msgstr "Seuil"
+
+msgid "Timeline"
+msgstr "Chronologie"
+
+msgid "Updates"
+msgstr "Mises à jour"
+
+msgid "VIRTUAL"
+msgstr "VIRTUELLE"
+
+msgid "Vigil asks Windows to take back the memory of apps idle for a few minutes. Their data moves to standby and comes back by itself when they need it: more room for what you are working on, at the cost of a short delay when an idle app wakes up. The app in front, Windows' processes and Vigil are never touched, and the optimizer cannot reduce what apps have reserved (virtual memory) or what an active app really uses: for that, see the real levers below."
+msgstr "Vigil demande à Windows de reprendre la mémoire des applications inactives depuis quelques minutes. Leurs données passent en réserve et reviennent d'elles-mêmes dès qu'elles en ont besoin : cela laisse plus de place à ce sur quoi vous travaillez, au prix d'un court délai quand une application inactive se réveille. L'application au premier plan, les processus de Windows et Vigil ne sont pas touchés, et l'optimiseur ne peut réduire ni ce que les applications ont réservé (mémoire virtuelle), ni ce qu'une application active utilise vraiment : pour cela, voyez les vrais leviers ci-dessous."
+
+msgid "Virtual memory"
+msgstr "Mémoire virtuelle"
+
+msgid "Virtual memory (committed)"
+msgstr "Mémoire virtuelle (validée)"
+
+msgid "WHAT REALLY FREES MEMORY"
+msgstr "CE QUI LIBÈRE VRAIMENT DE LA MÉMOIRE"
+
+msgid "Weekly report"
+msgstr "Bilan"
+
+msgid "What Vigil noticed"
+msgstr "Ce que Vigil a remarqué"
+
+msgid "Where your memory goes"
+msgstr "Où va votre mémoire vive"
+
+msgid "Who is using what"
+msgstr "Qui utilise quoi"
+
+msgid "Worth a look"
+msgstr "À vérifier"
+
+msgid "now"
+msgstr "maintenant"
+
+msgid "▶ Resume sorting"
+msgstr "▶ Reprendre le tri"
+
+msgid "❚❚ Pause sorting"
+msgstr "❚❚ Figer le tri"

@@ -27,9 +27,9 @@ pub fn init(app: &Ctx) {
 
 #[derive(Serialize)]
 pub struct LanguageView {
-    preference: Preference,
+    pub preference: Preference,
     /// The language in use once "system" is resolved.
-    resolved: Lang,
+    pub resolved: Lang,
 }
 
 pub fn language_get(app: Ctx) -> LanguageView {

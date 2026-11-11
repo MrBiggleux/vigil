@@ -1,0 +1,189 @@
+// Vigil with a native window (Slint): no web view, no IPC. The services
+// (vigil-app) run in the same process and the UI reads their state directly.
+//
+// No console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod chart;
+mod controller;
+mod fmt;
+mod host;
+mod icon;
+mod platform;
+mod prefs;
+
+use std::cell::RefCell;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+use slint::ComponentHandle;
+use vigil_app::{Ctx, ELEVATED_ARG, MINIMIZED_ARG};
+
+slint::include_modules!();
+
+thread_local! {
+    #[cfg(windows)]
+    static TRAY: RefCell<Option<platform::tray::Tray>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<AppWindow>> = const { RefCell::new(None) };
+}
+
+/// Picks the renderer before the window exists. Default: Slint's software
+/// renderer, which needs no GPU — the robust choice on virtual machines and
+/// remote desktops, and light on memory. `VIGIL_RENDERER=femtovg` uses
+/// OpenGL instead; `skia` if Slint was built with it.
+fn select_renderer() {
+    if std::env::var_os("SLINT_BACKEND").is_some() {
+        return; // Slint's own variable wins.
+    }
+    let renderer = std::env::var("VIGIL_RENDERER").unwrap_or_else(|_| "software".into());
+    let backend = match renderer.to_lowercase().as_str() {
+        "femtovg" | "gpu" | "opengl" => "winit-femtovg",
+        "skia" => "winit-skia",
+        "skia-software" => "winit-skia-software",
+        _ => "winit-software",
+    };
+    std::env::set_var("SLINT_BACKEND", backend);
+}
+
+pub(crate) fn show_window() {
+    WINDOW.with(|w| {
+        if let Some(ui) = w.borrow().as_ref() {
+            let _ = ui.show();
+            ui.window().set_minimized(false);
+            set_visible(true);
+        }
+    });
+}
+
+fn set_visible(on: bool) {
+    with_shared(|s| s.visible.store(on, Ordering::Relaxed));
+}
+
+thread_local! {
+    static SHARED: RefCell<Option<Arc<host::Shared>>> = const { RefCell::new(None) };
+}
+
+fn with_shared(f: impl FnOnce(&host::Shared)) {
+    SHARED.with(|s| {
+        if let Some(s) = s.borrow().as_ref() {
+            f(s)
+        }
+    });
+}
+
+pub(crate) fn set_tray_tooltip(_text: &str) {
+    #[cfg(windows)]
+    TRAY.with(|t| {
+        if let Some(t) = t.borrow().as_ref() {
+            t.set_tooltip(_text);
+        }
+    });
+}
+
+pub(crate) fn relabel_tray() {
+    #[cfg(windows)]
+    TRAY.with(|t| {
+        if let Some(t) = t.borrow().as_ref() {
+            t.relabel();
+        }
+    });
+}
+
+pub(crate) fn quit() {
+    vigil_app::shutdown();
+    let _ = slint::quit_event_loop();
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
+    if std::env::args().any(|a| a == ELEVATED_ARG) {
+        // The non-elevated copy is still closing: let it release the instance port.
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+    select_renderer();
+
+    let ui = AppWindow::new()?;
+    let weak = ui.as_weak();
+    // A second copy asks this one to show its window, then quits.
+    let already = platform::single_instance(!minimized, {
+        let weak = weak.clone();
+        move || {
+            let _ = weak.upgrade_in_event_loop(|_| show_window());
+        }
+    });
+    if already {
+        return Ok(());
+    }
+
+    let shared = Arc::new(host::Shared::default());
+    SHARED.with(|s| *s.borrow_mut() = Some(shared.clone()));
+    let ctx = Ctx::new(Arc::new(host::NativeHost {
+        shared: shared.clone(),
+        ui: weak.clone(),
+    }));
+    vigil_app::start(&ctx);
+    controller::install(ctx, &ui);
+
+    let has_tray = setup_tray();
+    // Closing the window keeps Vigil watching from the tray (where there is one).
+    ui.window().on_close_requested(move || {
+        if has_tray {
+            set_visible(false);
+            slint::CloseRequestResponse::HideWindow
+        } else {
+            quit();
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+
+    // The services need to know whether anyone is looking (they slow down
+    // and stop sending reports otherwise). Slint has no "minimized" event:
+    // check every two seconds, which costs nothing measurable.
+    let watch = slint::Timer::default();
+    watch.start(slint::TimerMode::Repeated, Duration::from_secs(2), {
+        let weak = weak.clone();
+        let shared = shared.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                let w = ui.window();
+                shared.visible.store(w.is_visible(), Ordering::Relaxed);
+                shared.minimized.store(w.is_minimized(), Ordering::Relaxed);
+            }
+        }
+    });
+
+    // For screenshots and tests: open on a given page (`VIGIL_VIEW=apps`).
+    if let Ok(view) = std::env::var("VIGIL_VIEW") {
+        ui.set_view(view.into());
+    }
+    WINDOW.with(|w| *w.borrow_mut() = Some(ui.clone_strong()));
+    if !(minimized && has_tray) {
+        ui.show()?;
+        set_visible(true);
+    }
+    shared.focused.store(true, Ordering::Relaxed);
+    slint::run_event_loop_until_quit()?;
+    WINDOW.with(|w| *w.borrow_mut() = None);
+    Ok(())
+}
+
+#[cfg(windows)]
+fn setup_tray() -> bool {
+    let tray = platform::tray::build(
+        || {
+            let _ = slint::invoke_from_event_loop(show_window);
+        },
+        || {
+            let _ = slint::invoke_from_event_loop(quit);
+        },
+    );
+    let ok = tray.is_some();
+    TRAY.with(|t| *t.borrow_mut() = tray);
+    ok
+}
+
+#[cfg(not(windows))]
+fn setup_tray() -> bool {
+    false
+}

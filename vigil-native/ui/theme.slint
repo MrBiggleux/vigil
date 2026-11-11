@@ -1,0 +1,83 @@
+// Design tokens, mirroring src/styles.css of the web version (dark and light
+// share every name). No colour is written anywhere else in the UI.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Follows the system, like the standard widgets (LineEdit, CheckBox) do,
+    // so both always agree.
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> bg: dark ? #0b0d12 : #f4f5f8;
+    out property <color> bg-elev: dark ? #12151c : #ffffff;
+    out property <color> sidebar: dark ? #0e1016 : #eceef3;
+    out property <color> surface: dark ? #ffffff09 : #ffffff;
+    out property <color> surface-hover: dark ? #ffffff0f : #f7f8fb;
+    out property <color> surface-2: dark ? #ffffff06 : #f4f6fa;
+    out property <color> border: dark ? #ffffff13 : #0f172a14;
+    out property <color> border-strong: dark ? #ffffff24 : #0f172a29;
+    out property <color> text: dark ? #e8eaf0 : #141824;
+    out property <color> text-2: dark ? #a3a9b8 : #4b5365;
+    out property <color> text-3: dark ? #6d7384 : #8a91a2;
+    out property <color> accent: dark ? #7c9cff : #4f6ef7;
+    out property <color> accent-2: dark ? #5eead4 : #0d9488;
+    out property <color> calm: dark ? #5eead4 : #0d9488;
+    out property <color> busy: dark ? #fbbf24 : #d97706;
+    out property <color> hot: dark ? #fb7185 : #e11d48;
+    out property <color> on-accent: #ffffff;
+    out property <color> scrim: #00000073;
+
+    // Measures (validated palette of the web version).
+    out property <color> m-cpu: dark ? #3987e5 : #2a78d6;
+    out property <color> m-memory: dark ? #199e70 : #1baf7a;
+    out property <color> m-disk: dark ? #d95926 : #eb6834;
+    out property <color> m-net: dark ? #c95fb0 : #c94f9b;
+    // Chart series: apps get 1–4, the whole PC is grey.
+    out property <color> series-1: dark ? #3987e5 : #2a78d6;
+    out property <color> series-2: dark ? #d95926 : #eb6834;
+    out property <color> series-3: dark ? #199e70 : #1baf7a;
+    out property <color> series-4: dark ? #c98500 : #eda100;
+    out property <color> series-total: dark ? #a3a9b8 : #6b7280;
+
+    out property <length> radius: 14px;
+    out property <length> radius-small: 9px;
+    out property <length> font-size: 13px;
+    out property <string> mono: "Cascadia Code";
+
+    // 0 = calm, 1 = busy, 2 = strained.
+    public pure function tone(level: int) -> color {
+        if level >= 2 { return hot; }
+        if level == 1 { return busy; }
+        return calm;
+    }
+
+    public pure function series(slot: int) -> color {
+        if slot == 1 { return series-1; }
+        if slot == 2 { return series-2; }
+        if slot == 3 { return series-3; }
+        if slot == 4 { return series-4; }
+        return series-total;
+    }
+
+    public pure function category(cat: string) -> color {
+        if cat == "browser" { return #7c9cff; }
+        if cat == "communication" { return #a78bfa; }
+        if cat == "office" { return #60a5fa; }
+        if cat == "development" { return #5eead4; }
+        if cat == "media" { return #f472b6; }
+        if cat == "security" { return #fbbf24; }
+        if cat == "system" { return #94a3b8; }
+        if cat == "background" { return #64748b; }
+        return #cbd5e1;
+    }
+
+    public pure function measure(key: string) -> color {
+        if key == "cpu" { return m-cpu; }
+        if key == "memory" { return m-memory; }
+        if key == "disk" { return m-disk; }
+        if key == "net" { return m-net; }
+        if key == "apps" { return accent; }
+        if key == "kernel" { return #a78bfa; }
+        if key == "free" { return dark ? #5eead438 : #0d948830; }
+        return #94a3b8;
+    }
+}

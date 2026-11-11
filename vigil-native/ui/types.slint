@@ -1,0 +1,103 @@
+// Data handed from Rust to the views. Text is already formatted and
+// translated by Rust (numbers, units, engine sentences).
+
+export struct Metric {
+    key: string,
+    title: string,
+    figure: string,
+    line1: string,
+    line2: string,
+    // Ring gauge fill, 0–1; negative = no ring (rates).
+    gauge: float,
+    tone: int,
+    chip: string,
+    spark: string,
+    help: string,
+}
+
+export struct Consumer {
+    key: string,
+    name: string,
+    category: string,
+    figures: string,
+    summary: string,
+    mem: float,
+    cpu: float,
+}
+
+export struct InsightRow {
+    title: string,
+    detail: string,
+    suggestion: string,
+    // 0 info, 1 warning, 2 critical
+    severity: int,
+    label: string,
+}
+
+export struct AppRow {
+    key: string,
+    name: string,
+    category: string,
+    count: int,
+    cpu: string,
+    mem: string,
+    virt: string,
+    disk: string,
+    net: string,
+    bar: float,
+    // Series colour slot in the chart (1–4), 0 = not charted.
+    slot: int,
+    background: string,
+    caution: bool,
+}
+
+export struct ProcRow {
+    pid: int,
+    name: string,
+    depth: int,
+    cpu: string,
+    mem: string,
+    net: string,
+    cmd: string,
+    tip: string,
+    has-children: bool,
+}
+
+export struct Field {
+    label: string,
+    value: string,
+}
+
+export struct Segment {
+    key: string,
+    label: string,
+    value: string,
+    help: string,
+    start: float,
+    size: float,
+}
+
+export struct MemApp {
+    name: string,
+    category: string,
+    figure: string,
+    phys: float,
+    virt: float,
+}
+
+export struct Lever {
+    key: string,
+    title: string,
+    size: string,
+    detail: string,
+    action: string,
+    tone: int,
+}
+
+export struct RunRow {
+    who: string,
+    live: bool,
+    text: string,
+    back: string,
+    when: string,
+}

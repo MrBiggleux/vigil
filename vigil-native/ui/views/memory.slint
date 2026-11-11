@@ -1,0 +1,272 @@
+import { ScrollView, CheckBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card, SectionTitle } from "../kit/card.slint";
+import { Pill } from "../kit/chip.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Toggle } from "../kit/toggle.slint";
+import { Select } from "../kit/select.slint";
+import { FillBar } from "../kit/fill-bar.slint";
+import { Modal } from "../kit/modal.slint";
+import { Segment, MemApp, Lever, RunRow } from "../types.slint";
+
+export component MemoryView inherits Rectangle {
+    in property <string> intro;
+    in property <[Segment]> segments;
+    in property <bool> has-commit;
+    in property <float> commit-fill;
+    in property <float> commit-marker;
+    in property <string> commit-reserved;
+    in property <string> commit-limit;
+    in property <string> commit-explain;
+    in property <int> commit-tone;
+    in property <[MemApp]> top;
+
+    // Optimizer
+    in property <bool> opt-running;
+    in property <bool> opt-admin;
+    in property <string> opt-freed;
+    in property <string> opt-change;
+    in property <float> opt-before;
+    in property <float> opt-after;
+    in property <[string]> opt-facts;
+    in-out property <bool> live-enabled;
+    in-out property <int> live-threshold-index;
+    in property <[string]> live-thresholds;
+    in property <[Lever]> levers;
+    in property <[RunRow]> runs;
+    in-out property <bool> purge;
+
+    callback free-now(bool);
+    callback live-changed(bool, int);
+    callback lever(string);
+
+    property <bool> lever-open;
+    property <string> lever-key;
+    property <string> lever-title;
+    property <string> lever-detail;
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding: 28px;
+            spacing: 18px;
+            Text { text: @tr("Memory"); color: Theme.text; font-size: 26px; font-weight: 600; }
+            Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; }
+
+            Card {
+                Text { text: @tr("Where your memory goes"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 10px;
+                    background: Theme.border;
+                    clip: true;
+                    for seg in root.segments: Rectangle {
+                        x: parent.width * seg.start;
+                        width: parent.width * seg.size;
+                        height: parent.height;
+                        background: Theme.measure(seg.key);
+                        animate x, width { duration: 600ms; easing: ease-out; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    for seg in root.segments: HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle { width: 12px; height: 12px; y: 4px; border-radius: 4px; background: Theme.measure(seg.key); }
+                        VerticalLayout {
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: seg.label; color: Theme.text; font-weight: 600; }
+                                Text { text: seg.value; color: Theme.text-2; }
+                            }
+                            Text { text: seg.help; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                if root.has-commit: Card {
+                    horizontal-stretch: 1;
+                    Text { text: @tr("Virtual memory (committed)"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                    Rectangle {
+                        height: 14px;
+                        FillBar { height: 14px; fill: root.commit-fill; tint: Theme.tone(root.commit-tone); }
+                        // Where RAM ends: beyond it, reservations can only live in the page file.
+                        Rectangle {
+                            x: parent.width * root.commit-marker - 1px;
+                            y: -5px;
+                            width: 2px;
+                            height: 24px;
+                            border-radius: 1px;
+                            background: Theme.text;
+                            opacity: 0.7;
+                        }
+                    }
+                    HorizontalLayout {
+                        Text { text: root.commit-reserved; color: Theme.text; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: root.commit-limit; color: Theme.text-2; }
+                    }
+                    Text { text: root.commit-explain; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    Text { text: @tr("Biggest memory users"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                    for a in root.top: VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { width: 8px; height: 8px; y: 5px; border-radius: 4px; background: Theme.category(a.category); }
+                            Text { text: a.name; color: Theme.text; overflow: elide; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: a.figure; color: Theme.text-2; }
+                        }
+                        Rectangle {
+                            height: 6px;
+                            FillBar { fill: a.virt; tint: Theme.m-memory.with-alpha(0.3); track: Theme.border; }
+                            FillBar { fill: a.phys; tint: Theme.m-memory; track: transparent; }
+                        }
+                    }
+                }
+            }
+
+            // Memory optimizer
+            Card {
+                HorizontalLayout {
+                    Text { text: @tr("Memory optimizer"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Pill {
+                        text: root.live-enabled ? @tr("Live mode · On") : @tr("Live mode · Off");
+                        tone: root.live-enabled ? Theme.calm : Theme.text-3;
+                    }
+                }
+                Text {
+                    text: @tr("Vigil asks Windows to take back the memory of apps idle for a few minutes. Their data moves to standby and comes back by itself when they need it: more room for what you are working on, at the cost of a short delay when an idle app wakes up. The app in front, Windows' processes and Vigil are never touched, and the optimizer cannot reduce what apps have reserved (virtual memory) or what an active app really uses: for that, see the real levers below.");
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Button {
+                        text: root.opt-running ? @tr("Freeing…") : @tr("Free memory now");
+                        kind: ButtonKind.primary;
+                        enabled: !root.opt-running;
+                        clicked => { root.free-now(root.purge); }
+                    }
+                    VerticalLayout {
+                        CheckBox {
+                            text: @tr("Also empty the standby list");
+                            enabled: root.opt-admin;
+                            checked <=> root.purge;
+                        }
+                        if !root.opt-admin: Text { text: @tr("Needs Vigil to run as administrator."); color: Theme.text-3; font-size: 12px; }
+                    }
+                }
+                if root.opt-freed != "": Rectangle {
+                    border-radius: 12px;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text { text: root.opt-freed; color: Theme.calm; font-size: 22px; font-weight: 600; }
+                            Text { text: root.opt-change; color: Theme.text-2; vertical-alignment: center; }
+                        }
+                        FillBar { fill: root.opt-before; tint: Theme.m-memory.with-alpha(0.4); }
+                        FillBar { fill: root.opt-after; tint: Theme.m-memory; }
+                        for f in root.opt-facts: Text { text: "· " + f; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                    }
+                }
+                SectionTitle { text: @tr("LIVE MODE"); }
+                Toggle {
+                    checked <=> root.live-enabled;
+                    title: @tr("Optimize automatically when memory is high");
+                    hint: @tr("No AI. When memory in use stays above the threshold for a minute, Vigil lightens idle apps, at most once every 12 minutes. It never closes an app. Each run is noted in Activity.");
+                    toggled(on) => { root.live-changed(on, root.live-threshold-index); }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: @tr("Threshold"); color: Theme.text-2; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Select {
+                        items: root.live-thresholds;
+                        current <=> root.live-threshold-index;
+                        selected(i) => { root.live-changed(root.live-enabled, i); }
+                    }
+                }
+                if root.levers.length > 0: SectionTitle { text: @tr("WHAT REALLY FREES MEMORY"); }
+                if root.levers.length > 0: Text {
+                    text: @tr("These free memory for good, but stop something: Vigil only does them when you ask.");
+                    color: Theme.text-2;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+                for l in root.levers: Rectangle {
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        Rectangle { width: 3px; border-radius: 2px; background: Theme.tone(l.tone); }
+                        VerticalLayout {
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: l.title; color: Theme.text; font-weight: 600; }
+                                Text { text: l.size; color: Theme.text-2; }
+                            }
+                            Text { text: l.detail; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            text: l.action;
+                            kind: ButtonKind.danger;
+                            clicked => {
+                                root.lever-key = l.key;
+                                root.lever-title = l.action + " — " + l.title;
+                                root.lever-detail = l.detail;
+                                root.lever-open = true;
+                            }
+                        }
+                    }
+                }
+                if root.runs.length > 0: SectionTitle { text: @tr("LAST RUNS"); }
+                for r in root.runs: HorizontalLayout {
+                    spacing: 10px;
+                    Pill { text: r.who; tone: r.live ? Theme.calm : Theme.text-3; }
+                    Text { text: r.text; color: Theme.text; font-size: 12.5px; vertical-alignment: center; }
+                    Text { text: r.back; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: r.when; color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+
+    Modal {
+        open <=> root.lever-open;
+        title: root.lever-title;
+        Text { text: root.lever-detail; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Button { text: @tr("Cancel"); clicked => { root.lever-open = false; } }
+            Button {
+                text: @tr("Confirm");
+                kind: ButtonKind.danger;
+                clicked => {
+                    root.lever-open = false;
+                    root.lever(root.lever-key);
+                }
+            }
+        }
+    }
+}

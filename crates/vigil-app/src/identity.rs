@@ -190,31 +190,31 @@ fn expired(d: &OnlineDescription, now: u64) -> bool {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageRef {
-    manager: String,
-    id: String,
-    name: String,
+    pub manager: String,
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppIdentity {
-    key: String,
-    name: String,
-    facts: Option<ExeFacts>,
+    pub key: String,
+    pub name: String,
+    pub facts: Option<ExeFacts>,
     /// Vigil's own description of this app, when it knows it.
-    catalog: Option<String>,
-    package: Option<PackageRef>,
-    package_description: Option<String>,
+    pub catalog: Option<String>,
+    pub package: Option<PackageRef>,
+    pub package_description: Option<String>,
     /// The package manager was already asked (even if it had nothing to say).
-    package_checked: bool,
-    online: Option<OnlineDescription>,
+    pub package_checked: bool,
+    pub online: Option<OnlineDescription>,
     /// What an online lookup would search, if anything is worth searching.
-    online_query: Option<String>,
-    synthesis: String,
-    caution: Option<Caution>,
+    pub online_query: Option<String>,
+    pub synthesis: String,
+    pub caution: Option<Caution>,
     /// Vigil, the package manager or the installed programs know it.
-    known: bool,
-    checked_ms: u64,
+    pub known: bool,
+    pub checked_ms: u64,
 }
 
 /// The app's main executable: its root process with the most memory.
@@ -440,8 +440,8 @@ pub fn identity_set_settings(settings: IdentitySettings, app: Ctx) -> IdentitySe
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityFlag {
-    key: String,
-    reason: String,
+    pub key: String,
+    pub reason: String,
 }
 
 fn flag_list(flags: &BTreeMap<String, String>) -> Vec<IdentityFlag> {

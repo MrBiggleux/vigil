@@ -1,0 +1,38 @@
+// A row of mutually exclusive choices.
+import { Theme } from "../theme.slint";
+
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    callback selected(int);
+    height: 30px;
+    border-radius: 10px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for item[i] in root.items: Rectangle {
+            border-radius: 7px;
+            min-width: t.preferred-width + 20px;
+            background: i == root.current ? Theme.surface-hover : transparent;
+            border-width: i == root.current ? 1px : 0;
+            border-color: Theme.border-strong;
+            t := Text {
+                text: item;
+                font-size: 12px;
+                color: i == root.current || ta.has-hover ? Theme.text : Theme.text-2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = i;
+                    root.selected(i);
+                }
+            }
+        }
+    }
+}

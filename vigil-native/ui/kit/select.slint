@@ -1,0 +1,77 @@
+// A drop-down list drawn by the app (themed), opening in a popup.
+import { Theme } from "../theme.slint";
+
+export component Select inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    callback selected(int);
+    height: 32px;
+    min-width: 220px;
+    border-radius: 9px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: popup-open ? Theme.accent : Theme.border-strong;
+    property <bool> popup-open: false;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        Text {
+            text: root.current >= 0 && root.current < root.items.length ? root.items[root.current] : "—";
+            color: Theme.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text { text: "▾"; color: Theme.text-3; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        Rectangle {
+            background: Theme.bg-elev;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #0000004d;
+            VerticalLayout {
+                padding: 5px;
+                for item[i] in root.items: Rectangle {
+                    height: 30px;
+                    border-radius: 7px;
+                    background: ita.has-hover ? Theme.surface-hover : transparent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Text {
+                            width: 14px;
+                            text: i == root.current ? "✓" : "";
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: item;
+                            color: Theme.text;
+                            font-weight: i == root.current ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+                    }
+                    ita := TouchArea {
+                        clicked => {
+                            root.current = i;
+                            root.selected(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

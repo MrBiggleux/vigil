@@ -1,0 +1,54 @@
+// A dialog over the window: a scrim and a centred card. Escape or a click on
+// the scrim closes it (the parent sets `open`).
+import { Theme } from "../theme.slint";
+
+export component Modal inherits Rectangle {
+    in-out property <bool> open;
+    in property <string> title;
+    in property <length> box-width: 460px;
+    callback closed();
+    visible: open;
+    background: Theme.scrim;
+    TouchArea {
+        clicked => {
+            root.open = false;
+            root.closed();
+        }
+    }
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.open = false;
+                root.closed();
+                return accept;
+            }
+            reject
+        }
+        box := Rectangle {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            width: min(root.box-width, root.width - 40px);
+            height: layout.preferred-height;
+            border-radius: 16px;
+            background: Theme.bg-elev;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000059;
+            // Swallow clicks so they don't reach the scrim.
+            TouchArea { }
+            layout := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 17px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                @children
+            }
+        }
+    }
+}

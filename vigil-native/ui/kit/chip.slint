@@ -1,0 +1,51 @@
+// A labelled status pill: colour never carries the meaning alone.
+import { Theme } from "../theme.slint";
+
+export component StatusChip inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.calm;
+    height: 20px;
+    width: label.preferred-width + 22px;
+    border-radius: 10px;
+    background: tone.with-alpha(0.16);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        alignment: center;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - 6px) / 2;
+            border-radius: 3px;
+            background: root.tone;
+        }
+        label := Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// A quiet tag (category, background activity…).
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.text-3;
+    height: 18px;
+    width: t.preferred-width + 14px;
+    border-radius: 9px;
+    background: tone.with-alpha(0.14);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.35);
+    t := Text {
+        text: root.text;
+        color: root.tone;
+        font-size: 10.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

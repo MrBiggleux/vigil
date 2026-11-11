@@ -1,0 +1,386 @@
+// Vigil's native window. The views get their data from Rust (src/ui.rs),
+// already formatted and translated; this file only lays things out.
+//
+// Astuce Slint : `in property` is set from Rust, `in-out property` can also be
+// changed by the UI (a toggle), and `callback` lets the UI call into Rust.
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "kit/button.slint";
+import { Modal } from "kit/modal.slint";
+import { Select } from "kit/select.slint";
+import { Segmented } from "kit/segmented.slint";
+import { Toggle } from "kit/toggle.slint";
+import { SectionTitle } from "kit/card.slint";
+import { ChartSeries } from "kit/line-chart.slint";
+import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow } from "types.slint";
+import { OverviewView } from "views/overview.slint";
+import { AppsView } from "views/apps.slint";
+import { MemoryView } from "views/memory.slint";
+
+export { Theme }
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <int> badge;
+    callback clicked();
+    height: 34px;
+    border-radius: 9px;
+    background: active ? Theme.accent.with-alpha(0.14) : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: active ? 1px : 0;
+    border-color: Theme.accent.with-alpha(0.3);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: root.active ? Theme.text : Theme.text-2;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.badge > 0: Rectangle {
+            y: (parent.height - 18px) / 2;
+            height: 18px;
+            width: max(18px, b.preferred-width + 10px);
+            border-radius: 9px;
+            background: Theme.accent;
+            b := Text { text: root.badge; color: Theme.on-accent; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Placeholder inherits Rectangle {
+    in property <string> title;
+    callback open-web();
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        padding: 40px;
+        Text { text: root.title; color: Theme.text; font-size: 24px; font-weight: 600; horizontal-alignment: center; }
+        Text {
+            text: @tr("Coming soon in the native version. Meanwhile, this page is in the current version of Vigil.");
+            color: Theme.text-2;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button { text: @tr("Open the current version"); clicked => { root.open-web(); } }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Vigil";
+    icon: @image-url("../../src-tauri/icons/32x32.png");
+    preferred-width: 1280px;
+    preferred-height: 860px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-size: Theme.font-size;
+
+    in-out property <string> view: "overview";
+    in property <int> unread;
+    in property <bool> live;
+    in property <string> live-label;
+
+    // Overview
+    in property <int> status;
+    in property <string> headline;
+    in property <string> subline;
+    in property <string> meta;
+    in property <[Metric]> metrics-a;
+    in property <[Metric]> metrics-b;
+    in property <[Consumer]> consumers;
+    in property <[InsightRow]> insights;
+
+    // Apps
+    in property <string> apps-intro;
+    in property <[AppRow]> apps;
+    in-out property <string> apps-query;
+    in-out property <int> apps-sort;
+    in-out property <int> apps-filter;
+    in property <bool> apps-paused;
+    in property <string> background-banner;
+    in property <string> chart-title;
+    in property <[ChartSeries]> chart;
+    in property <[string]> chart-ticks;
+    in property <string> chart-left;
+    in property <int> chart-points;
+    in-out property <string> expanded;
+    in property <string> d-summary;
+    in property <string> d-share;
+    in property <string> d-identity;
+    in property <string> d-caution;
+    in property <[Field]> d-fields;
+    in property <string> d-tip;
+    in property <bool> d-online-available;
+    in property <string> d-online;
+    in property <[ChartSeries]> d-cpu;
+    in property <[string]> d-cpu-ticks;
+    in property <[ChartSeries]> d-mem;
+    in property <[string]> d-mem-ticks;
+    in property <[ProcRow]> procs;
+    in property <int> procs-hidden;
+    in property <int> proc-sort: -1;
+    in property <bool> proc-desc;
+    in-out property <length> w-name: 200px;
+    in-out property <length> w-pid: 64px;
+    in-out property <length> w-cpu: 64px;
+    in-out property <length> w-mem: 84px;
+    in-out property <length> w-net: 84px;
+    in property <string> end-result;
+
+    // Memory
+    in property <string> memory-intro;
+    in property <[Segment]> segments;
+    in property <bool> has-commit;
+    in property <float> commit-fill;
+    in property <float> commit-marker;
+    in property <string> commit-reserved;
+    in property <string> commit-limit;
+    in property <string> commit-explain;
+    in property <int> commit-tone;
+    in property <[MemApp]> memory-top;
+    in property <bool> opt-running;
+    in property <bool> opt-admin;
+    in property <string> opt-freed;
+    in property <string> opt-change;
+    in property <float> opt-before;
+    in property <float> opt-after;
+    in property <[string]> opt-facts;
+    in-out property <bool> live-enabled;
+    in-out property <int> live-threshold-index;
+    in property <[string]> live-thresholds;
+    in property <[Lever]> levers;
+    in property <[RunRow]> runs;
+    in-out property <bool> purge;
+
+    // Settings
+    in-out property <bool> settings-open;
+    in property <[string]> languages;
+    in-out property <int> language-index;
+    in-out property <bool> autostart;
+    in-out property <int> interval-index;
+    in property <string> system-name;
+
+    callback navigate(string);
+    callback open-web();
+    callback apps-query-changed(string);
+    callback apps-sort-changed(int);
+    callback apps-filter-changed(int);
+    callback apps-toggle-pause();
+    callback expand(string);
+    callback proc-sort-changed(int);
+    callback widths-changed();
+    callback show-more-procs();
+    callback search-online();
+    callback end-processes(string, bool);
+    pure callback chart-tip(int, int) -> string;
+    pure callback chart-dot(int, int, int) -> float;
+    callback free-now(bool);
+    callback live-changed(bool, int);
+    callback lever(string);
+    callback language-changed(int);
+    callback autostart-changed(bool);
+    callback interval-changed(int);
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 220px;
+            background: Theme.sidebar;
+            border-width: 0;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 3px;
+                Text { text: "Vigil"; color: Theme.text; font-size: 20px; font-weight: 700; height: 44px; vertical-alignment: center; }
+                NavItem { text: @tr("Overview"); active: root.view == "overview"; clicked => { root.navigate("overview"); } }
+                NavItem { text: @tr("Apps"); active: root.view == "apps"; clicked => { root.navigate("apps"); } }
+                NavItem { text: @tr("Memory"); active: root.view == "memory"; clicked => { root.navigate("memory"); } }
+                NavItem { text: @tr("Storage"); active: root.view == "storage"; clicked => { root.navigate("storage"); } }
+                NavItem { text: @tr("Updates"); active: root.view == "updates"; clicked => { root.navigate("updates"); } }
+                NavItem { text: @tr("Services"); active: root.view == "services"; clicked => { root.navigate("services"); } }
+                NavItem { text: @tr("System info"); active: root.view == "system"; clicked => { root.navigate("system"); } }
+                NavItem { text: @tr("Insights"); active: root.view == "insights"; clicked => { root.navigate("insights"); } }
+                NavItem { text: @tr("Activity"); active: root.view == "activity"; badge: root.unread; clicked => { root.navigate("activity"); } }
+                NavItem { text: @tr("Timeline"); active: root.view == "timeline"; clicked => { root.navigate("timeline"); } }
+                NavItem { text: @tr("Weekly report"); active: root.view == "weekly"; clicked => { root.navigate("weekly"); } }
+                NavItem { text: @tr("Learn"); active: root.view == "learn"; clicked => { root.navigate("learn"); } }
+                Rectangle { vertical-stretch: 1; }
+                NavItem { text: @tr("Settings"); clicked => { root.settings-open = true; } }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    height: 28px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 8px; height: 8px; y: 10px; border-radius: 4px;
+                        background: root.live ? Theme.calm : Theme.text-3;
+                    }
+                    Text { text: root.live-label; color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Content: only the current view exists, the others are not laid out.
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.view == "overview": OverviewView {
+                status: root.status;
+                headline: root.headline;
+                subline: root.subline;
+                meta: root.meta;
+                metrics-a: root.metrics-a;
+                metrics-b: root.metrics-b;
+                consumers: root.consumers;
+                insights: root.insights;
+                open-apps => { root.navigate("apps"); }
+            }
+            if root.view == "apps": AppsView {
+                intro: root.apps-intro;
+                apps: root.apps;
+                query <=> root.apps-query;
+                sort <=> root.apps-sort;
+                filter <=> root.apps-filter;
+                paused: root.apps-paused;
+                background-banner: root.background-banner;
+                chart-title: root.chart-title;
+                chart: root.chart;
+                chart-ticks: root.chart-ticks;
+                chart-left: root.chart-left;
+                chart-points: root.chart-points;
+                expanded <=> root.expanded;
+                d-summary: root.d-summary;
+                d-share: root.d-share;
+                d-identity: root.d-identity;
+                d-caution: root.d-caution;
+                d-fields: root.d-fields;
+                d-tip: root.d-tip;
+                d-online-available: root.d-online-available;
+                d-online: root.d-online;
+                d-cpu: root.d-cpu;
+                d-cpu-ticks: root.d-cpu-ticks;
+                d-mem: root.d-mem;
+                d-mem-ticks: root.d-mem-ticks;
+                procs: root.procs;
+                procs-hidden: root.procs-hidden;
+                proc-sort: root.proc-sort;
+                proc-desc: root.proc-desc;
+                w-name <=> root.w-name;
+                w-pid <=> root.w-pid;
+                w-cpu <=> root.w-cpu;
+                w-mem <=> root.w-mem;
+                w-net <=> root.w-net;
+                end-result: root.end-result;
+                query-changed(q) => { root.apps-query-changed(q); }
+                sort-changed(i) => { root.apps-sort-changed(i); }
+                filter-changed(i) => { root.apps-filter-changed(i); }
+                toggle-pause => { root.apps-toggle-pause(); }
+                expand(k) => { root.expand(k); }
+                proc-sort-changed(c) => { root.proc-sort-changed(c); }
+                widths-changed => { root.widths-changed(); }
+                show-more-procs => { root.show-more-procs(); }
+                search-online => { root.search-online(); }
+                end-processes(p, t) => { root.end-processes(p, t); }
+                chart-tip(c, i) => { return root.chart-tip(c, i); }
+                chart-dot(c, k, i) => { return root.chart-dot(c, k, i); }
+            }
+            if root.view == "memory": MemoryView {
+                intro: root.memory-intro;
+                segments: root.segments;
+                has-commit: root.has-commit;
+                commit-fill: root.commit-fill;
+                commit-marker: root.commit-marker;
+                commit-reserved: root.commit-reserved;
+                commit-limit: root.commit-limit;
+                commit-explain: root.commit-explain;
+                commit-tone: root.commit-tone;
+                top: root.memory-top;
+                opt-running: root.opt-running;
+                opt-admin: root.opt-admin;
+                opt-freed: root.opt-freed;
+                opt-change: root.opt-change;
+                opt-before: root.opt-before;
+                opt-after: root.opt-after;
+                opt-facts: root.opt-facts;
+                live-enabled <=> root.live-enabled;
+                live-threshold-index <=> root.live-threshold-index;
+                live-thresholds: root.live-thresholds;
+                levers: root.levers;
+                runs: root.runs;
+                purge <=> root.purge;
+                free-now(p) => { root.free-now(p); }
+                live-changed(on, i) => { root.live-changed(on, i); }
+                lever(k) => { root.lever(k); }
+            }
+            if root.view != "overview" && root.view != "apps" && root.view != "memory": Placeholder {
+                title: root.view == "storage" ? @tr("Storage")
+                    : root.view == "updates" ? @tr("Updates")
+                    : root.view == "services" ? @tr("Services")
+                    : root.view == "system" ? @tr("System info")
+                    : root.view == "insights" ? @tr("Insights")
+                    : root.view == "activity" ? @tr("Activity")
+                    : root.view == "timeline" ? @tr("Timeline")
+                    : root.view == "weekly" ? @tr("Weekly report")
+                    : @tr("Learn");
+                open-web => { root.open-web(); }
+            }
+        }
+    }
+
+    Modal {
+        open <=> root.settings-open;
+        title: @tr("Settings");
+        box-width: 560px;
+        SectionTitle { text: @tr("LANGUAGE"); }
+        HorizontalLayout {
+            Text { text: @tr("The language of Vigil's screens and notifications."); color: Theme.text-3; font-size: 12px; vertical-alignment: center; wrap: word-wrap; }
+            Select {
+                items: root.languages;
+                current <=> root.language-index;
+                selected(i) => { root.language-changed(i); }
+            }
+        }
+        SectionTitle { text: @tr("STARTUP"); }
+        Toggle {
+            checked <=> root.autostart;
+            title: @tr("Start Vigil with {}", root.system-name);
+            hint: @tr("Quietly, in the tray, so background checks and notifications keep working.");
+            toggled(on) => { root.autostart-changed(on); }
+        }
+        SectionTitle { text: @tr("LIVE MEASUREMENTS"); }
+        HorizontalLayout {
+            VerticalLayout {
+                Text { text: @tr("Refresh every"); color: Theme.text; font-weight: 600; }
+                Text { text: @tr("Shorter is more responsive; longer uses a little less CPU."); color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+            }
+            Segmented {
+                items: ["1 s", "1.5 s", "3 s", "5 s"];
+                current <=> root.interval-index;
+                selected(i) => { root.interval-changed(i); }
+            }
+        }
+        SectionTitle { text: @tr("MEMORY"); }
+        Toggle {
+            checked <=> root.live-enabled;
+            title: @tr("Optimize automatically when memory is high");
+            hint: @tr("No AI. When memory in use stays above the threshold for a minute, Vigil lightens idle apps, at most once every 12 minutes. It never closes an app. Each run is noted in Activity.");
+            toggled(on) => { root.live-changed(on, root.live-threshold-index); }
+        }
+        HorizontalLayout {
+            Text { text: @tr("Threshold"); color: Theme.text-2; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Select {
+                items: root.live-thresholds;
+                current <=> root.live-threshold-index;
+                selected(i) => { root.live-changed(root.live-enabled, i); }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button { text: @tr("Close"); kind: ButtonKind.primary; clicked => { root.settings-open = false; } }
+        }
+    }
+}

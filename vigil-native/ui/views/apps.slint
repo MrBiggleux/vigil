@@ -1,0 +1,458 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card } from "../kit/card.slint";
+import { Pill } from "../kit/chip.slint";
+import { Button, ButtonKind } from "../kit/button.slint";
+import { Segmented } from "../kit/segmented.slint";
+import { Modal } from "../kit/modal.slint";
+import { LineChart, ChartSeries } from "../kit/line-chart.slint";
+import { AppRow, ProcRow, Field } from "../types.slint";
+
+// Column widths of the app list (fixed; the name takes the rest).
+component Num inherits Text {
+    in property <bool> strong;
+    width: 92px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    color: strong ? Theme.text : Theme.text-2;
+    font-weight: strong ? 600 : 400;
+    font-size: 13px;
+}
+
+// A header cell of the process table: click to sort, drag the right edge to resize.
+//
+// Astuce Slint : during a drag the handle moves with the column edge, so its
+// local mouse-x drifts; adding `absolute-position.x` gives the cursor's
+// position in the window, which stays put.
+component ProcHeader inherits Rectangle {
+    in property <string> text;
+    in property <bool> numeric;
+    in property <int> column;
+    in property <int> sort-column;
+    in property <bool> sort-desc;
+    in-out property <length> col-width;
+    callback sort(int);
+    callback resized();
+    width: col-width;
+    height: 28px;
+    property <length> start-width;
+    property <length> start-x;
+    HorizontalLayout {
+        alignment: root.numeric ? end : start;
+        spacing: 4px;
+        Text {
+            text: root.text;
+            color: root.sort-column == root.column || ta.has-hover ? Theme.text : Theme.text-3;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.sort-column == root.column: Text {
+            text: root.sort-desc ? "↓" : "↑";
+            color: Theme.accent;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.sort(root.column); }
+    }
+    grip := TouchArea {
+        x: parent.width - 4px;
+        width: 8px;
+        mouse-cursor: col-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.start-width = root.col-width;
+                root.start-x = self.absolute-position.x + self.mouse-x;
+            } else if e.kind == PointerEventKind.up {
+                root.resized();
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.col-width = max(48px, root.start-width + self.absolute-position.x + self.mouse-x - root.start-x);
+            }
+        }
+        Rectangle {
+            x: 3px;
+            width: 2px;
+            background: grip.has-hover || grip.pressed ? Theme.accent : transparent;
+        }
+    }
+}
+
+export component AppsView inherits Rectangle {
+    in property <string> intro;
+    in property <[AppRow]> apps;
+    in-out property <string> query;
+    in-out property <int> sort: 0;
+    in-out property <int> filter: 0;
+    in property <bool> paused;
+    in property <string> background-banner;
+    in property <string> chart-title;
+    in property <[ChartSeries]> chart;
+    in property <[string]> chart-ticks;
+    in property <string> chart-left;
+    in property <int> chart-points;
+    in-out property <string> expanded;
+
+    // Detail of the expanded app.
+    in property <string> d-summary;
+    in property <string> d-share;
+    in property <string> d-identity;
+    in property <string> d-caution;
+    in property <[Field]> d-fields;
+    in property <string> d-tip;
+    in property <bool> d-online-available;
+    in property <string> d-online;
+    in property <[ChartSeries]> d-cpu;
+    in property <[string]> d-cpu-ticks;
+    in property <[ChartSeries]> d-mem;
+    in property <[string]> d-mem-ticks;
+    in property <[ProcRow]> procs;
+    in property <int> procs-hidden;
+    in property <int> proc-sort: -1;
+    in property <bool> proc-desc;
+    in-out property <length> w-name: 200px;
+    in-out property <length> w-pid: 64px;
+    in-out property <length> w-cpu: 64px;
+    in-out property <length> w-mem: 84px;
+    in-out property <length> w-net: 84px;
+    in property <string> end-result;
+
+    callback query-changed(string);
+    callback sort-changed(int);
+    callback filter-changed(int);
+    callback toggle-pause();
+    callback expand(string);
+    callback proc-sort-changed(int);
+    callback widths-changed();
+    callback show-more-procs();
+    callback search-online();
+    callback end-processes(string, bool);
+    pure callback chart-tip(int, int) -> string;
+    pure callback chart-dot(int, int, int) -> float;
+
+    // Confirmation of an "end" action.
+    property <bool> confirm-open;
+    property <string> confirm-title;
+    property <string> confirm-detail;
+    property <string> confirm-pids;
+    property <bool> confirm-tree;
+
+    VerticalLayout {
+        padding: 28px;
+        padding-bottom: 0;
+        spacing: 14px;
+        Text { text: @tr("Apps"); color: Theme.text; font-size: 26px; font-weight: 600; }
+        Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 12px;
+            LineEdit {
+                width: 280px;
+                placeholder-text: @tr("Search an app…");
+                text <=> root.query;
+                edited(t) => { root.query-changed(t); }
+            }
+            Segmented {
+                items: [@tr("Memory"), @tr("Processor"), @tr("Virtual memory"), @tr("Disk"), @tr("Network")];
+                current <=> root.sort;
+                selected(i) => { root.sort-changed(i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: root.paused ? @tr("▶ Resume sorting") : @tr("❚❚ Pause sorting");
+                clicked => { root.toggle-pause(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Segmented {
+                items: [@tr("All"), @tr("My apps"), @tr("Background")];
+                current <=> root.filter;
+                selected(i) => { root.filter-changed(i); }
+            }
+        }
+        if root.background-banner != "": Rectangle {
+            border-radius: 10px;
+            background: Theme.busy.with-alpha(0.12);
+            border-width: 1px;
+            border-color: Theme.busy.with-alpha(0.4);
+            VerticalLayout {
+                padding: 12px;
+                Text { text: root.background-banner; color: Theme.text; wrap: word-wrap; }
+            }
+        }
+
+        ScrollView {
+            VerticalLayout {
+                spacing: 16px;
+                padding-bottom: 28px;
+                alignment: start;
+                Card {
+                    Text { text: root.chart-title; color: Theme.text; font-weight: 600; }
+                    LineChart {
+                        height: 210px;
+                        series: root.chart;
+                        ticks: root.chart-ticks;
+                        left-label: root.chart-left;
+                        right-label: @tr("now");
+                        points: root.chart-points;
+                        tip(i) => { return root.chart-tip(0, i); }
+                        dot(k, i) => { return root.chart-dot(0, k, i); }
+                    }
+                }
+
+                Card {
+                    inset: 8px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        height: 30px;
+                        Text { text: @tr("APPLICATION"); color: Theme.text-3; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                        Num { text: @tr("PROCESSOR"); font-size: 11px; strong: root.sort == 1; }
+                        Num { text: @tr("MEMORY"); font-size: 11px; strong: root.sort == 0; }
+                        Num { text: @tr("VIRTUAL"); font-size: 11px; strong: root.sort == 2; }
+                        Num { text: @tr("DISK"); font-size: 11px; strong: root.sort == 3; }
+                        Num { text: @tr("NETWORK"); font-size: 11px; strong: root.sort == 4; }
+                    }
+                    for app in root.apps: VerticalLayout {
+                        Rectangle {
+                            height: 44px;
+                            border-radius: 9px;
+                            background: rowta.has-hover || root.expanded == app.key ? Theme.surface-hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Text {
+                                    text: root.expanded == app.key ? "⌄" : "›";
+                                    color: Theme.text-3;
+                                    width: 12px;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 8px; height: 8px; y: (parent.height - 8px) / 2; border-radius: 4px;
+                                    background: Theme.category(app.category);
+                                }
+                                if app.slot > 0: Rectangle {
+                                    width: 12px; height: 3px; y: (parent.height - 3px) / 2; border-radius: 2px;
+                                    background: Theme.series(app.slot);
+                                }
+                                Text { text: app.name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                if app.count > 1: Pill { y: (parent.height - self.height) / 2; text: app.count; }
+                                if app.background != "": Pill { y: (parent.height - self.height) / 2; text: app.background; tone: Theme.busy; }
+                                if app.caution: Pill { y: (parent.height - self.height) / 2; text: @tr("Worth a look"); tone: Theme.busy; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Num { text: app.cpu; strong: root.sort == 1; }
+                                Num { text: app.mem; strong: root.sort == 0; }
+                                Num { text: app.virt; strong: root.sort == 2; }
+                                Num { text: app.disk; strong: root.sort == 3; }
+                                Num { text: app.net; strong: root.sort == 4; }
+                            }
+                            // Share of the leader, as a hairline under the name.
+                            Rectangle {
+                                x: 34px;
+                                y: parent.height - 2px;
+                                height: 2px;
+                                width: (parent.width - 46px) * app.bar;
+                                border-radius: 1px;
+                                background: Theme.accent.with-alpha(0.55);
+                                animate width { duration: 500ms; easing: ease-out; }
+                            }
+                            rowta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.expand(root.expanded == app.key ? "" : app.key); }
+                            }
+                        }
+                        if root.expanded == app.key: VerticalLayout {
+                            padding-left: 34px;
+                            padding-right: 12px;
+                            padding-top: 6px;
+                            padding-bottom: 16px;
+                            spacing: 12px;
+                            Text { text: root.d-summary; color: Theme.text; wrap: word-wrap; }
+
+                            // Identity card
+                            Rectangle {
+                                border-radius: 12px;
+                                background: Theme.surface-2;
+                                border-width: 1px;
+                                border-color: root.d-caution != "" ? Theme.busy.with-alpha(0.5) : Theme.border;
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: @tr("IDENTITY"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; }
+                                        if root.d-caution != "": Pill { text: @tr("Worth a look"); tone: Theme.busy; }
+                                    }
+                                    Text { text: root.d-identity; color: Theme.text; wrap: word-wrap; }
+                                    if root.d-caution != "": Text { text: root.d-caution; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                                    if root.d-online != "": Text { text: root.d-online; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                                    if root.d-tip != "": Text { text: "💡 " + root.d-tip; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                                    for f in root.d-fields: HorizontalLayout {
+                                        spacing: 10px;
+                                        Text { text: f.label; color: Theme.text-3; font-size: 12px; width: 130px; }
+                                        Text { text: f.value; color: Theme.text; font-size: 12.5px; overflow: elide; }
+                                    }
+                                    if root.d-online-available: HorizontalLayout {
+                                        alignment: start;
+                                        Button { text: @tr("Look for a description online"); small: true; clicked => { root.search-online(); } }
+                                    }
+                                }
+                            }
+                            Text { text: root.d-share; color: Theme.text-3; font-size: 12px; }
+
+                            HorizontalLayout {
+                                spacing: 16px;
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: @tr("Processor"); color: Theme.text; font-weight: 600; font-size: 12.5px; }
+                                    LineChart {
+                                        height: 150px;
+                                        series: root.d-cpu;
+                                        ticks: root.d-cpu-ticks;
+                                        left-label: root.chart-left;
+                                        right-label: @tr("now");
+                                        points: root.chart-points;
+                                        tip(i) => { return root.chart-tip(1, i); }
+                                        dot(k, i) => { return root.chart-dot(1, k, i); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: @tr("Memory"); color: Theme.text; font-weight: 600; font-size: 12.5px; }
+                                    LineChart {
+                                        height: 150px;
+                                        series: root.d-mem;
+                                        ticks: root.d-mem-ticks;
+                                        left-label: root.chart-left;
+                                        right-label: @tr("now");
+                                        points: root.chart-points;
+                                        tip(i) => { return root.chart-tip(2, i); }
+                                        dot(k, i) => { return root.chart-dot(2, k, i); }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Button {
+                                    text: @tr("End task");
+                                    kind: ButtonKind.danger;
+                                    clicked => {
+                                        root.confirm-title = @tr("End {}?", app.name);
+                                        root.confirm-detail = @tr("All {} of its processes will be closed. Unsaved work in {} will be lost.", app.count, app.name);
+                                        root.confirm-pids = "app";
+                                        root.confirm-tree = true;
+                                        root.confirm-open = true;
+                                    }
+                                }
+                                if root.end-result != "": Text { text: root.end-result; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+                            }
+
+                            // Process table
+                            Rectangle {
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
+                                VerticalLayout {
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
+                                        ProcHeader { text: @tr("PROCESS"); column: 0; col-width <=> root.w-name; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
+                                        ProcHeader { text: @tr("PID"); numeric: true; column: 1; col-width <=> root.w-pid; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
+                                        ProcHeader { text: @tr("CPU"); numeric: true; column: 2; col-width <=> root.w-cpu; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
+                                        ProcHeader { text: @tr("MEMORY"); numeric: true; column: 3; col-width <=> root.w-mem; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
+                                        ProcHeader { text: @tr("NETWORK"); numeric: true; column: 4; col-width <=> root.w-net; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
+                                        Text { text: @tr("COMMAND LINE"); color: Theme.text-3; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                                        Rectangle { width: 60px; }
+                                    }
+                                    for p[i] in root.procs: Rectangle {
+                                        height: 30px;
+                                        background: Math.mod(i, 2) == 0 ? Theme.surface : transparent;
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 12px;
+                                            Text {
+                                                // Rust indents the name in tree order (parents before their children).
+                                                width: root.w-name;
+                                                text: p.name;
+                                                color: Theme.text;
+                                                font-size: 12.5px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                            Text { width: root.w-pid; text: p.pid; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                            Text { width: root.w-cpu; text: p.cpu; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
+                                            Text { width: root.w-mem; text: p.mem; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
+                                            Text { width: root.w-net; text: p.net; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
+                                            Text { text: p.cmd; color: Theme.text-3; font-family: Theme.mono; font-size: 11.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                            Rectangle {
+                                                width: 60px;
+                                                Button {
+                                                    small: true;
+                                                    kind: ButtonKind.danger;
+                                                    text: @tr("End");
+                                                    clicked => {
+                                                        root.confirm-title = @tr("End {}?", p.name);
+                                                        root.confirm-detail = @tr("Process {} will be closed immediately.", p.pid);
+                                                        root.confirm-pids = p.pid;
+                                                        root.confirm-tree = false;
+                                                        root.confirm-open = true;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if root.procs-hidden > 0: Button {
+                                        kind: ButtonKind.link;
+                                        small: true;
+                                        text: @tr("Show {} more processes", root.procs-hidden);
+                                        clicked => { root.show-more-procs(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.apps.length == 0: Text {
+                        text: @tr("No app matches “{}”.", root.query);
+                        color: Theme.text-3;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    Modal {
+        open <=> root.confirm-open;
+        title: root.confirm-title;
+        Text {
+            text: root.confirm-detail + " " + @tr("Protected Windows processes are never ended.");
+            color: Theme.text-2;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Button { text: @tr("Cancel"); clicked => { root.confirm-open = false; } }
+            Button {
+                text: @tr("End");
+                kind: ButtonKind.danger;
+                clicked => {
+                    root.confirm-open = false;
+                    root.end-processes(root.confirm-pids, root.confirm-tree);
+                }
+            }
+        }
+    }
+}

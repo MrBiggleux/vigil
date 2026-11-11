@@ -1,0 +1,37 @@
+// Buttons: plain, primary (accent) and danger.
+import { Theme } from "../theme.slint";
+
+export enum ButtonKind { plain, primary, danger, link }
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <ButtonKind> kind: ButtonKind.plain;
+    in property <bool> enabled: true;
+    in property <bool> small: false;
+    callback clicked();
+    height: small ? 26px : 32px;
+    min-width: label.preferred-width + (small ? 18px : 26px);
+    border-radius: Theme.radius-small;
+    opacity: enabled ? 1 : 0.45;
+    background: kind == ButtonKind.primary ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : kind == ButtonKind.link ? transparent
+        : touch.has-hover && enabled ? Theme.surface-hover : Theme.surface;
+    border-width: kind == ButtonKind.primary || kind == ButtonKind.link ? 0 : 1px;
+    border-color: kind == ButtonKind.danger ? Theme.hot.with-alpha(0.5) : Theme.border-strong;
+    label := Text {
+        text: root.text;
+        font-size: root.small ? 12px : 13px;
+        font-weight: root.kind == ButtonKind.link ? 400 : 600;
+        color: root.kind == ButtonKind.primary ? Theme.on-accent
+            : root.kind == ButtonKind.danger ? Theme.hot
+            : root.kind == ButtonKind.link ? Theme.accent
+            : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

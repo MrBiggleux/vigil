@@ -271,12 +271,12 @@ fn run(app: &Ctx, trigger: Trigger, purge: bool) -> Option<Run> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimizerView {
-    settings: LiveSettings,
-    elevated: bool,
-    running: bool,
-    runs: Vec<Run>,
-    levers: Vec<Lever>,
-    commit_pct: Option<f64>,
+    pub settings: LiveSettings,
+    pub elevated: bool,
+    pub running: bool,
+    pub runs: Vec<Run>,
+    pub levers: Vec<Lever>,
+    pub commit_pct: Option<f64>,
 }
 
 pub fn optimizer_state(app: Ctx, state: &OptimizerState) -> OptimizerView {
