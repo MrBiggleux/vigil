@@ -1,22 +1,56 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { Card } from "../kit/card.slint";
-import { Pill } from "../kit/chip.slint";
+import { Card, CardTitle } from "../kit/card.slint";
+import { Pill, Count } from "../kit/chip.slint";
 import { Button, ButtonKind } from "../kit/button.slint";
 import { Segmented } from "../kit/segmented.slint";
 import { Modal } from "../kit/modal.slint";
+import { Icon } from "../kit/icon.slint";
+import { InfoTip } from "../kit/info-tip.slint";
 import { LineChart, ChartSeries } from "../kit/line-chart.slint";
 import { AppRow, ProcRow, Field } from "../types.slint";
 
-// Column widths of the app list (fixed; the name takes the rest).
+// Width of each figure column of the app list (processor, memory, virtual,
+// disk, network), and the gap between columns.
+global Cols {
+    out property <length> w: 100px;
+    out property <length> gap: 12px;
+}
+
 component Num inherits Text {
     in property <bool> strong;
-    width: 92px;
+    width: Cols.w;
     horizontal-alignment: right;
     vertical-alignment: center;
     color: strong ? Theme.text : Theme.text-2;
     font-weight: strong ? 600 : 400;
-    font-size: 13px;
+}
+
+// A column header of the app list: the measure's dot, its name, an ⓘ.
+component NumHead inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> dot;
+    in property <bool> hollow;
+    in property <string> help;
+    in property <bool> strong;
+    width: Cols.w;
+    alignment: end;
+    spacing: 5px;
+    Rectangle {
+        width: 8px; height: 8px; y: (parent.height - 8px) / 2; border-radius: 4px;
+        background: root.hollow ? transparent : root.dot;
+        border-width: root.hollow ? 2px : 0;
+        border-color: root.dot;
+    }
+    Text {
+        text: root.text;
+        color: root.strong ? Theme.text : Theme.text-3;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        vertical-alignment: center;
+    }
+    if root.help != "": InfoTip { y: (parent.height - 16px) / 2; text: root.help; }
 }
 
 // A header cell of the process table: click to sort, drag the right edge to resize.
@@ -34,7 +68,7 @@ component ProcHeader inherits Rectangle {
     callback sort(int);
     callback resized();
     width: col-width;
-    height: 28px;
+    height: 30px;
     property <length> start-width;
     property <length> start-x;
     HorizontalLayout {
@@ -43,9 +77,9 @@ component ProcHeader inherits Rectangle {
         Text {
             text: root.text;
             color: root.sort-column == root.column || ta.has-hover ? Theme.text : Theme.text-3;
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 600;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.6px;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -61,8 +95,8 @@ component ProcHeader inherits Rectangle {
         clicked => { root.sort(root.column); }
     }
     grip := TouchArea {
-        x: parent.width - 4px;
-        width: 8px;
+        x: parent.width + 3px;
+        width: 6px;
         mouse-cursor: col-resize;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
@@ -74,15 +108,86 @@ component ProcHeader inherits Rectangle {
         }
         moved => {
             if self.pressed {
-                root.col-width = max(48px, root.start-width + self.absolute-position.x + self.mouse-x - root.start-x);
+                root.col-width = clamp(root.start-width + self.absolute-position.x + self.mouse-x - root.start-x, 48px, 900px);
             }
         }
         Rectangle {
-            x: 3px;
+            x: 2px;
+            y: 4px;
             width: 2px;
-            background: grip.has-hover || grip.pressed ? Theme.accent : transparent;
+            height: parent.height - 8px;
+            border-radius: 1px;
+            background: grip.has-hover || grip.pressed ? Theme.accent : ta.has-hover ? Theme.border-strong : transparent;
         }
     }
+}
+
+// One app of the list. Rows are placed by hand (y from their rank), so a
+// change of order slides them to their new place instead of jumping.
+component AppLine inherits Rectangle {
+    in property <AppRow> app;
+    in property <bool> open;
+    in property <int> sort;
+    callback toggle();
+    height: 46px;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: Cols.gap;
+        name-cell := Rectangle {
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 9px;
+                padding-bottom: 6px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    source: root.open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron.svg");
+                    tint: Theme.text-3;
+                }
+                Rectangle {
+                    width: 8px; height: 8px; y: (parent.height - 8px) / 2; border-radius: 3px;
+                    background: Theme.category(root.app.category);
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if root.app.slot > 0: Rectangle {
+                        width: 10px; height: 3px; y: (parent.height - 3px) / 2; border-radius: 2px;
+                        background: Theme.series(root.app.slot);
+                    }
+                    Text { text: root.app.name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    if root.app.count > 1: Count { y: (parent.height - self.height) / 2; value: root.app.count; }
+                    if root.app.background != "": Pill { y: (parent.height - self.height) / 2; text: root.app.background; tone: root.app.managed ? Theme.busy : Theme.text-3; }
+                    if root.app.caution: Pill { y: (parent.height - self.height) / 2; text: @tr("Worth a look"); tone: Theme.busy; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            // Share of the leader, as a hairline under the name.
+            Rectangle {
+                x: 33px;
+                y: parent.height - 2px;
+                height: 2px;
+                width: (parent.width - 33px) * clamp(root.app.bar, 0, 1);
+                border-radius: 1px;
+                // Alpha in the colours rather than `opacity`: an opacity makes
+                // the renderer draw the bar in a layer of its own at every frame.
+                background: @linear-gradient(90deg, Theme.accent.with-alpha(0.55) 0%, Theme.accent-2.with-alpha(0.55) 100%);
+                animate width { duration: 280ms; easing: ease-out; }
+            }
+        }
+        Num { text: root.app.cpu; strong: root.sort == 1; }
+        Num { text: root.app.mem; strong: root.sort == 0; }
+        Num { text: root.app.virt; strong: root.sort == 2; }
+        Num { text: root.app.disk; strong: root.sort == 3; width: 96px; }
+        Num { text: root.app.net; strong: root.sort == 4; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+    out property <bool> hovered: ta.has-hover;
 }
 
 export component AppsView inherits Rectangle {
@@ -99,8 +204,11 @@ export component AppsView inherits Rectangle {
     in property <string> chart-left;
     in property <int> chart-points;
     in-out property <string> expanded;
+    in property <int> expanded-rank: -1;
 
     // Detail of the expanded app.
+    in property <string> d-name;
+    in property <int> d-count;
     in property <string> d-summary;
     in property <string> d-share;
     in property <string> d-identity;
@@ -134,6 +242,7 @@ export component AppsView inherits Rectangle {
     callback show-more-procs();
     callback search-online();
     callback end-processes(string, bool);
+    callback ask-ai();
     pure callback chart-tip(int, int) -> string;
     pure callback chart-dot(int, int, int) -> float;
 
@@ -144,164 +253,255 @@ export component AppsView inherits Rectangle {
     property <string> confirm-pids;
     property <bool> confirm-tree;
 
-    VerticalLayout {
-        padding: 28px;
-        padding-bottom: 0;
-        spacing: 14px;
-        Text { text: @tr("Apps"); color: Theme.text; font-size: 26px; font-weight: 600; }
-        Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; }
-        HorizontalLayout {
-            spacing: 12px;
-            LineEdit {
-                width: 280px;
-                placeholder-text: @tr("Search an app…");
-                text <=> root.query;
-                edited(t) => { root.query-changed(t); }
-            }
-            Segmented {
-                items: [@tr("Memory"), @tr("Processor"), @tr("Virtual memory"), @tr("Disk"), @tr("Network")];
-                current <=> root.sort;
-                selected(i) => { root.sort-changed(i); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Button {
-                text: root.paused ? @tr("▶ Resume sorting") : @tr("❚❚ Pause sorting");
-                clicked => { root.toggle-pause(); }
-            }
-        }
-        HorizontalLayout {
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> row-h: 46px;
+    // The detail stays where it was while it closes (the rank is gone by then).
+    property <int> shown-rank: -1;
+    property <bool> open: root.expanded != "" && root.expanded-rank >= 0;
+    changed expanded-rank => {
+        if self.expanded-rank >= 0 { self.shown-rank = self.expanded-rank; }
+    }
+    property <length> detail-h: root.open ? detail.preferred-height : 0;
+    animate detail-h { duration: 240ms; easing: ease-out; }
+
+    ScrollView {
+        VerticalLayout {
             alignment: start;
-            Segmented {
-                items: [@tr("All"), @tr("My apps"), @tr("Background")];
-                current <=> root.filter;
-                selected(i) => { root.filter-changed(i); }
-            }
-        }
-        if root.background-banner != "": Rectangle {
-            border-radius: 10px;
-            background: Theme.busy.with-alpha(0.12);
-            border-width: 1px;
-            border-color: Theme.busy.with-alpha(0.4);
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
             VerticalLayout {
-                padding: 12px;
-                Text { text: root.background-banner; color: Theme.text; wrap: word-wrap; }
+                spacing: 6px;
+                Text { text: @tr("Apps"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; max-width: 720px; }
             }
-        }
-
-        ScrollView {
             VerticalLayout {
-                spacing: 16px;
-                padding-bottom: 28px;
-                alignment: start;
-                Card {
-                    Text { text: root.chart-title; color: Theme.text; font-weight: 600; }
-                    LineChart {
-                        height: 210px;
-                        series: root.chart;
-                        ticks: root.chart-ticks;
-                        left-label: root.chart-left;
-                        right-label: @tr("now");
-                        points: root.chart-points;
-                        tip(i) => { return root.chart-tip(0, i); }
-                        dot(k, i) => { return root.chart-dot(0, k, i); }
-                    }
-                }
-
-                Card {
-                    inset: 8px;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        height: 30px;
-                        Text { text: @tr("APPLICATION"); color: Theme.text-3; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-                        Num { text: @tr("PROCESSOR"); font-size: 11px; strong: root.sort == 1; }
-                        Num { text: @tr("MEMORY"); font-size: 11px; strong: root.sort == 0; }
-                        Num { text: @tr("VIRTUAL"); font-size: 11px; strong: root.sort == 2; }
-                        Num { text: @tr("DISK"); font-size: 11px; strong: root.sort == 3; }
-                        Num { text: @tr("NETWORK"); font-size: 11px; strong: root.sort == 4; }
-                    }
-                    for app in root.apps: VerticalLayout {
-                        Rectangle {
-                            height: 44px;
-                            border-radius: 9px;
-                            background: rowta.has-hover || root.expanded == app.key ? Theme.surface-hover : transparent;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 8px;
-                                Text {
-                                    text: root.expanded == app.key ? "⌄" : "›";
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    // Search box.
+                    Rectangle {
+                        width: 340px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: search.has-focus ? Theme.accent.with-alpha(0.6) : Theme.border;
+                        animate border-color { duration: 150ms; }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 8px;
+                            Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; source: @image-url("../icons/search.svg"); tint: Theme.text-3; }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                if root.query == "": Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: @tr("Search an app…");
                                     color: Theme.text-3;
-                                    width: 12px;
                                     vertical-alignment: center;
                                 }
-                                Rectangle {
-                                    width: 8px; height: 8px; y: (parent.height - 8px) / 2; border-radius: 4px;
-                                    background: Theme.category(app.category);
+                                search := TextInput {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text <=> root.query;
+                                    color: Theme.text;
+                                    selection-background-color: Theme.accent.with-alpha(0.35);
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.query-changed(self.text); }
                                 }
-                                if app.slot > 0: Rectangle {
-                                    width: 12px; height: 3px; y: (parent.height - 3px) / 2; border-radius: 2px;
-                                    background: Theme.series(app.slot);
-                                }
-                                Text { text: app.name; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                                if app.count > 1: Pill { y: (parent.height - self.height) / 2; text: app.count; }
-                                if app.background != "": Pill { y: (parent.height - self.height) / 2; text: app.background; tone: Theme.busy; }
-                                if app.caution: Pill { y: (parent.height - self.height) / 2; text: @tr("Worth a look"); tone: Theme.busy; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Num { text: app.cpu; strong: root.sort == 1; }
-                                Num { text: app.mem; strong: root.sort == 0; }
-                                Num { text: app.virt; strong: root.sort == 2; }
-                                Num { text: app.disk; strong: root.sort == 3; }
-                                Num { text: app.net; strong: root.sort == 4; }
-                            }
-                            // Share of the leader, as a hairline under the name.
-                            Rectangle {
-                                x: 34px;
-                                y: parent.height - 2px;
-                                height: 2px;
-                                width: (parent.width - 46px) * app.bar;
-                                border-radius: 1px;
-                                background: Theme.accent.with-alpha(0.55);
-                                animate width { duration: 500ms; easing: ease-out; }
-                            }
-                            rowta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.expand(root.expanded == app.key ? "" : app.key); }
                             }
                         }
-                        if root.expanded == app.key: VerticalLayout {
-                            padding-left: 34px;
-                            padding-right: 12px;
-                            padding-top: 6px;
-                            padding-bottom: 16px;
-                            spacing: 12px;
-                            Text { text: root.d-summary; color: Theme.text; wrap: word-wrap; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Segmented {
+                        y: 1px;
+                        items: [@tr("Memory"), @tr("Processor"), @tr("Virtual memory"), @tr("Disk"), @tr("Network")];
+                        current <=> root.sort;
+                        selected(i) => { root.sort-changed(i); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: root.paused ? @tr("▶ Resume sorting") : @tr("❚❚ Pause sorting");
+                        clicked => { root.toggle-pause(); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        items: [@tr("All"), @tr("My apps"), @tr("Background")];
+                        current <=> root.filter;
+                        selected(i) => { root.filter-changed(i); }
+                    }
+                }
+            }
+            if root.background-banner != "": Rectangle {
+                border-radius: 12px;
+                background: Theme.busy.with-alpha(0.10);
+                border-width: 1px;
+                border-color: Theme.busy.with-alpha(0.4);
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 16px;
+                    spacing: 12px;
+                    Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.busy; }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: root.background-banner; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                        Text {
+                            text: @tr("Started by IT or by Windows: you usually can't stop it. Vigil notes it in Activity, and the weekly report sums it up.");
+                            color: Theme.text-2;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                gap: 8px;
+                CardTitle { text: root.chart-title; }
+                Text {
+                    text: @tr("The whole PC and the 4 biggest apps, since Vigil opened (10 minutes at most). Hover to compare.");
+                    color: Theme.text-2;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                LineChart {
+                    height: 220px;
+                    series: root.chart;
+                    ticks: root.chart-ticks;
+                    left-label: root.chart-left;
+                    right-label: @tr("now");
+                    points: root.chart-points;
+                    tip(i) => { return root.chart-tip(0, i); }
+                    dot(k, i) => { return root.chart-dot(0, k, i); }
+                }
+            }
+
+            Card {
+                inset: 6px;
+                inset-x: 6px;
+                gap: 0;
+                // Header
+                Rectangle {
+                    height: 40px;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: Cols.gap;
+                        Text { text: @tr("APPLICATION"); color: Theme.text-3; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-stretch: 1; }
+                        NumHead { text: @tr("PROCESSOR"); dot: Theme.m-cpu; strong: root.sort == 1; help: @tr("The share of the whole processor this app uses right now."); }
+                        NumHead { text: @tr("MEMORY"); dot: Theme.m-memory; strong: root.sort == 0; help: @tr("Physical memory used by the app and its helper processes (private working set): the same figure as Task Manager."); }
+                        NumHead { text: @tr("VIRTUAL"); dot: Theme.m-memory; hollow: true; strong: root.sort == 2; help: @tr("Memory the app has reserved. It counts against the virtual memory limit, even when it isn't in RAM."); }
+                        NumHead { text: @tr("DISK"); dot: Theme.m-disk; strong: root.sort == 3; width: 96px; help: @tr("Data read from and written to disk each second."); }
+                        NumHead { text: @tr("NETWORK"); dot: Theme.m-net; strong: root.sort == 4; help: @tr("Data received and sent each second."); }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                }
+                // Rows, positioned by rank; the open app's detail slides in under it.
+                Rectangle {
+                    height: root.apps.length * root.row-h + root.detail-h;
+                    // The open app: one tinted block for its row and its detail.
+                    if root.shown-rank >= 0 && (root.open || root.detail-h > 0): Rectangle {
+                        y: root.shown-rank * root.row-h;
+                        height: root.row-h + root.detail-h;
+                        border-radius: 10px;
+                        background: Theme.surface-hover;
+                    }
+                    for app in root.apps: AppLine {
+                        property <bool> is-open: root.expanded == app.key;
+                        y: app.rank * root.row-h + (root.shown-rank >= 0 && app.rank > root.shown-rank ? root.detail-h : 0);
+                        animate y { duration: 320ms; easing: cubic-bezier(0.25, 0.9, 0.3, 1); }
+                        app: app;
+                        open: self.is-open;
+                        sort: root.sort;
+                        background: !self.is-open && self.hovered ? Theme.surface-hover : transparent;
+                        border-radius: 10px;
+                        toggle => { root.expand(self.is-open ? "" : app.key); }
+                    }
+                    Rectangle {
+                        visible: root.shown-rank >= 0;
+                        y: (root.shown-rank + 1) * root.row-h;
+                        height: root.detail-h;
+                        clip: true;
+                        detail := VerticalLayout {
+                            height: self.preferred-height;
+                            y: 0;
+                            padding-top: 4px;
+                            padding-right: 18px;
+                            padding-bottom: 18px;
+                            padding-left: 47px;
+                            spacing: 10px;
+                            alignment: start;
+                            HorizontalLayout {
+                                spacing: 16px;
+                                Text { text: root.d-summary; color: Theme.text; font-weight: 500; wrap: word-wrap; horizontal-stretch: 1; }
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    Icon { y: 3px; width: 13px; height: 13px; source: @image-url("../icons/sparkle.svg"); tint: Theme.accent; }
+                                    Text {
+                                        text: @tr("Ask AI about {}", root.d-name);
+                                        color: Theme.accent;
+                                        font-size: 12.5px;
+                                        font-weight: 600;
+                                        TouchArea { mouse-cursor: pointer; clicked => { root.ask-ai(); } }
+                                    }
+                                }
+                            }
+                            if root.d-tip != "": Rectangle {
+                                border-radius: 8px;
+                                background: Theme.accent.with-alpha(0.09);
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    padding-left: 10px;
+                                    spacing: 8px;
+                                    Icon { width: 15px; height: 15px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: Theme.accent; }
+                                    Text { text: root.d-tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                                }
+                            }
 
                             // Identity card
                             Rectangle {
                                 border-radius: 12px;
-                                background: Theme.surface-2;
+                                background: Theme.surface;
                                 border-width: 1px;
                                 border-color: root.d-caution != "" ? Theme.busy.with-alpha(0.5) : Theme.border;
                                 VerticalLayout {
                                     padding: 14px;
+                                    padding-left: 16px;
+                                    padding-right: 16px;
                                     spacing: 8px;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        Text { text: @tr("IDENTITY"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; }
+                                        Text { text: @tr("IDENTITY"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; vertical-alignment: center; }
                                         if root.d-caution != "": Pill { text: @tr("Worth a look"); tone: Theme.busy; }
+                                        Rectangle { horizontal-stretch: 1; }
                                     }
                                     Text { text: root.d-identity; color: Theme.text; wrap: word-wrap; }
-                                    if root.d-caution != "": Text { text: root.d-caution; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                                    if root.d-caution != "": Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.busy.with-alpha(0.08);
+                                        border-width: 1px;
+                                        border-color: Theme.busy.with-alpha(0.4);
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            Text { text: root.d-caution; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                                        }
+                                    }
                                     if root.d-online != "": Text { text: root.d-online; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
-                                    if root.d-tip != "": Text { text: "💡 " + root.d-tip; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
                                     for f in root.d-fields: HorizontalLayout {
                                         spacing: 10px;
-                                        Text { text: f.label; color: Theme.text-3; font-size: 12px; width: 130px; }
-                                        Text { text: f.value; color: Theme.text; font-size: 12.5px; overflow: elide; }
+                                        Text { text: f.label; color: Theme.text-3; font-size: 12px; width: 130px; vertical-alignment: center; }
+                                        Text { text: f.value; color: Theme.text; font-size: 12.5px; overflow: elide; vertical-alignment: center; }
                                     }
                                     if root.d-online-available: HorizontalLayout {
                                         alignment: start;
+                                        padding-top: 2px;
                                         Button { text: @tr("Look for a description online"); small: true; clicked => { root.search-online(); } }
                                     }
                                 }
@@ -312,9 +512,13 @@ export component AppsView inherits Rectangle {
                                 spacing: 16px;
                                 VerticalLayout {
                                     spacing: 4px;
-                                    Text { text: @tr("Processor"); color: Theme.text; font-weight: 600; font-size: 12.5px; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-cpu; }
+                                        Text { text: @tr("Processor"); color: Theme.text; font-weight: 600; font-size: 13px; }
+                                    }
                                     LineChart {
-                                        height: 150px;
+                                        height: 160px;
                                         series: root.d-cpu;
                                         ticks: root.d-cpu-ticks;
                                         left-label: root.chart-left;
@@ -326,9 +530,13 @@ export component AppsView inherits Rectangle {
                                 }
                                 VerticalLayout {
                                     spacing: 4px;
-                                    Text { text: @tr("Memory"); color: Theme.text; font-weight: 600; font-size: 12.5px; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-memory; }
+                                        Text { text: @tr("Memory"); color: Theme.text; font-weight: 600; font-size: 13px; }
+                                    }
                                     LineChart {
-                                        height: 150px;
+                                        height: 160px;
                                         series: root.d-mem;
                                         ticks: root.d-mem-ticks;
                                         left-label: root.chart-left;
@@ -342,12 +550,14 @@ export component AppsView inherits Rectangle {
 
                             HorizontalLayout {
                                 spacing: 12px;
+                                alignment: start;
                                 Button {
                                     text: @tr("End task");
-                                    kind: ButtonKind.danger;
+                                    kind: ButtonKind.danger-ghost;
+                                    small: true;
                                     clicked => {
-                                        root.confirm-title = @tr("End {}?", app.name);
-                                        root.confirm-detail = @tr("All {} of its processes will be closed. Unsaved work in {} will be lost.", app.count, app.name);
+                                        root.confirm-title = @tr("End {}?", root.d-name);
+                                        root.confirm-detail = @tr("All {} of its processes will be closed. Unsaved work in {} will be lost.", root.d-count, root.d-name);
                                         root.confirm-pids = "app";
                                         root.confirm-tree = true;
                                         root.confirm-open = true;
@@ -372,35 +582,39 @@ export component AppsView inherits Rectangle {
                                         ProcHeader { text: @tr("CPU"); numeric: true; column: 2; col-width <=> root.w-cpu; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
                                         ProcHeader { text: @tr("MEMORY"); numeric: true; column: 3; col-width <=> root.w-mem; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
                                         ProcHeader { text: @tr("NETWORK"); numeric: true; column: 4; col-width <=> root.w-net; sort-column: root.proc-sort; sort-desc: root.proc-desc; sort(c) => { root.proc-sort-changed(c); } resized => { root.widths-changed(); } }
-                                        Text { text: @tr("COMMAND LINE"); color: Theme.text-3; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-                                        Rectangle { width: 60px; }
+                                        Text { text: @tr("COMMAND LINE"); color: Theme.text-3; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                        Rectangle { width: 120px; }
                                     }
                                     for p[i] in root.procs: Rectangle {
-                                        height: 30px;
+                                        height: 32px;
                                         background: Math.mod(i, 2) == 0 ? Theme.surface : transparent;
+                                        prow := TouchArea { }
                                         HorizontalLayout {
                                             padding-left: 12px;
                                             padding-right: 12px;
                                             spacing: 12px;
-                                            Text {
-                                                // Rust indents the name in tree order (parents before their children).
+                                            HorizontalLayout {
                                                 width: root.w-name;
-                                                text: p.name;
-                                                color: Theme.text;
-                                                font-size: 12.5px;
-                                                vertical-alignment: center;
-                                                overflow: elide;
+                                                padding-left: root.proc-sort < 0 ? min(p.depth, 6) * 16px : 0;
+                                                spacing: 4px;
+                                                if root.proc-sort < 0 && p.depth > 0: Text { text: "└"; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
+                                                Text { text: p.name; color: Theme.text; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                                             }
                                             Text { width: root.w-pid; text: p.pid; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
                                             Text { width: root.w-cpu; text: p.cpu; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
                                             Text { width: root.w-mem; text: p.mem; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
                                             Text { width: root.w-net; text: p.net; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
                                             Text { text: p.cmd; color: Theme.text-3; font-family: Theme.mono; font-size: 11.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                                            Rectangle {
-                                                width: 60px;
-                                                Button {
-                                                    small: true;
-                                                    kind: ButtonKind.danger;
+                                            // The buttons show when the row is hovered, like the web version.
+                                            HorizontalLayout {
+                                                width: 120px;
+                                                alignment: end;
+                                                spacing: 4px;
+                                                opacity: prow.has-hover || b1.hovered || b2.hovered ? 1 : 0;
+                                                animate opacity { duration: 150ms; }
+                                                b1 := Button {
+                                                    y: (parent.height - self.height) / 2;
+                                                    kind: ButtonKind.mini-danger;
                                                     text: @tr("End");
                                                     clicked => {
                                                         root.confirm-title = @tr("End {}?", p.name);
@@ -410,24 +624,44 @@ export component AppsView inherits Rectangle {
                                                         root.confirm-open = true;
                                                     }
                                                 }
+                                                b2 := Button {
+                                                    visible: p.has-children;
+                                                    width: p.has-children ? self.preferred-width : 0;
+                                                    y: (parent.height - self.height) / 2;
+                                                    kind: ButtonKind.mini-danger;
+                                                    text: @tr("End tree");
+                                                    clicked => {
+                                                        root.confirm-title = @tr("End {} and everything it started?", p.name);
+                                                        root.confirm-detail = @tr("Process {} and all its child processes will be closed immediately.", p.pid);
+                                                        root.confirm-pids = p.pid;
+                                                        root.confirm-tree = true;
+                                                        root.confirm-open = true;
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                    if root.procs-hidden > 0: Button {
-                                        kind: ButtonKind.link;
-                                        small: true;
-                                        text: @tr("Show {} more processes", root.procs-hidden);
-                                        clicked => { root.show-more-procs(); }
+                                    if root.procs-hidden > 0: HorizontalLayout {
+                                        padding: 8px;
+                                        padding-left: 12px;
+                                        alignment: start;
+                                        Button {
+                                            kind: ButtonKind.link;
+                                            text: @tr("Show {} more processes", root.procs-hidden);
+                                            clicked => { root.show-more-procs(); }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    if root.apps.length == 0: Text {
-                        text: @tr("No app matches “{}”.", root.query);
-                        color: Theme.text-3;
-                        horizontal-alignment: center;
-                    }
+                }
+                if root.apps.length == 0: Text {
+                    text: @tr("No app matches “{}”.", root.query);
+                    color: Theme.text-3;
+                    horizontal-alignment: center;
+                    height: 72px;
+                    vertical-alignment: center;
                 }
             }
         }
@@ -443,8 +677,9 @@ export component AppsView inherits Rectangle {
         }
         HorizontalLayout {
             alignment: end;
-            spacing: 10px;
-            Button { text: @tr("Cancel"); clicked => { root.confirm-open = false; } }
+            spacing: 8px;
+            padding-top: 6px;
+            Button { text: @tr("Cancel"); kind: ButtonKind.ghost; clicked => { root.confirm-open = false; } }
             Button {
                 text: @tr("End");
                 kind: ButtonKind.danger;

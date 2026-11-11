@@ -40,8 +40,6 @@ msgstr "PROC."
 msgid "Cancel"
 msgstr "Annuler"
 
-msgid "Close"
-msgstr "Fermer"
 
 msgid "Coming soon in the native version. Meanwhile, this page is in the current version of Vigil."
 msgstr "Bientôt dans la version native. En attendant, cette page est dans la version actuelle de Vigil."
@@ -243,3 +241,72 @@ msgstr "▶ Reprendre le tri"
 
 msgid "❚❚ Pause sorting"
 msgstr "❚❚ Figer le tri"
+
+msgid "AI assistant"
+msgstr "Assistant IA"
+
+msgid "All insights →"
+msgstr "Tous les constats →"
+
+msgid "Analyze with AI"
+msgstr "Analyser avec l'IA"
+
+msgid "Ask AI"
+msgstr "Demander à l'IA"
+
+msgid "Ask AI about {}"
+msgstr "Interroger l'IA sur {}"
+
+msgid "Closing the window keeps Vigil watching from the tray. Quit it from the tray icon's menu."
+msgstr "Fermer la fenêtre laisse Vigil surveiller depuis la zone de notification. Pour le quitter, passez par le menu de son icône."
+
+msgid "Data read from and written to disk each second."
+msgstr "Les données lues et écrites sur le disque chaque seconde."
+
+msgid "Data received and sent each second."
+msgstr "Les données reçues et envoyées chaque seconde."
+
+msgid "End tree"
+msgstr "Arrêter l'arbre"
+
+msgid "End {} and everything it started?"
+msgstr "Arrêter {} et tout ce qu'il a lancé ?"
+
+msgid "General"
+msgstr "Général"
+
+msgid "How Windows uses your physical memory (RAM) right now. Free memory isn't wasted: Windows hands it out as soon as an app asks."
+msgstr "Comment Windows utilise votre mémoire vive en ce moment. La mémoire libre n'est pas perdue : Windows la donne dès qu'une application la demande."
+
+msgid "Memory apps have reserved. It must fit in RAM plus the page file: past the limit, apps can fail to open or crash with out-of-memory errors."
+msgstr "La mémoire réservée par les applications. Elle doit tenir dans la mémoire vive plus le fichier d'échange : au-delà de la limite, des applications peuvent refuser de s'ouvrir ou planter faute de mémoire."
+
+msgid "Memory the app has reserved. It counts against the virtual memory limit, even when it isn't in RAM."
+msgstr "La mémoire réservée par l'application. Elle compte dans la limite de mémoire virtuelle, même quand elle n'est pas en mémoire vive."
+
+msgid "Physical memory used by the app and its helper processes (private working set): the same figure as Task Manager."
+msgstr "La mémoire vive utilisée par l'application et les processus auxiliaires qu'elle a lancés (plage de travail privée) : le même chiffre que dans le Gestionnaire des tâches."
+
+msgid "Process {} and all its child processes will be closed immediately."
+msgstr "Le processus {} et tous ses processus enfants seront fermés immédiatement."
+
+msgid "See activity →"
+msgstr "Voir l'activité →"
+
+msgid "Started by IT or by Windows: you usually can't stop it. Vigil notes it in Activity, and the weekly report sums it up."
+msgstr "Lancée par le service informatique ou par Windows : vous ne pouvez en général pas l'arrêter. Vigil la note dans l'Activité, et le bilan de la semaine la résume."
+
+msgid "The assistant isn't in the native version yet. Meanwhile, it is in the current version of Vigil."
+msgstr "L'assistant n'est pas encore dans la version native. En attendant, il est dans la version actuelle de Vigil."
+
+msgid "The share of the whole processor this app uses right now."
+msgstr "La part du processeur entier que cette application utilise en ce moment."
+
+msgid "The whole PC and the 4 biggest apps, since Vigil opened (10 minutes at most). Hover to compare."
+msgstr "Tout le PC et les 4 plus grosses applications, depuis l'ouverture de Vigil (10 minutes au plus). Survolez pour comparer."
+
+msgid "These settings are in the current version of Vigil for now."
+msgstr "Ces réglages sont dans la version actuelle de Vigil pour l'instant."
+
+msgid "WINDOW"
+msgstr "FENÊTRE"

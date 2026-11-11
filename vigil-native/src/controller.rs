@@ -85,6 +85,10 @@ pub struct Controller {
     // Per app: [cpu %, memory, virtual, disk, network] for each point.
     app_hist: HashMap<String, VecDeque<Option<[f32; 5]>>>,
     order: Vec<String>,
+    /// Unread count and report number when the "while you were away" banner
+    /// was last written (it is rebuilt when either moves on).
+    away_at: (usize, u32),
+    reports: u32,
     slots: HashMap<String, i32>,
     flags: HashMap<String, String>,
     identity: Option<identity::AppIdentity>,
@@ -112,6 +116,33 @@ fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>) {
         if m.row_data(i).as_ref() != Some(&row) {
             m.set_row_data(i, row);
         }
+    }
+}
+
+/// Patches the app list without reordering it: rows keep their place in the
+/// model (only their `rank` changes), so the view can slide each row to its
+/// new position. Gone apps are removed, new ones appended.
+fn sync_apps(m: &VecModel<AppRow>, rows: Vec<AppRow>) {
+    let wanted: HashSet<SharedString> = rows.iter().map(|r| r.key.clone()).collect();
+    for i in (0..m.row_count()).rev() {
+        if m.row_data(i).is_some_and(|r| !wanted.contains(&r.key)) {
+            m.remove(i);
+        }
+    }
+    let mut by_key: HashMap<SharedString, AppRow> =
+        rows.into_iter().map(|r| (r.key.clone(), r)).collect();
+    for i in 0..m.row_count() {
+        let Some(old) = m.row_data(i) else { continue };
+        if let Some(row) = by_key.remove(&old.key) {
+            if row != old {
+                m.set_row_data(i, row);
+            }
+        }
+    }
+    let mut rest: Vec<AppRow> = by_key.into_values().collect();
+    rest.sort_by_key(|r| r.rank);
+    for row in rest {
+        m.push(row);
     }
 }
 
@@ -212,6 +243,8 @@ impl Controller {
             points: VecDeque::with_capacity(HISTORY),
             app_hist: HashMap::new(),
             order: Vec::new(),
+            away_at: (usize::MAX, 0),
+            reports: 0,
             slots: HashMap::new(),
             flags: HashMap::new(),
             identity: None,
@@ -317,17 +350,72 @@ impl Controller {
         });
         ui.set_live(true);
         ui.set_live_label(ss(tr!("Live", "En direct")));
-        ui.set_unread(
-            self.ctx
-                .state::<vigil_app::activity::ActivityState>()
-                .unread() as i32,
+        let unread = self
+            .ctx
+            .state::<vigil_app::activity::ActivityState>()
+            .unread();
+        ui.set_unread(unread as i32);
+        ui.set_alerts(
+            r.insights
+                .iter()
+                .filter(|i| i.severity != Severity::Info)
+                .count() as i32,
         );
+        self.reports = self.reports.wrapping_add(1);
+        if unread != self.away_at.0 || self.reports.wrapping_sub(self.away_at.1) >= 20 {
+            self.away_at = (unread, self.reports);
+            self.away(ui, unread);
+        }
         match ui.get_view().as_str() {
             "overview" => self.overview(ui, &r),
             "apps" => self.apps(ui, &r),
             "memory" => self.memory(ui, &r),
             _ => {}
         }
+    }
+
+    /// "12 events while you were away — 4 problems", and the latest one.
+    fn away(&self, ui: &AppWindow, unread: usize) {
+        ui.set_away_count(unread as i32);
+        if unread == 0 {
+            return;
+        }
+        let events = vigil_app::activity::events(&self.ctx);
+        let fresh: Vec<_> = events.iter().filter(|e| !e.read).collect();
+        let problems = fresh
+            .iter()
+            .filter(|e| e.kind == vigil_core::journal::EventKind::Problem)
+            .count();
+        let mut title = if unread > 1 {
+            tr!(
+                format!("{unread} things happened while you were away"),
+                format!("{unread} événements pendant votre absence")
+            )
+        } else {
+            tr!(
+                "1 thing happened while you were away",
+                "1 événement pendant votre absence"
+            )
+            .to_owned()
+        };
+        if problems > 0 {
+            let s = if problems > 1 { "s" } else { "" };
+            title += &tr!(
+                format!(" — {problems} problem{s}"),
+                format!(" — dont {problems} problème{s}")
+            );
+        }
+        ui.set_away_title(ss(title));
+        ui.set_away_latest(ss(match fresh.last() {
+            Some(e) => {
+                let when = ago(vigil_core_now().saturating_sub(e.at_ms));
+                tr!(
+                    format!("Latest: {} ({when})", e.title),
+                    format!("Dernier\u{a0}: {} ({when})", e.title)
+                )
+            }
+            None => String::new(),
+        }));
     }
 
     fn refresh(&mut self, ui: &AppWindow) {
@@ -384,7 +472,7 @@ impl Controller {
                 tone: cpu_level,
                 chip: ss(chip(cpu_level)),
                 spark: ss(self.spark(|p| Some(p.cpu), Some(100.0))),
-                help: ss(""),
+                help: ss(tr!("How hard the processor is working right now. Sustained values above 80% make everything feel slow.", "L'effort que fournit le processeur en ce moment. Au-delà de 80\u{202f}% pendant longtemps, tout semble lent.")),
             },
             Metric {
                 key: ss("memory"),
@@ -402,7 +490,7 @@ impl Controller {
                 tone: mem_level,
                 chip: ss(chip(mem_level)),
                 spark: ss(self.spark(|p| Some(p.mem_pct), Some(100.0))),
-                help: ss(""),
+                help: ss(tr!("RAM: the fast memory apps use for what they are working on. Above ~85%, Windows starts pushing data to the disk.", "La mémoire vive\u{a0}: la mémoire rapide où les applications gardent ce sur quoi elles travaillent. Au-delà d'environ 85\u{202f}%, Windows commence à déplacer des données sur le disque.")),
             },
         ];
         if let Some(c) = &m.commit {
@@ -424,7 +512,7 @@ impl Controller {
                 tone: l,
                 chip: ss(chip(l)),
                 spark: ss(self.spark(|p| p.commit_pct, Some(100.0))),
-                help: ss(""),
+                help: ss(tr!("Memory apps have reserved (RAM + page file). If it reaches the limit, apps crash or refuse to open.", "La mémoire réservée par les applications (mémoire vive + fichier d'échange). Si elle atteint la limite, des applications plantent ou refusent de s'ouvrir.")),
             });
         }
         let busiest = |f: &dyn Fn(&AppGroup) -> u64| {
@@ -454,7 +542,7 @@ impl Controller {
                 tone: 0,
                 chip: ss(""),
                 spark: ss(self.spark(|p| Some(p.disk), None)),
-                help: ss(""),
+                help: ss(tr!("Data apps read from and write to your drives each second. Long bursts make apps slow to open and save.", "Les données que les applications lisent et écrivent sur vos disques chaque seconde. Les longues rafales ralentissent l'ouverture et l'enregistrement.")),
             },
             Metric {
                 key: ss("net"),
@@ -478,7 +566,7 @@ impl Controller {
                 tone: 0,
                 chip: ss(""),
                 spark: ss(self.spark(|p| Some(p.net), None)),
-                help: ss(""),
+                help: ss(tr!("Data received and sent each second by the whole PC (Internet and local network), and the app using it most.", "Les données reçues et envoyées chaque seconde par tout le PC (Internet et réseau local), et l'application qui en utilise le plus.")),
             },
         ];
         sync(&self.models.metrics_a, a);
@@ -627,7 +715,10 @@ impl Controller {
         };
         let rows: Vec<AppRow> = apps
             .iter()
-            .map(|a| AppRow {
+            .enumerate()
+            .map(|(rank, a)| AppRow {
+                rank: rank as i32,
+                managed: a.background.is_some_and(|b| b.is_managed()),
                 key: ss(&a.key),
                 name: ss(&a.display_name),
                 category: ss(category(a.category)),
@@ -647,7 +738,14 @@ impl Controller {
                 caution: self.flags.contains_key(&a.key),
             })
             .collect();
-        sync(&self.models.apps, rows);
+        let expanded = ui.get_expanded();
+        ui.set_expanded_rank(
+            rows.iter()
+                .find(|r| r.key == expanded)
+                .map(|r| r.rank)
+                .unwrap_or(-1),
+        );
+        sync_apps(&self.models.apps, rows);
 
         let busy = s
             .apps
@@ -814,6 +912,8 @@ impl Controller {
             return;
         };
         let total = r.snapshot.memory.total.max(1);
+        ui.set_d_name(ss(&app.display_name));
+        ui.set_d_count(app.process_count as i32);
         ui.set_d_summary(ss(&app.summary));
         ui.set_d_share(ss(tr!(
             format!(
@@ -904,11 +1004,8 @@ impl Controller {
             })
             .map(|p| {
                 let (exe, cmd) = self.details.get(&p.pid).cloned().unwrap_or_default();
-                let name = if sort < 0 && p.depth > 0 {
-                    format!("{}└ {}", "   ".repeat(p.depth.min(6) as usize - 1), p.name)
-                } else {
-                    p.name.clone()
-                };
+                // The view indents by depth in tree order.
+                let name = p.name.clone();
                 ProcRow {
                     pid: p.pid as i32,
                     name: ss(name),
@@ -1321,6 +1418,14 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
             let Some(ui) = ui.upgrade() else { return };
             ui.set_view(view);
             with(|c| c.refresh(&ui));
+        }
+    });
+    ui.on_open_activity({
+        let ui = ui.as_weak();
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.invoke_navigate("activity".into());
+            }
         }
     });
     ui.on_open_web(|| {

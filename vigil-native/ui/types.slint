@@ -48,7 +48,11 @@ export struct AppRow {
     // Series colour slot in the chart (1–4), 0 = not charted.
     slot: int,
     background: string,
+    // Forced work (IT, Windows maintenance) rather than an ordinary service.
+    managed: bool,
     caution: bool,
+    // Position in the sorted list; the model itself keeps a stable order.
+    rank: int,
 }
 
 export struct ProcRow {

@@ -1,210 +1,420 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { Card } from "../kit/card.slint";
+import { Card, CardTitle } from "../kit/card.slint";
 import { StatusChip } from "../kit/chip.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Button, ButtonKind } from "../kit/button.slint";
+import { InfoTip } from "../kit/info-tip.slint";
+import { Icon } from "../kit/icon.slint";
 import { Metric, Consumer, InsightRow } from "../types.slint";
 
+// A ring gauge: the track, then the value from 12 o'clock, clockwise.
+//
+// Astuce Slint : ArcTo's `large-arc` is a property like any other, so the arc
+// follows `fill` without building a path string.
 component Ring inherits Rectangle {
     in property <float> fill;
     in property <color> tint;
     in property <string> figure;
-    width: 92px;
-    height: 92px;
+    property <float> f: clamp(fill, 0, 0.9999);
+    width: 112px;
+    height: 112px;
     Path {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 100;
-        viewbox-height: 100;
+        viewbox-width: 112;
+        viewbox-height: 112;
         stroke: Theme.border;
-        stroke-width: 8px;
-        MoveTo { x: 50; y: 6; }
-        ArcTo { x: 50; y: 94; radius-x: 44; radius-y: 44; sweep: true; }
-        ArcTo { x: 50; y: 6; radius-x: 44; radius-y: 44; sweep: true; }
+        stroke-width: 9px;
+        MoveTo { x: 56; y: 4.5; }
+        ArcTo { x: 56; y: 107.5; radius-x: 51.5; radius-y: 51.5; sweep: true; }
+        ArcTo { x: 56; y: 4.5; radius-x: 51.5; radius-y: 51.5; sweep: true; }
     }
-    Path {
+    if root.f > 0.002: Path {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 100;
-        viewbox-height: 100;
+        viewbox-width: 112;
+        viewbox-height: 112;
         stroke: root.tint;
-        stroke-width: 8px;
-        commands: ring-path(root.fill);
+        stroke-width: 9px;
+        stroke-line-cap: round;
+        MoveTo { x: 56; y: 4.5; }
+        ArcTo {
+            x: 56 + 51.5 * sin(root.f * 360deg);
+            y: 56 - 51.5 * cos(root.f * 360deg);
+            radius-x: 51.5;
+            radius-y: 51.5;
+            large-arc: root.f > 0.5;
+            sweep: true;
+        }
     }
     Text {
         text: root.figure;
         color: Theme.text;
-        font-size: 19px;
+        font-size: 22px;
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
-    }
-
-    // An arc from 12 o'clock, clockwise, `f` of the way round.
-    pure function ring-path(f: float) -> string {
-        if f <= 0.001 { return ""; }
-        if f >= 0.999 {
-            return "M 50 6 A 44 44 0 1 1 50 94 A 44 44 0 1 1 50 6";
-        }
-        return "M 50 6 A 44 44 0 " + (f > 0.5 ? "1" : "0") + " 1 "
-            + (50 + 44 * sin(f * 360deg)) + " " + (50 - 44 * cos(f * 360deg));
     }
 }
 
 component MetricCard inherits Rectangle {
     in property <Metric> m;
-    in property <color> tint: Theme.measure(m.key == "commit" ? "memory" : m.key);
+    property <color> tint: Theme.measure(m.key == "commit" ? "memory" : m.key);
     background: Theme.surface;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
-    clip: true;
-    min-height: 170px;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+    height: m.gauge >= 0 ? 228px : 160px;
     VerticalLayout {
-        padding: 18px;
-        padding-bottom: 0;
-        spacing: 10px;
+        padding-top: 18px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
+            height: 20px;
             Rectangle {
                 width: 8px; height: 8px; y: 6px; border-radius: 4px;
                 background: root.m.key == "commit" ? transparent : root.tint;
                 border-width: root.m.key == "commit" ? 2px : 0;
                 border-color: root.tint;
             }
-            Text { text: root.m.title; color: Theme.text; font-weight: 600; }
+            CardTitle { text: root.m.title; }
+            if root.m.help != "": InfoTip { y: 2px; text: root.m.help; }
             Rectangle { horizontal-stretch: 1; }
             if root.m.chip != "": StatusChip { text: root.m.chip; tone: Theme.tone(root.m.tone); }
         }
         HorizontalLayout {
-            spacing: 16px;
+            spacing: 18px;
+            height: root.m.gauge >= 0 ? 112px : 44px;
             if root.m.gauge >= 0: Ring { fill: root.m.gauge; tint: root.tint; figure: root.m.figure; }
             if root.m.gauge < 0: Text {
                 text: root.m.figure;
                 color: Theme.text;
                 font-size: 26px;
                 font-weight: 600;
-                min-width: 110px;
+                min-width: 112px;
+                horizontal-stretch: 0;
                 vertical-alignment: center;
             }
             VerticalLayout {
                 alignment: center;
                 spacing: 2px;
-                Text { text: root.m.line1; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                horizontal-stretch: 1;
+                Text { text: root.m.line1; color: Theme.text; font-size: 13px; font-weight: 500; wrap: word-wrap; }
                 Text { text: root.m.line2; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
             }
         }
-        Path {
-            height: 44px;
+    }
+    // The sparkline bleeds to the card's edges, over a fading area.
+    Rectangle {
+        y: parent.height - 52px;
+        height: 52px;
+        clip: true;
+        border-radius: Theme.radius;
+        // The area under the line fades out downwards. Path fills can't take a
+        // gradient in the software renderer: a flat tint, then a veil in the
+        // card's colour that thickens towards the bottom.
+        if root.m.spark != "": Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 1000;
+            viewbox-height: 1000;
+            fit: fill;
+            commands: root.m.spark + " L 1000 1000 L 0 1000 Z";
+            fill: root.tint.with-alpha(0.38);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, Theme.card.with-alpha(0) 0%, Theme.card.with-alpha(0.85) 100%);
+        }
+        if root.m.spark != "": Path {
+            width: parent.width;
+            height: parent.height;
             viewbox-width: 1000;
             viewbox-height: 1000;
             fit: fill;
             commands: root.m.spark;
             stroke: root.tint;
-            stroke-width: 2px;
+            stroke-width: 1.6px;
         }
     }
 }
 
+// The insight cards of the right column.
+component InsightCard inherits Rectangle {
+    in property <InsightRow> ins;
+    property <color> sev: ins.severity >= 2 ? Theme.hot : ins.severity == 1 ? Theme.busy : Theme.info;
+    border-radius: 12px;
+    background: ins.severity >= 2 ? Theme.hot.with-alpha(0.06) : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    Rectangle { x: 0; width: 3px; background: root.sev; }
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 18px;
+        padding-right: 16px;
+        spacing: 4px;
+        Text {
+            text: root.ins.label;
+            color: root.sev;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        Text { text: root.ins.title; color: Theme.text; font-size: 14.5px; font-weight: 600; wrap: word-wrap; }
+        if root.ins.suggestion != "": Rectangle {
+            border-radius: 8px;
+            background: root.sev.with-alpha(0.08);
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                Icon { width: 15px; height: 15px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: root.sev; }
+                Text { text: root.ins.suggestion; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+component ConsumersCard inherits Card {
+    in property <[Consumer]> consumers;
+    callback open-apps();
+    gap: 14px;
+    HorizontalLayout {
+        spacing: 12px;
+        CardTitle { text: @tr("Who is using what"); horizontal-stretch: 1; }
+        HorizontalLayout {
+            spacing: 5px;
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-memory; }
+            Text { text: @tr("Memory"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-cpu; }
+            Text { text: @tr("Processor"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        }
+        Button { text: @tr("All apps →"); kind: ButtonKind.link; clicked => { root.open-apps(); } }
+    }
+    for c in root.consumers: VerticalLayout {
+        padding-bottom: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: Theme.category(c.category); }
+            Text { text: c.name; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+            Text { text: c.figures; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            padding-top: 8px;
+            padding-bottom: 6px;
+            FillBar { fill: c.mem; tint: Theme.m-memory; height: 4px; track: transparent; min-fill: 0.01; }
+            FillBar { fill: c.cpu; tint: Theme.m-cpu; height: 4px; track: transparent; min-fill: 0.01; }
+        }
+        Text { text: c.summary; color: Theme.text-3; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
+
+component InsightsCard inherits Card {
+    in property <[InsightRow]> insights;
+    callback open-insights();
+    gap: 12px;
+    HorizontalLayout {
+        CardTitle { text: @tr("What Vigil noticed"); horizontal-stretch: 1; }
+        Button { text: @tr("All insights →"); kind: ButtonKind.link; clicked => { root.open-insights(); } }
+    }
+    if root.insights.length == 0: Text {
+        text: @tr("Nothing worth your attention right now.");
+        color: Theme.text-3;
+    }
+    for ins in root.insights: InsightCard { ins: ins; }
+}
+
 export component OverviewView inherits Rectangle {
     in property <int> status;
+    in property <float> pulse;
     in property <string> headline;
     in property <string> subline;
     in property <string> meta;
-    // Two rows: three cards, then two.
+    // Three cards (processor, memory, virtual memory), then two (disk, network).
     in property <[Metric]> metrics-a;
     in property <[Metric]> metrics-b;
     in property <[Consumer]> consumers;
     in property <[InsightRow]> insights;
+    in property <int> away-count;
+    in property <string> away-title;
+    in property <string> away-latest;
     callback open-apps();
-    callback open-insight(int);
+    callback open-insights();
+    callback open-activity();
+    callback ask-ai();
+
+    // Like the web version: content at most 1240 px wide, centred.
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    // Wide windows: the five measures on one row; narrow ones: two per row.
+    property <bool> one-row: root.inner >= 1400px;
+    property <bool> two-per-row: root.inner < 800px;
+    property <length> gap: 20px;
+    property <length> half: (root.inner - root.gap) / 2;
+    property <color> tone: Theme.tone(root.status);
 
     ScrollView {
         VerticalLayout {
             alignment: start;
-            padding: 28px;
-            spacing: 22px;
-            // Hero
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+
+            if root.away-count > 0: Rectangle {
+                height: 58px;
+                border-radius: 12px;
+                background: Theme.accent.with-alpha(0.10);
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(away.has-hover ? 1 : 0.35);
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    Rectangle {
+                        y: (parent.height - 26px) / 2;
+                        height: 26px;
+                        width: max(26px, n.preferred-width + 14px);
+                        border-radius: 13px;
+                        background: Theme.accent;
+                        n := Text { text: root.away-count; color: Theme.on-accent; font-size: 12.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text { text: root.away-title; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                        Text { text: root.away-latest; color: Theme.text-2; font-size: 13px; overflow: elide; }
+                    }
+                    Text { text: @tr("See activity →"); color: Theme.accent; font-size: 13px; vertical-alignment: center; }
+                }
+                away := TouchArea { mouse-cursor: pointer; clicked => { root.open-activity(); } }
+            }
+
+            // Hero: the breathing orb, the headline and the machine.
             HorizontalLayout {
-                spacing: 22px;
+                spacing: 26px;
+                padding-top: 10px;
+                padding-bottom: 6px;
+                padding-left: 4px;
                 Rectangle {
-                    width: 64px;
-                    height: 64px;
-                    border-radius: 32px;
-                    background: Theme.tone(root.status);
-                    drop-shadow-blur: 24px;
-                    drop-shadow-color: Theme.tone(root.status).with-alpha(0.5);
-                    animate background { duration: 600ms; }
+                    width: 72px;
+                    height: 72px;
+                    // Two ripples, half a cycle apart.
+                    for k in [0, 0.5]: Rectangle {
+                        property <float> p: Math.mod(root.pulse + k, 1);
+                        width: 44px * (1 + 0.9 * self.p);
+                        height: self.width;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        border-width: 2px;
+                        border-color: root.tone.with-alpha(0.6 * (1 - self.p));
+                    }
+                    // The core: a glowing sphere. The software renderer can't
+                    // round a gradient, so the shading is stacked discs.
+                    Rectangle {
+                        property <length> size: 44px * (1 - 0.06 * sin(root.pulse * 180deg));
+                        width: self.size;
+                        height: self.size;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        background: root.tone.mix(#000000, 0.7);
+                        drop-shadow-blur: 30px;
+                        drop-shadow-color: root.tone.with-alpha(0.55);
+                        animate background { duration: 600ms; }
+                        for d in [
+                            { s: 0.88, dx: -0.03, dy: -0.04, light: 0, a: 1 },
+                            { s: 0.62, dx: -0.10, dy: -0.12, light: 0.25, a: 0.9 },
+                            { s: 0.36, dx: -0.16, dy: -0.18, light: 0.5, a: 0.75 },
+                        ]: Rectangle {
+                            width: parent.width * d.s;
+                            height: self.width;
+                            x: (parent.width - self.width) / 2 + parent.width * d.dx;
+                            y: (parent.height - self.height) / 2 + parent.height * d.dy;
+                            border-radius: self.width / 2;
+                            background: root.tone.mix(#ffffff, 1 - d.light).with-alpha(d.a);
+                        }
+                    }
                 }
                 VerticalLayout {
                     alignment: center;
-                    spacing: 4px;
-                    Text { text: root.headline; color: Theme.text; font-size: 28px; font-weight: 600; wrap: word-wrap; }
+                    spacing: 6px;
+                    Text { text: root.headline; color: Theme.text; font-size: 30px; font-weight: 600; wrap: word-wrap; }
                     Text { text: root.subline; color: Theme.text-2; font-size: 15px; wrap: word-wrap; }
-                    Text { text: root.meta; color: Theme.text-3; font-size: 12px; }
+                    Text { text: root.meta; color: Theme.text-3; font-size: 12px; overflow: elide; }
+                }
+                Button {
+                    y: (parent.height - self.height) / 2;
+                    kind: ButtonKind.ai;
+                    has-icon: true;
+                    icon: @image-url("../icons/sparkle.svg");
+                    text: @tr("Analyze with AI");
+                    clicked => { root.ask-ai(); }
                 }
             }
-            // Measures: three then two.
-            HorizontalLayout {
-                spacing: 16px;
-                for m in root.metrics-a: MetricCard { m: m; }
+
+            // The five measures. Widths are computed, so every card of a row
+            // gets the same share whatever its text.
+            if root.one-row: HorizontalLayout {
+                spacing: root.gap;
+                for m in root.metrics-a: MetricCard { m: m; width: (root.inner - 4 * root.gap) / 5; }
+                for m in root.metrics-b: MetricCard { m: m; width: (root.inner - 4 * root.gap) / 5; }
             }
-            HorizontalLayout {
-                spacing: 16px;
-                for m in root.metrics-b: MetricCard { m: m; }
+            if !root.one-row && !root.two-per-row: VerticalLayout {
+                spacing: root.gap;
+                HorizontalLayout {
+                    spacing: root.gap;
+                    for m in root.metrics-a: MetricCard { m: m; width: (root.inner - (root.metrics-a.length - 1) * root.gap) / max(1, root.metrics-a.length); }
+                }
+                HorizontalLayout {
+                    spacing: root.gap;
+                    for m in root.metrics-b: MetricCard { m: m; width: (root.inner - (root.metrics-b.length - 1) * root.gap) / max(1, root.metrics-b.length); }
+                }
             }
-            HorizontalLayout {
-                spacing: 20px;
-                alignment: stretch;
-                Card {
-                    horizontal-stretch: 1.15;
-                    HorizontalLayout {
-                        Text { text: @tr("Who is using what"); color: Theme.text; font-weight: 600; font-size: 15px; }
-                        Rectangle { horizontal-stretch: 1; }
-                        Button { text: @tr("All apps →"); kind: ButtonKind.link; small: true; clicked => { root.open-apps(); } }
-                    }
-                    for c in root.consumers: VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Rectangle { width: 8px; height: 8px; y: 5px; border-radius: 4px; background: Theme.category(c.category); }
-                            Text { text: c.name; color: Theme.text; font-weight: 600; overflow: elide; }
-                            Rectangle { horizontal-stretch: 1; }
-                            Text { text: c.figures; color: Theme.text-2; font-size: 12.5px; }
-                        }
-                        FillBar { fill: c.mem; tint: Theme.m-memory; height: 4px; }
-                        FillBar { fill: c.cpu; tint: Theme.m-cpu; height: 4px; }
-                        Text { text: c.summary; color: Theme.text-3; font-size: 12.5px; wrap: word-wrap; }
-                    }
+            if root.two-per-row: VerticalLayout {
+                spacing: root.gap;
+                HorizontalLayout {
+                    spacing: root.gap;
+                    alignment: start;
+                    if root.metrics-a.length > 0: MetricCard { m: root.metrics-a[0]; width: root.half; }
+                    if root.metrics-a.length > 1: MetricCard { m: root.metrics-a[1]; width: root.half; }
                 }
-                Card {
-                    horizontal-stretch: 1;
-                    Text { text: @tr("What Vigil noticed"); color: Theme.text; font-weight: 600; font-size: 15px; }
-                    if root.insights.length == 0: Text {
-                        text: @tr("Nothing worth your attention right now.");
-                        color: Theme.text-3;
-                    }
-                    for ins[i] in root.insights: Rectangle {
-                        border-radius: 10px;
-                        background: Theme.surface-2;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 6px;
-                            Text {
-                                text: ins.label;
-                                color: ins.severity >= 2 ? Theme.hot : ins.severity == 1 ? Theme.busy : Theme.accent;
-                                font-size: 10.5px;
-                                font-weight: 700;
-                                letter-spacing: 0.6px;
-                            }
-                            Text { text: ins.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
-                            if ins.suggestion != "": Text { text: "💡 " + ins.suggestion; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
-                        }
-                    }
+                HorizontalLayout {
+                    spacing: root.gap;
+                    alignment: start;
+                    if root.metrics-a.length > 2: MetricCard { m: root.metrics-a[2]; width: root.half; }
+                    if root.metrics-b.length > 0: MetricCard { m: root.metrics-b[0]; width: root.half; }
+                    if root.metrics-a.length <= 2 && root.metrics-b.length > 1: MetricCard { m: root.metrics-b[1]; width: root.half; }
                 }
+                if root.metrics-a.length > 2 && root.metrics-b.length > 1: MetricCard { m: root.metrics-b[1]; }
+            }
+
+            // Who is using what, and what Vigil noticed. One column when narrow.
+            if root.two-per-row: VerticalLayout {
+                spacing: root.gap;
+                ConsumersCard { consumers: root.consumers; open-apps => { root.open-apps(); } }
+                InsightsCard { insights: root.insights; open-insights => { root.open-insights(); } }
+            }
+            if !root.two-per-row: HorizontalLayout {
+                spacing: root.gap;
+                alignment: start;
+                ConsumersCard { width: (root.inner - root.gap) * 1.15 / 2.15; consumers: root.consumers; open-apps => { root.open-apps(); } }
+                InsightsCard { width: (root.inner - root.gap) / 2.15; insights: root.insights; open-insights => { root.open-insights(); } }
             }
         }
     }

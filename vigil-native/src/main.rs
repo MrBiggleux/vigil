@@ -9,6 +9,7 @@ mod controller;
 mod fmt;
 mod host;
 mod icon;
+mod mock;
 mod platform;
 mod prefs;
 
@@ -147,8 +148,13 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 let w = ui.window();
-                shared.visible.store(w.is_visible(), Ordering::Relaxed);
-                shared.minimized.store(w.is_minimized(), Ordering::Relaxed);
+                let (visible, minimized) = (w.is_visible(), w.is_minimized());
+                shared.visible.store(visible, Ordering::Relaxed);
+                shared.minimized.store(minimized, Ordering::Relaxed);
+                // The pulses (live dot, health orb) stop while nobody looks.
+                if ui.get_awake() != (visible && !minimized) {
+                    ui.set_awake(visible && !minimized);
+                }
             }
         }
     });
@@ -156,6 +162,50 @@ fn main() -> Result<(), slint::PlatformError> {
     // For screenshots and tests: open on a given page (`VIGIL_VIEW=apps`).
     if let Ok(view) = std::env::var("VIGIL_VIEW") {
         ui.set_view(view.into());
+    }
+    // Also for screenshots: `VIGIL_THEME=dark|light` (otherwise the system's),
+    // `VIGIL_SIZE=1400x900`, `VIGIL_EXPAND=<app key>` (opens an app in Apps).
+    ui.set_still(std::env::var_os("VIGIL_STILL").is_some_and(|v| v != "0"));
+    match std::env::var("VIGIL_THEME").as_deref() {
+        Ok("dark") => ui.global::<Theme>().set_dark(true),
+        Ok("light") => ui.global::<Theme>().set_dark(false),
+        _ => {}
+    }
+    if let Some((w, h)) = std::env::var("VIGIL_SIZE")
+        .ok()
+        .and_then(|s| {
+            s.split_once('x')
+                .map(|(w, h)| (w.parse::<f32>(), h.parse::<f32>()))
+        })
+        .and_then(|(w, h)| Some((w.ok()?, h.ok()?)))
+    {
+        ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    if let Ok(key) = std::env::var("VIGIL_EXPAND") {
+        if !key.is_empty() {
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_secs(4), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_expanded(key.as_str().into());
+                    ui.invoke_expand(key.into());
+                }
+            });
+        }
+    }
+    let mock_timer = slint::Timer::default();
+    if mock::enabled() {
+        let weak = ui.as_weak();
+        let feed = move || {
+            if let Some(ui) = weak.upgrade() {
+                controller::on_report(&ui, mock::report());
+            }
+        };
+        feed();
+        mock_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(1500),
+            feed,
+        );
     }
     WINDOW.with(|w| *w.borrow_mut() = Some(ui.clone_strong()));
     if !(minimized && has_tray) {

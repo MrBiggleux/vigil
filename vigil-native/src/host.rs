@@ -47,6 +47,9 @@ impl Host for NativeHost {
     }
 
     fn report(&self, report: &Report) {
+        if crate::mock::enabled() {
+            return; // the simulated laptop replaces the real measurements
+        }
         // Coalesce: if the UI hasn't drawn the previous report yet, replace
         // it rather than queueing a second redraw.
         let was_empty = {

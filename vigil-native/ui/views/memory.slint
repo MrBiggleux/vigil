@@ -1,13 +1,33 @@
-import { ScrollView, CheckBox } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { CheckBox } from "../kit/checkbox.slint";
+import { InfoTip } from "../kit/info-tip.slint";
 import { Theme } from "../theme.slint";
-import { Card, SectionTitle } from "../kit/card.slint";
+import { Card, SectionTitle, CardTitle } from "../kit/card.slint";
 import { Pill } from "../kit/chip.slint";
 import { Button, ButtonKind } from "../kit/button.slint";
-import { Toggle } from "../kit/toggle.slint";
+import { ToggleRow } from "../kit/toggle.slint";
 import { Select } from "../kit/select.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Modal } from "../kit/modal.slint";
 import { Segment, MemApp, Lever, RunRow } from "../types.slint";
+
+component LegendItem inherits HorizontalLayout {
+    in property <Segment> seg;
+    spacing: 10px;
+    Rectangle {
+        width: 12px; height: 12px; y: 4px; border-radius: 4px;
+        background: Theme.measure(root.seg.key);
+    }
+    VerticalLayout {
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: root.seg.label; color: Theme.text; font-weight: 600; horizontal-stretch: 1; }
+            Text { text: root.seg.value; color: Theme.text-2; }
+        }
+        Text { text: root.seg.help; color: Theme.text-3; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
 
 export component MemoryView inherits Rectangle {
     in property <string> intro;
@@ -45,89 +65,59 @@ export component MemoryView inherits Rectangle {
     property <string> lever-title;
     property <string> lever-detail;
 
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    property <int> legend-cols: root.inner >= 880px ? 4 : 2;
+
     ScrollView {
         VerticalLayout {
             alignment: start;
-            padding: 28px;
-            spacing: 18px;
-            Text { text: @tr("Memory"); color: Theme.text; font-size: 26px; font-weight: 600; }
-            Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; }
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("Memory"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text { text: root.intro; color: Theme.text-2; wrap: word-wrap; max-width: 720px; }
+            }
 
+            // Where the RAM goes: one stacked bar (small gaps between parts),
+            // then a legend in columns.
             Card {
-                Text { text: @tr("Where your memory goes"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                gap: 14px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    CardTitle { text: @tr("Where your memory goes"); }
+                    InfoTip { y: 2px; text: @tr("How Windows uses your physical memory (RAM) right now. Free memory isn't wasted: Windows hands it out as soon as an app asks."); }
+                }
                 Rectangle {
                     height: 34px;
                     border-radius: 10px;
                     background: Theme.border;
                     clip: true;
-                    for seg in root.segments: Rectangle {
-                        x: parent.width * seg.start;
-                        width: parent.width * seg.size;
+                    for seg[i] in root.segments: Rectangle {
+                        x: parent.width * seg.start + (i > 0 ? 1px : 0);
+                        width: max(0, parent.width * seg.size - (i > 0 ? 2px : 0));
                         height: parent.height;
-                        background: Theme.measure(seg.key);
-                        animate x, width { duration: 600ms; easing: ease-out; }
+                        background: seg.key == "apps"
+                            ? @linear-gradient(180deg, Theme.accent.mix(#ffffff, 0.85) 0%, Theme.accent 100%)
+                            : Theme.measure(seg.key);
+                        animate x, width { duration: 350ms; easing: ease-out; }
                     }
                 }
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: 16px;
-                    for seg in root.segments: HorizontalLayout {
-                        spacing: 10px;
-                        Rectangle { width: 12px; height: 12px; y: 4px; border-radius: 4px; background: Theme.measure(seg.key); }
-                        VerticalLayout {
-                            spacing: 2px;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: seg.label; color: Theme.text; font-weight: 600; }
-                                Text { text: seg.value; color: Theme.text-2; }
-                            }
-                            Text { text: seg.help; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
-                        }
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 20px;
-                if root.has-commit: Card {
-                    horizontal-stretch: 1;
-                    Text { text: @tr("Virtual memory (committed)"); color: Theme.text; font-weight: 600; font-size: 15px; }
-                    Rectangle {
-                        height: 14px;
-                        FillBar { height: 14px; fill: root.commit-fill; tint: Theme.tone(root.commit-tone); }
-                        // Where RAM ends: beyond it, reservations can only live in the page file.
-                        Rectangle {
-                            x: parent.width * root.commit-marker - 1px;
-                            y: -5px;
-                            width: 2px;
-                            height: 24px;
-                            border-radius: 1px;
-                            background: Theme.text;
-                            opacity: 0.7;
-                        }
-                    }
-                    HorizontalLayout {
-                        Text { text: root.commit-reserved; color: Theme.text; }
-                        Rectangle { horizontal-stretch: 1; }
-                        Text { text: root.commit-limit; color: Theme.text-2; }
-                    }
-                    Text { text: root.commit-explain; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
-                }
-                Card {
-                    horizontal-stretch: 1;
-                    Text { text: @tr("Biggest memory users"); color: Theme.text; font-weight: 600; font-size: 15px; }
-                    for a in root.top: VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Rectangle { width: 8px; height: 8px; y: 5px; border-radius: 4px; background: Theme.category(a.category); }
-                            Text { text: a.name; color: Theme.text; overflow: elide; }
-                            Rectangle { horizontal-stretch: 1; }
-                            Text { text: a.figure; color: Theme.text-2; }
-                        }
-                        Rectangle {
-                            height: 6px;
-                            FillBar { fill: a.virt; tint: Theme.m-memory.with-alpha(0.3); track: Theme.border; }
-                            FillBar { fill: a.phys; tint: Theme.m-memory; track: transparent; }
+                    padding-top: 4px;
+                    for r in Math.ceil(root.segments.length / root.legend-cols): HorizontalLayout {
+                        spacing: 16px;
+                        for k in root.legend-cols: LegendItem {
+                            width: (root.inner - 40px - (root.legend-cols - 1) * 16px) / root.legend-cols;
+                            // Out of range reads give an empty segment; hidden anyway.
+                            seg: root.segments[r * root.legend-cols + k];
+                            visible: r * root.legend-cols + k < root.segments.length;
                         }
                     }
                 }
@@ -135,10 +125,11 @@ export component MemoryView inherits Rectangle {
 
             // Memory optimizer
             Card {
+                gap: 14px;
                 HorizontalLayout {
-                    Text { text: @tr("Memory optimizer"); color: Theme.text; font-weight: 600; font-size: 15px; }
-                    Rectangle { horizontal-stretch: 1; }
+                    CardTitle { text: @tr("Memory optimizer"); horizontal-stretch: 1; }
                     Pill {
+                        height: 22px;
                         text: root.live-enabled ? @tr("Live mode · On") : @tr("Live mode · Off");
                         tone: root.live-enabled ? Theme.calm : Theme.text-3;
                     }
@@ -147,45 +138,49 @@ export component MemoryView inherits Rectangle {
                     text: @tr("Vigil asks Windows to take back the memory of apps idle for a few minutes. Their data moves to standby and comes back by itself when they need it: more room for what you are working on, at the cost of a short delay when an idle app wakes up. The app in front, Windows' processes and Vigil are never touched, and the optimizer cannot reduce what apps have reserved (virtual memory) or what an active app really uses: for that, see the real levers below.");
                     color: Theme.text-2;
                     wrap: word-wrap;
+                    max-width: 900px;
                 }
                 HorizontalLayout {
-                    spacing: 16px;
+                    spacing: 24px;
                     alignment: start;
                     Button {
+                        y: 0;
                         text: root.opt-running ? @tr("Freeing…") : @tr("Free memory now");
                         kind: ButtonKind.primary;
                         enabled: !root.opt-running;
                         clicked => { root.free-now(root.purge); }
                     }
-                    VerticalLayout {
-                        CheckBox {
-                            text: @tr("Also empty the standby list");
-                            enabled: root.opt-admin;
-                            checked <=> root.purge;
-                        }
-                        if !root.opt-admin: Text { text: @tr("Needs Vigil to run as administrator."); color: Theme.text-3; font-size: 12px; }
+                    CheckBox {
+                        y: 2px;
+                        text: @tr("Also empty the standby list");
+                        hint: root.opt-admin ? "" : @tr("Needs Vigil to run as administrator.");
+                        enabled: root.opt-admin;
+                        checked <=> root.purge;
                     }
                 }
                 if root.opt-freed != "": Rectangle {
                     border-radius: 12px;
-                    background: Theme.surface-2;
+                    background: Theme.surface-hover;
                     border-width: 1px;
                     border-color: Theme.border;
                     VerticalLayout {
                         padding: 16px;
+                        padding-left: 18px;
+                        padding-right: 18px;
                         spacing: 8px;
                         HorizontalLayout {
-                            spacing: 12px;
+                            spacing: 14px;
+                            alignment: start;
                             Text { text: root.opt-freed; color: Theme.calm; font-size: 22px; font-weight: 600; }
                             Text { text: root.opt-change; color: Theme.text-2; vertical-alignment: center; }
                         }
-                        FillBar { fill: root.opt-before; tint: Theme.m-memory.with-alpha(0.4); }
-                        FillBar { fill: root.opt-after; tint: Theme.m-memory; }
+                        FillBar { height: 4px; fill: root.opt-before; tint: Theme.calm.with-alpha(0.4); track: transparent; }
+                        FillBar { height: 4px; fill: root.opt-after; tint: Theme.calm; track: transparent; }
                         for f in root.opt-facts: Text { text: "· " + f; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
                     }
                 }
-                SectionTitle { text: @tr("LIVE MODE"); }
-                Toggle {
+                SectionTitle { text: @tr("LIVE MODE"); top: 4px; }
+                ToggleRow {
                     checked <=> root.live-enabled;
                     title: @tr("Optimize automatically when memory is high");
                     hint: @tr("No AI. When memory in use stays above the threshold for a minute, Vigil lightens idle apps, at most once every 12 minutes. It never closes an app. Each run is noted in Activity.");
@@ -193,18 +188,17 @@ export component MemoryView inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: @tr("Threshold"); color: Theme.text-2; vertical-alignment: center; }
-                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: @tr("Threshold"); color: Theme.text-2; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                     Select {
                         items: root.live-thresholds;
                         current <=> root.live-threshold-index;
                         selected(i) => { root.live-changed(root.live-enabled, i); }
                     }
                 }
-                if root.levers.length > 0: SectionTitle { text: @tr("WHAT REALLY FREES MEMORY"); }
+                if root.levers.length > 0: SectionTitle { text: @tr("WHAT REALLY FREES MEMORY"); top: 4px; }
                 if root.levers.length > 0: Text {
                     text: @tr("These free memory for good, but stop something: Vigil only does them when you ask.");
-                    color: Theme.text-2;
+                    color: Theme.text;
                     font-size: 12.5px;
                     wrap: word-wrap;
                 }
@@ -212,23 +206,27 @@ export component MemoryView inherits Rectangle {
                     border-radius: 10px;
                     border-width: 1px;
                     border-color: Theme.border;
+                    clip: true;
+                    Rectangle { x: 0; width: 3px; background: l.tone >= 2 ? Theme.hot : l.tone == 1 ? Theme.busy : Theme.accent; }
                     HorizontalLayout {
                         padding: 12px;
+                        padding-left: 15px;
                         spacing: 12px;
-                        Rectangle { width: 3px; border-radius: 2px; background: Theme.tone(l.tone); }
                         VerticalLayout {
-                            spacing: 2px;
+                            spacing: 3px;
+                            horizontal-stretch: 1;
                             HorizontalLayout {
-                                spacing: 8px;
+                                spacing: 6px;
+                                alignment: start;
                                 Text { text: l.title; color: Theme.text; font-weight: 600; }
                                 Text { text: l.size; color: Theme.text-2; }
                             }
-                            Text { text: l.detail; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                            Text { text: l.detail; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
                         }
-                        Rectangle { horizontal-stretch: 1; }
                         Button {
+                            y: (parent.height - self.height) / 2;
                             text: l.action;
-                            kind: ButtonKind.danger;
+                            kind: ButtonKind.danger-ghost;
                             clicked => {
                                 root.lever-key = l.key;
                                 root.lever-title = l.action + " — " + l.title;
@@ -238,14 +236,76 @@ export component MemoryView inherits Rectangle {
                         }
                     }
                 }
-                if root.runs.length > 0: SectionTitle { text: @tr("LAST RUNS"); }
+                if root.runs.length > 0: SectionTitle { text: @tr("LAST RUNS"); top: 4px; }
                 for r in root.runs: HorizontalLayout {
                     spacing: 10px;
-                    Pill { text: r.who; tone: r.live ? Theme.calm : Theme.text-3; }
+                    Pill { y: 1px; height: 20px; text: r.who; tone: r.live ? Theme.calm : Theme.text-3; }
                     Text { text: r.text; color: Theme.text; font-size: 12.5px; vertical-alignment: center; }
-                    Text { text: r.back; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
-                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: r.back; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     Text { text: r.when; color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                if root.has-commit: Card {
+                    horizontal-stretch: 1;
+                    gap: 12px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        CardTitle { text: @tr("Virtual memory (committed)"); }
+                        InfoTip { y: 2px; text: @tr("Memory apps have reserved. It must fit in RAM plus the page file: past the limit, apps can fail to open or crash with out-of-memory errors."); }
+                    }
+                    Rectangle {
+                        height: 14px;
+                        Rectangle {
+                            border-radius: 8px;
+                            background: Theme.border;
+                            clip: true;
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * clamp(root.commit-fill, 0, 1);
+                                border-radius: 8px;
+                                background: @linear-gradient(90deg, Theme.accent-2 0%, Theme.accent 100%);
+                                animate width { duration: 350ms; easing: ease-out; }
+                            }
+                        }
+                        // Where RAM ends: beyond it, reservations can only live in the page file.
+                        Rectangle {
+                            x: parent.width * root.commit-marker - 1px;
+                            y: -5px;
+                            width: 2px;
+                            height: 24px;
+                            border-radius: 1px;
+                            background: Theme.text.with-alpha(0.7);
+                        }
+                    }
+                    HorizontalLayout {
+                        Text { text: root.commit-reserved; color: Theme.text; font-size: 13px; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: root.commit-limit; color: Theme.text-2; font-size: 13px; }
+                    }
+                    Text { text: root.commit-explain; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    gap: 12px;
+                    CardTitle { text: @tr("Biggest memory users"); }
+                    for a in root.top: VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: Theme.category(a.category); }
+                            Text { text: a.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: a.figure; color: Theme.text-2; font-size: 13px; }
+                        }
+                        Rectangle {
+                            height: 6px;
+                            FillBar { fill: a.virt; tint: Theme.accent.with-alpha(0.28); track: Theme.border; }
+                            FillBar { fill: a.phys; tint: Theme.accent; track: transparent; }
+                        }
+                    }
                 }
             }
         }
@@ -258,7 +318,7 @@ export component MemoryView inherits Rectangle {
         HorizontalLayout {
             alignment: end;
             spacing: 10px;
-            Button { text: @tr("Cancel"); clicked => { root.lever-open = false; } }
+            Button { text: @tr("Cancel"); kind: ButtonKind.ghost; clicked => { root.lever-open = false; } }
             Button {
                 text: @tr("Confirm");
                 kind: ButtonKind.danger;
