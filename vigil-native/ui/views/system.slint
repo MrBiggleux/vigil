@@ -9,6 +9,7 @@ import { SearchBox } from "../kit/search.slint";
 import { KeyValue } from "../kit/facts.slint";
 import { Notice, Spinner } from "../kit/banner.slint";
 import { StatusOrb } from "../kit/orb.slint";
+import { AccentCallout } from "../kit/shape.slint";
 
 export struct HCard {
     // An empty cell that keeps the grid's columns even.
@@ -318,16 +319,10 @@ component GroupCard inherits Surface {
         padding: 20px;
         spacing: 14px;
         Text { text: root.g.title; color: Theme.text; font-size: 16px; font-weight: 600; }
-        if root.g.summary != "": Rectangle {
-            border-radius: 10px;
-            background: Theme.surface-hover;
-            min-height: sum.preferred-height;
-            Rectangle { x: 0; width: 3px; border-radius: 1.5px; background: root.tone-color(root.g.tone); }
-            sum := HorizontalLayout {
-                padding: 12px;
-                padding-left: 15px;
-                Text { text: root.g.summary; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
-            }
+        if root.g.summary != "": AccentCallout {
+            tone: root.tone-color(root.g.tone);
+            tint: 0.06;
+            Text { text: root.g.summary; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
         }
         for p in root.g.pairs: HorizontalLayout {
             spacing: 24px;

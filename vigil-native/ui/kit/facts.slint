@@ -48,3 +48,51 @@ export component KeyValue inherits Rectangle {
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
+
+export struct FactItem {
+    label: string,
+    value: string,
+    mono: bool,
+    // A coloured dot before the label (a measure's colour).
+    has-dot: bool,
+    dot: color,
+}
+
+// Facts in an even grid: equal columns, equal heights, the same gaps both
+// ways. Tiles are placed by hand, so a long value can't stretch its column.
+export component FactGrid inherits Rectangle {
+    in property <[FactItem]> items;
+    in property <int> columns: 2;
+    in property <length> gap: 10px;
+    in property <length> tile-height: 58px;
+    property <int> cols: max(1, root.columns);
+    property <length> tile-width: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    height: Math.ceil(root.items.length / root.cols) * (root.tile-height + root.gap) - root.gap;
+    for f[i] in root.items: Rectangle {
+        x: Math.mod(i, root.cols) * (root.tile-width + root.gap);
+        y: Math.floor(i / root.cols) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        height: root.tile-height;
+        border-radius: 10px;
+        background: Theme.surface-hover;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 6px;
+                if f.has-dot: Rectangle { y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: f.dot; }
+                Text { text: f.label; color: Theme.text-3; font-size: 11.5px; overflow: elide; }
+            }
+            Text {
+                text: f.value;
+                color: Theme.text;
+                font-size: f.mono ? 12.5px : 13px;
+                font-weight: 600;
+                font-family: f.mono ? Theme.mono : "";
+                overflow: elide;
+            }
+        }
+    }
+}

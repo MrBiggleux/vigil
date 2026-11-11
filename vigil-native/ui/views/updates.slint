@@ -8,7 +8,7 @@ import { Tag } from "../kit/chip.slint";
 import { SearchBox } from "../kit/search.slint";
 import { Segmented } from "../kit/segmented.slint";
 import { Select } from "../kit/select.slint";
-import { Fact } from "../kit/facts.slint";
+import { Fact, FactGrid } from "../kit/facts.slint";
 import { Notice, Spinner } from "../kit/banner.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { ToggleRow } from "../kit/toggle.slint";
@@ -281,15 +281,15 @@ component Detail inherits Rectangle {
                     IconButton { glyph: "✕"; clicked => { UpdatesPage.select(""); } }
                 }
             }
-            HorizontalLayout {
-                spacing: 12px;
-                Fact { horizontal-stretch: 1; label: @tr("Installed"); value: UpdatesPage.d-installed; }
-                Fact { horizontal-stretch: 1; label: @tr("Available"); value: UpdatesPage.d-available; }
-            }
-            HorizontalLayout {
-                spacing: 12px;
-                Fact { horizontal-stretch: 1; label: @tr("Managed by"); value: UpdatesPage.d-manager; }
-                Fact { horizontal-stretch: 1; label: @tr("Package"); value: UpdatesPage.d-package; mono: true; }
+            FactGrid {
+                columns: 2;
+                gap: 12px;
+                items: [
+                    { label: @tr("Installed"), value: UpdatesPage.d-installed },
+                    { label: @tr("Available"), value: UpdatesPage.d-available },
+                    { label: @tr("Managed by"), value: UpdatesPage.d-manager },
+                    { label: @tr("Package"), value: UpdatesPage.d-package, mono: true },
+                ];
             }
             VerticalLayout {
                 spacing: 8px;

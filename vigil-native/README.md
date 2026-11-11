@@ -72,3 +72,39 @@ press the focused control, arrows move segmented controls and lists.
 - `lang/fr/LC_MESSAGES/vigil-native.po`: the French translation of the
   interface, bundled into the binary. Texts from the engine come from
   `vigil_core::tr!`.
+
+## Pitfalls of the software renderer
+
+The default renderer (no GPU) draws some things differently from a browser.
+Follow these rules on every page; the kit already does the work.
+
+- **`clip: true` clips to the square box**, never to `border-radius`. Don't
+  rely on it to round anything.
+- **Gradients ignore `border-radius`**: a gradient background is drawn square
+  (a second, square border appears around rounded buttons). Use
+  `RoundedFill` (kit/shape.slint) for a rounded gradient.
+- **Left accents** on a rounded box (CSS `border-left`): use `AccentBar` (the
+  accent alone, first child at x: 0) or `AccentCallout` (tinted box, accent,
+  content). Never a narrow `Rectangle` at x: 0.
+- **Content that bleeds to a card's edges** (a sparkline, a full-width strip):
+  end the card with `CornerMask` (or `Card { masked: true }`) so it follows
+  the rounded corners.
+- **Stacked bars** (memory, disk usage): `BarPiece` per segment, rounded at
+  the bar's two outer ends, with a small gap between segments; or
+  `SegmentBar` when Rust gives the colours.
+- **Rows of small fact tiles**: `FactGrid` (equal columns and heights, same
+  gaps both ways). A `HorizontalLayout` of tiles shares the width by their
+  text and comes out uneven.
+- **Spheres and discs with shading**: a radial gradient that becomes
+  transparent at 70.7 % draws a clean disc (see `StatusOrb` in kit/orb.slint);
+  never stack discs.
+- **Tooltips**: `InfoTip` hands its text to the window's `TipLayer`, drawn
+  last in app.slint, so no card clips it. Don't draw bubbles inside cards.
+- **A `FocusScope` must sit under the touch areas** it serves (declare it
+  first), or it takes the mouse clicks itself.
+- **A layout inside a chip or tag**: give it `width: self.preferred-width`,
+  or the spare width goes into its first child and the padding goes uneven.
+- **Numbers written into a path's `commands` must be whole numbers.** Slint
+  writes a decimal number in the display language: "4,06" in French breaks
+  the path, which then draws nothing. Work in hundredths of a pixel and
+  `Math.round` (see `AccentBar`, `Spinner`).

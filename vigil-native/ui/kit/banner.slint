@@ -84,13 +84,14 @@ export component Spinner inherits Rectangle {
     Path {
         width: root.width;
         height: root.height;
-        viewbox-width: 20;
-        viewbox-height: 20;
         stroke: root.tone;
         stroke-width: 2px;
         stroke-line-cap: round;
+        viewbox-width: 2000;
+        viewbox-height: 2000;
         property <float> a0: root.turn * 6.2832;
         property <float> a1: a0 + 1.9;
-        commands: "M \{10 + 9 * Math.cos(a0 * 1rad)} \{10 + 9 * Math.sin(a0 * 1rad)} A 9 9 0 0 1 \{10 + 9 * Math.cos(a1 * 1rad)} \{10 + 9 * Math.sin(a1 * 1rad)}";
+        // Whole numbers only: "12,5" (French) would break the path.
+        commands: "M \{Math.round(1000 + 900 * Math.cos(a0 * 1rad))} \{Math.round(1000 + 900 * Math.sin(a0 * 1rad))} A 900 900 0 0 1 \{Math.round(1000 + 900 * Math.cos(a1 * 1rad))} \{Math.round(1000 + 900 * Math.sin(a1 * 1rad))}";
     }
 }

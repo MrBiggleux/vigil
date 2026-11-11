@@ -10,7 +10,7 @@ import { Segmented } from "../kit/segmented.slint";
 import { TextField } from "../kit/search.slint";
 import { Notice, Spinner } from "../kit/banner.slint";
 import { Modal } from "../kit/modal.slint";
-import { RoundedFill } from "../kit/shape.slint";
+import { RoundedFill, BarPiece } from "../kit/shape.slint";
 
 export struct VolumeRow {
     mount: string,
@@ -169,7 +169,6 @@ component VolumeCard inherits Card {
             height: 10px;
             border-radius: 5px;
             background: Theme.border;
-            clip: true;
             RoundedFill {
                 x: 0;
                 width: parent.width * root.shown;
@@ -256,16 +255,23 @@ component Stack inherits VerticalLayout {
         height: 34px;
         border-radius: 10px;
         background: Theme.border;
-        clip: true;
-        for seg in StoragePage.stack: Rectangle {
-            x: parent.width * seg.start;
-            width: parent.width * seg.fill;
-            background: root.slot-color(seg.slot);
+        // Rounded outer ends and gaps between folders (kit BarPiece).
+        for seg[i] in StoragePage.stack: BarPiece {
+            x: parent.width * seg.start + (i > 0 ? 1px : 0);
+            width: max(0, parent.width * seg.fill - (i > 0 ? 1px : 0) - 1px);
+            height: parent.height;
+            radius: 10px;
+            round-left: i == 0;
+            round-right: StoragePage.stack-rest < 0.001 && i == StoragePage.stack.length - 1;
+            tone: root.slot-color(seg.slot);
         }
-        Rectangle {
-            x: parent.width * (1 - StoragePage.stack-rest);
-            width: parent.width * StoragePage.stack-rest;
-            background: Theme.cat-system.with-alpha(0.55);
+        if StoragePage.stack-rest >= 0.001: BarPiece {
+            x: parent.width * (1 - StoragePage.stack-rest) + 1px;
+            width: max(0, parent.width * StoragePage.stack-rest - 1px);
+            height: parent.height;
+            radius: 10px;
+            round-right: true;
+            tone: Theme.cat-system.with-alpha(0.55);
         }
     }
     for legend in [StoragePage.legend-a, StoragePage.legend-b]: HorizontalLayout {

@@ -12,7 +12,8 @@ import { FilterChip, Tag } from "../kit/chip.slint";
 import { Icon } from "../kit/icon.slint";
 import { SearchBox, TextField } from "../kit/search.slint";
 import { Segmented } from "../kit/segmented.slint";
-import { Fact } from "../kit/facts.slint";
+import { Fact, FactGrid } from "../kit/facts.slint";
+import { AccentCallout } from "../kit/shape.slint";
 import { Banner, Notice } from "../kit/banner.slint";
 import { Modal } from "../kit/modal.slint";
 
@@ -200,29 +201,21 @@ component SvcDetail inherits Rectangle {
         padding-bottom: 16px;
         padding-top: 2px;
         spacing: 12px;
-        if ServicesPage.d-risk >= 0: Rectangle {
-            property <color> tone: ServicesPage.d-risk == 0 ? Theme.hot : ServicesPage.d-risk == 1 ? Theme.busy
+        if ServicesPage.d-risk >= 0: AccentCallout {
+            tone: ServicesPage.d-risk == 0 ? Theme.hot : ServicesPage.d-risk == 1 ? Theme.busy
                 : ServicesPage.d-risk == 2 ? Theme.calm : Theme.accent;
-            border-radius: 10px;
-            background: tone.with-alpha(0.08);
-            min-height: advice.preferred-height;
-            Rectangle { x: 0; width: 3px; border-radius: 1.5px; background: parent.tone; }
-            advice := VerticalLayout {
-                padding-top: 10px;
-                padding-bottom: 10px;
-                padding-left: 14px;
-                padding-right: 12px;
-                spacing: 3px;
-                Text { text: ServicesPage.d-advice-summary; color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
-                Text { text: ServicesPage.d-advice-tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            }
+            Text { text: ServicesPage.d-advice-summary; color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+            Text { text: ServicesPage.d-advice-tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
         }
         if ServicesPage.d-description != "": Text { text: ServicesPage.d-description; color: Theme.text-2; wrap: word-wrap; }
-        HorizontalLayout {
-            spacing: 12px;
-            Fact { horizontal-stretch: 1; label: @tr("Name"); value: ServicesPage.d-name; mono: true; }
-            Fact { horizontal-stretch: 1; label: @tr("Runs as"); value: ServicesPage.d-account; }
-            Fact { horizontal-stretch: 1; label: @tr("Process"); value: ServicesPage.d-process; }
+        FactGrid {
+            columns: 3;
+            gap: 12px;
+            items: [
+                { label: @tr("Name"), value: ServicesPage.d-name, mono: true },
+                { label: @tr("Runs as"), value: ServicesPage.d-account },
+                { label: @tr("Process"), value: ServicesPage.d-process },
+            ];
         }
         Fact { label: @tr("Program"); value: ServicesPage.d-program; mono: true; }
         if ServicesPage.d-shared-note: Text {
@@ -550,11 +543,16 @@ export component ServicesView inherits Rectangle {
         title: ServicesPage.rm-title;
         box-width: 560px;
         Text { text: @tr("WHAT IT IS"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
-        HorizontalLayout {
-            spacing: 10px;
-            Fact { horizontal-stretch: 1; label: @tr("Name"); value: ServicesPage.rm-name; mono: true; }
-            if ServicesPage.rm-publisher != "": Fact { horizontal-stretch: 1; label: @tr("Publisher"); value: ServicesPage.rm-publisher; }
-            Fact { horizontal-stretch: 1; label: @tr("Signature"); value: ServicesPage.rm-signature; }
+        FactGrid {
+            columns: ServicesPage.rm-publisher != "" ? 3 : 2;
+            items: ServicesPage.rm-publisher != "" ? [
+                { label: @tr("Name"), value: ServicesPage.rm-name, mono: true },
+                { label: @tr("Publisher"), value: ServicesPage.rm-publisher },
+                { label: @tr("Signature"), value: ServicesPage.rm-signature },
+            ] : [
+                { label: @tr("Name"), value: ServicesPage.rm-name, mono: true },
+                { label: @tr("Signature"), value: ServicesPage.rm-signature },
+            ];
         }
         Fact { label: @tr("State"); value: ServicesPage.rm-state; }
         Fact {

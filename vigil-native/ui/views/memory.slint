@@ -9,7 +9,7 @@ import { ToggleRow } from "../kit/toggle.slint";
 import { Select } from "../kit/select.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Modal } from "../kit/modal.slint";
-import { RoundedFill } from "../kit/shape.slint";
+import { RoundedFill, AccentBar, BarPiece } from "../kit/shape.slint";
 import { Segment, MemApp, Lever, RunRow } from "../types.slint";
 
 component LegendItem inherits HorizontalLayout {
@@ -94,18 +94,19 @@ export component MemoryView inherits Rectangle {
                     CardTitle { text: @tr("Where your memory goes"); }
                     InfoTip { y: 2px; text: @tr("How Windows uses your physical memory (RAM) right now. Free memory isn't wasted: Windows hands it out as soon as an app asks."); }
                 }
+                // Rounded outer ends and gaps (kit BarPiece; see kit/shape.slint).
                 Rectangle {
                     height: 34px;
                     border-radius: 10px;
                     background: Theme.border;
-                    clip: true;
-                    for seg[i] in root.segments: Rectangle {
+                    for seg[i] in root.segments: BarPiece {
                         x: parent.width * seg.start + (i > 0 ? 1px : 0);
-                        width: max(0, parent.width * seg.size - (i > 0 ? 2px : 0));
+                        width: max(0, parent.width * seg.size - (i > 0 ? 1px : 0) - (i < root.segments.length - 1 ? 1px : 0));
                         height: parent.height;
-                        background: seg.key == "apps"
-                            ? @linear-gradient(180deg, Theme.accent.mix(#ffffff, 0.85) 0%, Theme.accent 100%)
-                            : Theme.measure(seg.key);
+                        radius: 10px;
+                        round-left: i == 0;
+                        round-right: i == root.segments.length - 1;
+                        tone: seg.key == "apps" ? Theme.accent : Theme.measure(seg.key);
                         animate x, width { duration: 350ms; easing: ease-out; }
                     }
                 }
@@ -207,8 +208,7 @@ export component MemoryView inherits Rectangle {
                     border-radius: 10px;
                     border-width: 1px;
                     border-color: Theme.border;
-                    clip: true;
-                    Rectangle { x: 0; width: 3px; background: l.tone >= 2 ? Theme.hot : l.tone == 1 ? Theme.busy : Theme.accent; }
+                    AccentBar { tone: l.tone >= 2 ? Theme.hot : l.tone == 1 ? Theme.busy : Theme.accent; radius: 10px; height: parent.height; }
                     HorizontalLayout {
                         padding: 12px;
                         padding-left: 15px;
@@ -263,7 +263,6 @@ export component MemoryView inherits Rectangle {
                         Rectangle {
                             border-radius: 8px;
                             background: Theme.border;
-                            clip: true;
                             RoundedFill {
                                 x: 0;
                                 width: parent.width * clamp(root.commit-fill, 0, 1);

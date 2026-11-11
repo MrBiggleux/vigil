@@ -587,7 +587,8 @@ export component AppsView inherits Rectangle {
                                     }
                                     for p[i] in root.procs: Rectangle {
                                         height: 32px;
-                                        background: Math.mod(i, 2) == 0 ? Theme.surface : transparent;
+                                        // The first row stays plain: a striped first row would square the table's top corners.
+                                        background: Math.mod(i, 2) == 1 ? Theme.surface : transparent;
                                         prow := TouchArea { }
                                         HorizontalLayout {
                                             padding-left: 12px;

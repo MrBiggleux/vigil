@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { CornerMask } from "../kit/shape.slint";
+import { CornerMask, AccentBar } from "../kit/shape.slint";
 import { StatusOrb } from "../kit/orb.slint";
 import { Card, CardTitle } from "../kit/card.slint";
 import { StatusChip } from "../kit/chip.slint";
@@ -156,9 +156,7 @@ component InsightCard inherits Rectangle {
     background: ins.severity >= 2 ? Theme.hot.with-alpha(0.06) : Theme.surface;
     border-width: 1px;
     border-color: Theme.border;
-    Rectangle { x: 0; width: 3px; background: root.sev; }
-    // The accent follows the rounded corners, like a CSS border-left.
-    CornerMask { radius: 12px; under: Theme.card; }
+    AccentBar { tone: root.sev; radius: 12px; height: parent.height; }
     VerticalLayout {
         padding-top: 14px;
         padding-bottom: 14px;

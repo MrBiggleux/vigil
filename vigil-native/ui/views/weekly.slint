@@ -4,7 +4,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Card, CardTitle } from "../kit/card.slint";
 import { StatusChip } from "../kit/chip.slint";
-import { CornerMask } from "../kit/shape.slint";
+import { AccentBar } from "../kit/shape.slint";
 import { StatusOrb } from "../kit/orb.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Button, ButtonKind } from "../kit/button.slint";
@@ -177,9 +177,7 @@ component Hero inherits Rectangle {
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-y;
     drop-shadow-color: Theme.shadow;
-    Rectangle { x: 0; width: 4px; background: root.tone; }
-    // The accent follows the rounded corners, like a CSS border-left.
-    CornerMask { }
+    AccentBar { tone: root.tone; radius: Theme.radius; bar: 4px; height: parent.height; }
     HorizontalLayout {
         padding-top: 22px;
         padding-bottom: 22px;
