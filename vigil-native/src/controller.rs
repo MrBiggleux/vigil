@@ -1167,17 +1167,6 @@ impl Controller {
             optimizer::optimizer_state(self.ctx.clone(), self.ctx.state::<OptimizerState>());
         ui.set_opt_running(view.running);
         ui.set_opt_admin(view.elevated);
-        ui.set_live_enabled(view.settings.enabled);
-        ui.set_live_threshold_index(((view.settings.threshold.clamp(70, 95) - 70) / 5) as i32);
-        let thresholds: Vec<SharedString> = (0..6)
-            .map(|i| {
-                ss(tr!(
-                    format!("{} of RAM", pct((70 + 5 * i) as f64, 0)),
-                    format!("{} de la mémoire vive", pct((70 + 5 * i) as f64, 0))
-                ))
-            })
-            .collect();
-        ui.set_live_thresholds(ModelRc::new(VecModel::from(thresholds)));
         if let Some(run) = &self.last_run {
             let after = run.after.unwrap_or(run.before);
             ui.set_opt_freed(ss(tr!(
@@ -1606,6 +1595,31 @@ fn sync_settings(ctx: &Ctx, ui: &AppWindow) {
         Preference::Fr => 2,
     });
     ui.set_autostart(crate::platform::autostart_enabled());
+    // Memory Live mode: shown in Settings and on the Memory page.
+    let live = ctx.state::<OptimizerState>().settings();
+    ui.set_live_enabled(live.enabled);
+    ui.set_live_threshold_index(((live.threshold.clamp(70, 95) - 70) / 5) as i32);
+    let thresholds: Vec<SharedString> = (0..6)
+        .map(|i| {
+            let p = pct((70 + 5 * i) as f64, 0);
+            ss(tr!(
+                format!("{p} of RAM"),
+                format!("{p} de la mémoire vive")
+            ))
+        })
+        .collect();
+    ui.set_live_thresholds(ModelRc::new(VecModel::from(thresholds)));
+    let intervals: Vec<SharedString> = INTERVALS
+        .iter()
+        .map(|ms| {
+            let decimals = if ms % 1000 == 0 { 0 } else { 1 };
+            ss(format!(
+                "{}\u{202f}s",
+                crate::fmt::num(*ms as f64 / 1000.0, decimals)
+            ))
+        })
+        .collect();
+    ui.set_intervals(ModelRc::new(VecModel::from(intervals)));
     let interval = vigil_app::refresh_interval(ctx);
     ui.set_interval_index(INTERVALS.iter().position(|v| *v == interval).unwrap_or(1) as i32);
     ui.set_system_name(ss(if cfg!(windows) {
@@ -1646,6 +1660,9 @@ pub fn on_event(ui: &AppWindow, name: &str) {
         }
         "optimizer" => {
             with(|c| {
+                let live = c.ctx.state::<OptimizerState>().settings();
+                ui.set_live_enabled(live.enabled);
+                ui.set_live_threshold_index(((live.threshold.clamp(70, 95) - 70) / 5) as i32);
                 if ui.get_view() == "memory" {
                     c.optimizer(ui);
                 }

@@ -114,6 +114,10 @@ impl Sampler {
             .values()
             // PID 0 is the "System Idle Process": its CPU is idle time, not work.
             .filter(|p| p.pid().as_u32() != 0)
+            // On Linux, sysinfo also lists every thread as a process carrying
+            // its process's whole memory: counted, an app with 10 threads
+            // would weigh 10 times its size. (Windows lists no threads.)
+            .filter(|p| p.thread_kind().is_none())
             .map(|p| {
                 let disk = p.disk_usage();
                 let pid = p.pid().as_u32();

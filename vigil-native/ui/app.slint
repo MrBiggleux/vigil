@@ -164,6 +164,7 @@ export component AppWindow inherits Window {
     in-out property <int> language-index;
     in-out property <bool> autostart;
     in-out property <int> interval-index;
+    in property <[string]> intervals;
     in property <string> system-name;
 
     callback navigate(string);
@@ -357,7 +358,7 @@ export component AppWindow inherits Window {
                 Text { text: @tr("Shorter is more responsive; longer uses a little less CPU."); color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
             }
             Segmented {
-                items: ["1 s", "1.5 s", "3 s", "5 s"];
+                items: root.intervals;
                 current <=> root.interval-index;
                 selected(i) => { root.interval-changed(i); }
             }

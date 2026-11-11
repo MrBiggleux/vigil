@@ -80,7 +80,7 @@ impl OptimizerState {
         }
     }
 
-    fn settings(&self) -> LiveSettings {
+    pub fn settings(&self) -> LiveSettings {
         self.settings.lock().map(|s| *s).unwrap_or_default()
     }
 }
