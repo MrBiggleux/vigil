@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ai, PROVIDERS, providerInfo, type AiSettings, type AiSettingsView, type CopilotAuth, type CopilotStatus, type ProviderKind } from "../lib/ai";
 import { isDesktop } from "../lib/backend";
+import { assistantInfo } from "../lib/bridge";
 import { getT, useT } from "../i18n";
 
 interface Props {
@@ -146,7 +147,7 @@ export function AiSettingsForm({ view, onChange, onDone }: Props) {
 
       <p className="privacy">
         {t.privacy}
-        {!isDesktop && t.previewNothingSent}
+        {!isDesktop && (!assistantInfo || assistantInfo.mock) && t.previewNothingSent}
       </p>
 
       {onDone && <button className="btn primary wide" onClick={onDone}>{all.common.done}</button>}

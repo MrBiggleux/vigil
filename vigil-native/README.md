@@ -3,7 +3,9 @@
 Vigil with a native Rust interface (Slint) instead of Tauri + WebView2 +
 React. The services (`crates/vigil-app`: sampler, Activity journal, history,
 health, optimizer, identity…) run in the same process; the window reads
-their state directly: no web view, no IPC, no JSON.
+their state directly: no web view, no IPC, no JSON. The one exception is the
+AI assistant: it opens in its own window and process (`vigil-assistant`, see
+below), only when it is asked for.
 
 The Tauri version (`src-tauri` + `src/`) stays the reference until the native
 one reaches parity. Both share the same data folder
@@ -16,6 +18,17 @@ Activity carry over — run one or the other, not both at once.
 cargo run -p vigil-native            # debug
 cargo build -p vigil-native --release
 ```
+
+The AI assistant's window is a second executable, built next to it:
+
+```bash
+npm run build:assistant              # its page, embedded at build time (dist-assistant/)
+cargo build -p vigil-assistant --release
+```
+
+Ship `vigil-assistant(.exe)` in the same folder as `vigil-native(.exe)`: the
+native window starts it from there. Built before `npm run build:assistant`,
+it still runs but shows how to build its page.
 
 Options:
 
@@ -52,9 +65,39 @@ press the focused control, arrows move segmented controls and lists.
 | Services, Updates, Storage, System info | Ported (see their pages) |
 | Insights | Ported: every insight, most serious first, with detail, suggestion and "Ask AI" on hover |
 | Learn | Ported: the glossary in two columns balanced by height, one entry open at a time, unfolding |
-| Settings | Resizable dialog with tabs (General and Updates ported; AI points to the current version): language, start with the system, refresh interval, weekly report, memory Live mode |
+| Settings | Resizable dialog with tabs: language, start with the system, refresh interval, weekly report, memory Live mode, Updates; the AI tab opens the assistant window on its settings |
 | Tray, notifications, single instance, close to tray | Ported (tray: Windows) |
-| AI assistant | Not yet: a page offers to open the current version |
+| AI assistant | In its own window, on demand (below) |
+
+## The AI assistant: a web view on demand
+
+The assistant streams Markdown answers and has a rich settings form; it is
+also opened now and then, and off by default. So it keeps the web version's
+React panel, in a separate process that exists only while its window is open:
+
+- `crates/vigil-ai`: providers, streaming, Copilot CLI, keys in the system's
+  vault. Shared with the Tauri version (`src-tauri/src/ai` only wraps it).
+- `vigil-assistant`: a window (tao) with the system's web view (wry: WebView2
+  on Windows, WebKitGTK on Linux), the page embedded in the binary and served
+  from a custom protocol (no server, no network for the page). Keys never
+  reach the page: it asks Rust, which calls the provider.
+- The page: `assistant.html` / `src/assistant.tsx`, the AI panel and its
+  settings; `src/lib/bridge.ts` replaces Tauri's IPC by wry's.
+- `vigil-native/src/assistant.rs`: starts it (sidebar launcher, `Ctrl+J`,
+  "Analyze with AI", "Ask AI" on an app or an insight, Settings › AI), sends
+  it the reports while it is open, one JSON object per line on its standard
+  input (`vigil-assistant/src/protocol.rs`). A second request goes to the
+  open window. When Vigil quits, the assistant's input closes and it quits.
+
+Closing the window ends the process, so all of the web view's memory goes
+back to the system. With `VIGIL_MOCK=1` the assistant answers with a
+simulated provider: no paid call, no network.
+
+Not sent to the assistant yet: Services, Updates, Storage, System info and
+Timeline data that the web version adds to its context when those pages are
+open; the assistant gets the live report (and the history it gathers while
+open).
+
 
 ## Layout
 

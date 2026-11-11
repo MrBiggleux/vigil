@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ProcessDetails, Report } from "./types";
 import { MockSource } from "./mock";
+import { bridge, isAssistant } from "./bridge";
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -52,4 +53,23 @@ class TauriSource implements ReportSource {
   }
 }
 
-export const source: ReportSource = isDesktop ? new TauriSource() : new MockSource();
+/** In the native version's assistant window: reports sent by the native app. */
+class BridgeSource implements ReportSource {
+  latest() {
+    return bridge().call<Report | null>("latest_report");
+  }
+  subscribe(onReport: (report: Report) => void): Unsubscribe {
+    return bridge().on("report", (r) => onReport(r as Report));
+  }
+  async getInterval() {
+    return 1500;
+  }
+  async setInterval(ms: number) {
+    return ms;
+  }
+  async processDetails() {
+    return [];
+  }
+}
+
+export const source: ReportSource = isAssistant ? new BridgeSource() : isDesktop ? new TauriSource() : new MockSource();

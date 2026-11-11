@@ -296,8 +296,6 @@ msgstr "Voir l'activité →"
 msgid "Started by IT or by Windows: you usually can't stop it. Vigil notes it in Activity, and the weekly report sums it up."
 msgstr "Lancée par le service informatique ou par Windows : vous ne pouvez en général pas l'arrêter. Vigil la note dans l'Activité, et le bilan de la semaine la résume."
 
-msgid "The assistant isn't in the native version yet. Meanwhile, it is in the current version of Vigil."
-msgstr "L'assistant n'est pas encore dans la version native. En attendant, il est dans la version actuelle de Vigil."
 
 msgid "The share of the whole processor this app uses right now."
 msgstr "La part du processeur entier que cette application utilise en ce moment."
@@ -305,8 +303,6 @@ msgstr "La part du processeur entier que cette application utilise en ce moment.
 msgid "The whole PC and the 4 biggest apps, since Vigil opened (10 minutes at most). Hover to compare."
 msgstr "Tout le PC et les 4 plus grosses applications, depuis l'ouverture de Vigil (10 minutes au plus). Survolez pour comparer."
 
-msgid "These settings are in the current version of Vigil for now."
-msgstr "Ces réglages sont dans la version actuelle de Vigil pour l'instant."
 
 msgid "WINDOW"
 msgstr "FENÊTRE"
@@ -1136,3 +1132,18 @@ msgstr "Gestionnaire des tâches → Mémoire → Réserve paginée / non pagin�
 
 msgid "Usually a few hundred megabytes. If it keeps growing over days, a driver may be leaking memory — a restart helps and a driver update usually fixes it."
 msgstr "En général quelques centaines de mégaoctets. Si elle ne cesse d'augmenter au fil des jours, un pilote a peut-être une fuite de mémoire : un redémarrage soulage, et une mise à jour du pilote règle généralement le problème."
+
+msgid "Opening…"
+msgstr "Ouverture…"
+
+msgid "Window open"
+msgstr "Fenêtre ouverte"
+
+msgid "Open the assistant's settings"
+msgstr "Ouvrir les réglages de l'assistant"
+
+msgid "The provider that explains what Vigil sees. Ask it with Ctrl+J from anywhere."
+msgstr "Le fournisseur qui explique ce que Vigil observe. Posez-lui une question avec Ctrl+J, de n'importe où."
+
+msgid "The assistant opens in its own window, only when you ask for it: its provider, model and keys are set there. Keys are kept in the system's secure storage."
+msgstr "L'assistant s'ouvre dans sa propre fenêtre, seulement quand vous le demandez : son fournisseur, son modèle et ses clés se règlent là. Les clés sont gardées dans le stockage sécurisé du système."

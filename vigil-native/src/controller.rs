@@ -1450,6 +1450,30 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     ui.on_open_web(|| {
         crate::platform::open_web_version();
     });
+    ui.on_open_assistant({
+        let ui = ui.as_weak();
+        move |settings| {
+            if let Some(ui) = ui.upgrade() {
+                crate::assistant::open(&ui, settings);
+            }
+        }
+    });
+    ui.on_ask_ai({
+        let ui = ui.as_weak();
+        move |view, app, question| {
+            if let Some(ui) = ui.upgrade() {
+                crate::assistant::ask(&ui, &view, &app, &question);
+            }
+        }
+    });
+    ui.on_ask_insight({
+        let ui = ui.as_weak();
+        move |title, detail| {
+            if let Some(ui) = ui.upgrade() {
+                crate::assistant::ask_insight(&ui, &title, &detail);
+            }
+        }
+    });
     let refresh = |ui: &slint::Weak<AppWindow>| {
         if let Some(ui) = ui.upgrade() {
             with(|c| c.refresh(&ui));
@@ -1760,6 +1784,7 @@ fn sync_settings(ctx: &Ctx, ui: &AppWindow) {
 }
 
 pub fn on_report(ui: &AppWindow, report: Arc<Report>) {
+    crate::assistant::on_report(&report);
     with(|c| c.on_report(ui, report));
 }
 

@@ -4,6 +4,7 @@
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
 mod chart;
 mod controller;
 mod fmt;
@@ -98,6 +99,7 @@ pub(crate) fn relabel_tray() {
 }
 
 pub(crate) fn quit() {
+    assistant::quit();
     vigil_app::shutdown();
     let _ = slint::quit_event_loop();
 }

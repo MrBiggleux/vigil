@@ -4,8 +4,8 @@ use futures_util::StreamExt;
 use reqwest::{Client, RequestBuilder, Response};
 use serde_json::{json, Value};
 
-use super::sse::SseParser;
-use super::{ChatMessage, ProviderKind};
+use crate::sse::SseParser;
+use crate::{ChatMessage, ProviderKind};
 
 /// Copilot goes through its CLI (see `copilot.rs`), not HTTP.
 fn copilot_elsewhere() -> String {

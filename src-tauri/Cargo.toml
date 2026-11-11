@@ -9,9 +9,6 @@ license.workspace = true
 name = "vigil_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-[dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
-
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
@@ -21,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 vigil-core = { path = "../crates/vigil-core" }
 vigil-app = { path = "../crates/vigil-app" }
+vigil-ai = { path = "../crates/vigil-ai" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
@@ -28,13 +26,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# AI providers: HTTP + streaming. Native TLS uses the OS certificate store
-# (handy behind corporate TLS-inspecting proxies) and the system proxy.
 reqwest = { version = "0.12", features = ["json", "stream"] }
-futures-util = "0.3"
-tokio = { version = "1", features = ["process", "io-util", "macros", "rt", "time"] }
 open = "5"
 # Local time for the weekly report (which day, which midnight).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-# API keys live in the OS vault (Windows Credential Manager, macOS Keychain…).
-keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }

@@ -4,6 +4,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getT } from "../i18n";
 import { isDesktop } from "./backend";
+import { bridge, isAssistant } from "./bridge";
 
 export type ProviderKind = "anthropic" | "openAi" | "gemini" | "local" | "copilot";
 
@@ -148,6 +149,53 @@ class TauriAi implements AiService {
   }
 }
 
+/** The native version's assistant window: the same commands, over wry's IPC. */
+class BridgeAi implements AiService {
+  getSettings() {
+    return bridge().call<AiSettingsView>("ai_get_settings");
+  }
+  saveSettings(settings: AiSettings) {
+    return bridge().call<void>("ai_save_settings", { settings });
+  }
+  setApiKey(provider: ProviderKind, key: string) {
+    return bridge().call<void>("ai_set_api_key", { provider, key });
+  }
+  listModels(provider: ProviderKind) {
+    return bridge().call<string[]>("ai_list_models", { provider });
+  }
+  chat(request: ChatRequest, onEvent: (event: ChatEvent) => void) {
+    const b = bridge();
+    const channel = b.channel((m) => {
+      const e = m as ChatEvent;
+      onEvent(e);
+      if (e.type === "done" || e.type === "error") b.closeChannel(channel);
+    });
+    b.call("ai_chat", { request, channel }).catch((e) => onEvent({ type: "error", message: String(e) }));
+    return () => {
+      b.closeChannel(channel);
+      void b.call("ai_cancel", { requestId: request.requestId });
+    };
+  }
+  copilotStatus() {
+    return bridge().call<CopilotStatus>("copilot_status");
+  }
+  async copilotLogin(onEvent: (event: LoginEvent) => void) {
+    const b = bridge();
+    const channel = b.channel((m) => onEvent(m as LoginEvent));
+    try {
+      await b.call<void>("copilot_login", { channel });
+    } finally {
+      b.closeChannel(channel);
+    }
+  }
+  copilotLoginCancel() {
+    return bridge().call<void>("copilot_login_cancel");
+  }
+  openGithub(url: string) {
+    return bridge().call<void>("open_github", { url });
+  }
+}
+
 class PreviewAi implements AiService {
   private view: AiSettingsView = {
     settings: {
@@ -211,4 +259,4 @@ function previewAnswer(prompt: string): string {
   return getT().ai.preview.answer(focus);
 }
 
-export const ai: AiService = isDesktop ? new TauriAi() : new PreviewAi();
+export const ai: AiService = isAssistant ? new BridgeAi() : isDesktop ? new TauriAi() : new PreviewAi();

@@ -20,7 +20,7 @@ component AllQuiet inherits Card {
 
 export component InsightsView inherits Rectangle {
     in property <[InsightRow]> insights;
-    callback ask-ai();
+    callback ask-ai(string, string); // title, detail
     property <length> side: max(32px, (root.width - 1240px) / 2);
 
     ScrollView {
@@ -47,7 +47,7 @@ export component InsightsView inherits Rectangle {
                     ins: ins;
                     full: true;
                     can-ask: true;
-                    ask => { root.ask-ai(); }
+                    ask => { root.ask-ai(ins.title, ins.detail); }
                 }
                 if root.insights.length == 0: AllQuiet { }
             }

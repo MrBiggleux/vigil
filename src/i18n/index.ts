@@ -11,6 +11,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "../lib/backend";
+import { assistantInfo } from "../lib/bridge";
 import { en } from "./en";
 import { fr } from "./fr";
 
@@ -62,6 +63,9 @@ function subscribe(l: () => void) {
 export const i18n = {
   /** Loads the saved preference (call once, before the first render if possible). */
   async init() {
+    // The native version's assistant window: the language chosen in Vigil.
+    const given = LANGUAGES.find((l) => assistantInfo?.lang.startsWith(l.id));
+    if (given) return apply(given.id, given.id);
     if (isDesktop) {
       try {
         const v = await invoke<{ preference: Preference; resolved: Locale }>("language_get");

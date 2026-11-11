@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:assistant": "tsc -b && vite build --config vite.assistant.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "tauri": "tauri"

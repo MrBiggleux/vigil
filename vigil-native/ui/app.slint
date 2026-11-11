@@ -103,9 +103,10 @@ component NavItem inherits Rectangle {
     }
 }
 
-// The assistant's entry point. The assistant itself is not in the native
-// version yet: it opens the current version.
+// The assistant's entry point. The assistant opens in its own window
+// (vigil-assistant), started on demand: `state` 0 closed, 1 opening, 2 open.
 component AiLaunch inherits Rectangle {
+    in property <int> state;
     callback clicked();
     height: 48px;
     // One rounded shape: the software renderer draws a gradient background
@@ -122,10 +123,55 @@ component AiLaunch inherits Rectangle {
         padding-right: 10px;
         spacing: 10px;
         Icon { y: (parent.height - self.height) / 2; source: @image-url("icons/sparkle.svg"); tint: Theme.accent; }
-        Text { text: @tr("Ask AI"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: @tr("Ask AI"); color: Theme.text; font-weight: 600; overflow: elide; }
+            if root.state > 0: Text {
+                text: root.state == 1 ? @tr("Opening…") : @tr("Window open");
+                color: Theme.text-3;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
         Kbd { y: (parent.height - self.height) / 2; text: "Ctrl\nJ"; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Settings › AI assistant: the settings live in the assistant's window (the
+// same form as the web version, keys kept in the system's vault).
+component AiSettingsTab inherits Rectangle {
+    in property <int> state;
+    callback open();
+    VerticalLayout {
+        alignment: start;
+        padding: 28px;
+        spacing: 12px;
+        Text { text: @tr("AI assistant"); color: Theme.text; font-size: 17px; font-weight: 600; }
+        Text {
+            text: @tr("The provider that explains what Vigil sees. Ask it with Ctrl+J from anywhere.");
+            color: Theme.text-2;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("The assistant opens in its own window, only when you ask for it: its provider, model and keys are set there. Keys are kept in the system's secure storage.");
+            color: Theme.text-3;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 6px;
+            Button {
+                kind: ButtonKind.ai;
+                has-icon: true;
+                icon: @image-url("icons/sparkle.svg");
+                text: root.state == 1 ? @tr("Opening…") : @tr("Open the assistant's settings");
+                clicked => { root.open(); }
+            }
+        }
+    }
 }
 
 component Placeholder inherits Rectangle {
@@ -426,6 +472,12 @@ export component AppWindow inherits Window {
     in-out property <length> settings-width: 820px;
     in-out property <length> settings-height: 580px;
     callback settings-resized();
+    // The assistant window: a question from a page (view, app key, question),
+    // about an insight (title, detail), or just the window (or its settings).
+    callback ask-ai(string, string, string);
+    callback ask-insight(string, string);
+    callback open-assistant(bool);
+    in property <int> assistant-state;
 
     // Shortcuts for the whole window: Ctrl+, (Settings), Ctrl+J (assistant).
     // Keys a focused control doesn't use bubble up to here.
@@ -437,7 +489,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if e.modifiers.control && (e.text == "j" || e.text == "J") {
-                root.navigate("ai");
+                root.open-assistant(false);
                 return accept;
             }
             reject
@@ -497,7 +549,7 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                AiLaunch { clicked => { root.navigate("ai"); } }
+                AiLaunch { state: root.assistant-state; clicked => { root.open-assistant(false); } }
                 Rectangle { vertical-stretch: 1; }
                 VerticalLayout {
                     spacing: 10px;
@@ -565,7 +617,7 @@ export component AppWindow inherits Window {
                 open-apps => { root.navigate("apps"); }
                 open-insights => { root.navigate("insights"); }
                 open-activity => { root.open-activity(); }
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai(root.view, "", ""); }
             }
             if root.view == "apps": AppsView {
                 intro: root.apps-intro;
@@ -616,7 +668,7 @@ export component AppWindow inherits Window {
                 show-more-procs => { root.show-more-procs(); }
                 search-online => { root.search-online(); }
                 end-processes(p, t) => { root.end-processes(p, t); }
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai("apps", root.expanded, ""); }
                 chart-tip(c, i) => { return root.chart-tip(c, i); }
                 chart-dot(c, k, i) => { return root.chart-dot(c, k, i); }
             }
@@ -692,7 +744,7 @@ export component AppWindow inherits Window {
                 m-events: root.tl-m-events;
                 range-changed(i) => { root.tl-range-changed(i); }
                 pick(i) => { root.tl-pick(i); }
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai(root.view, "", ""); }
                 tip(c, i) => { return root.chart-tip(c, i); }
                 dot(c, k, i) => { return root.chart-dot(c, k, i); }
             }
@@ -737,36 +789,31 @@ export component AppWindow inherits Window {
                 week-changed(i) => { root.wk-week-changed(i); }
                 make => { root.wk-make(); }
                 copied-text => { root.wk-copied-text(); }
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai(root.view, "", ""); }
                 navigate(v) => {
                     if v == "overview" { root.settings-open = true; } else { root.navigate(v); }
                 }
                 apps-tab-changed(i) => { root.wk-apps-tab-changed(i); }
             }
             if root.view == "services": ServicesView {
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai(root.view, "", ""); }
             }
             if root.view == "storage": StorageView { }
-            if root.view == "system": SystemView { ask-ai => { root.navigate("ai"); } }
+            if root.view == "system": SystemView { ask-ai => { root.ask-ai(root.view, "", ""); } }
             if root.view == "updates": UpdatesView {
-                ask-ai => { root.navigate("ai"); }
+                ask-ai => { root.ask-ai(root.view, "", ""); }
                 open-settings => { root.settings-tab = 2; root.settings-open = true; }
             }
             if root.view == "insights": InsightsView {
                 insights: root.all-insights;
-                ask-ai => { root.navigate("ai"); }
+                ask-ai(t, d) => { root.ask-insight(t, d); }
             }
             if root.view == "learn": LearnView { }
             if root.view != "overview" && root.view != "apps" && root.view != "memory"
                 && root.view != "activity" && root.view != "timeline" && root.view != "weekly"
                 && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system"
                 && root.view != "insights" && root.view != "learn": Placeholder {
-                title: root.view == "ai" ? @tr("AI assistant")
-                    : root.nav-index >= 0 ? root.nav[root.nav-index].label
-                    : "";
-                text: root.view == "ai"
-                    ? @tr("The assistant isn't in the native version yet. Meanwhile, it is in the current version of Vigil.")
-                    : @tr("Coming soon in the native version. Meanwhile, this page is in the current version of Vigil.");
+                title: root.nav-index >= 0 ? root.nav[root.nav-index].label : "";
                 open-web => { root.open-web(); }
             }
         }
@@ -897,11 +944,10 @@ export component AppWindow inherits Window {
                     UpdateSettings { }
                 }
             }
-            if root.settings-tab == 1: Placeholder {
+            if root.settings-tab == 1: AiSettingsTab {
                 horizontal-stretch: 1;
-                title: @tr("AI assistant");
-                text: @tr("These settings are in the current version of Vigil for now.");
-                open-web => { root.open-web(); }
+                state: root.assistant-state;
+                open => { root.open-assistant(true); }
             }
         }
     }
