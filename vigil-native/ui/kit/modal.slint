@@ -161,16 +161,17 @@ export component Dialog inherits Rectangle {
                         root.box-height = clamp(self.start-h + (self.absolute-position.y + self.mouse-y - self.start-y) * 2, root.min-box-height, root.height - 32px);
                     }
                 }
-                Rectangle {
-                    x: 2px;
-                    y: 2px;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 3px;
-                    background: transparent;
-                    // Two short strokes, like the web version's corner.
-                    Rectangle { x: parent.width - 2px; width: 2px; background: grip.has-hover ? Theme.accent : Theme.border-strong; }
-                    Rectangle { y: parent.height - 2px; height: 2px; background: grip.has-hover ? Theme.accent : Theme.border-strong; }
+                // Two quarter arcs inside the rounded corner, sharing its
+                // centre: they double the curve and never stick out of it.
+                Path {
+                    width: 16px;
+                    height: 16px;
+                    viewbox-width: 16;
+                    viewbox-height: 16;
+                    stroke: grip.has-hover ? Theme.accent : Theme.text-3;
+                    stroke-width: 1.6px;
+                    stroke-line-cap: round;
+                    commands: "M 11 0 A 11 11 0 0 1 0 11 M 6.5 0 A 6.5 6.5 0 0 1 0 6.5";
                 }
             }
         }

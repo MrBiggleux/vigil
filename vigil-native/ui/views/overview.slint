@@ -1,5 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { CornerMask } from "../kit/shape.slint";
+import { StatusOrb } from "../kit/orb.slint";
 import { Card, CardTitle } from "../kit/card.slint";
 import { StatusChip } from "../kit/chip.slint";
 import { FillBar } from "../kit/fill-bar.slint";
@@ -142,6 +144,8 @@ component MetricCard inherits Rectangle {
             stroke-width: 1.6px;
         }
     }
+    // The sparkline follows the card's rounded bottom corners.
+    CornerMask { bottom-only: true; }
 }
 
 // The insight cards of the right column.
@@ -152,8 +156,9 @@ component InsightCard inherits Rectangle {
     background: ins.severity >= 2 ? Theme.hot.with-alpha(0.06) : Theme.surface;
     border-width: 1px;
     border-color: Theme.border;
-    clip: true;
     Rectangle { x: 0; width: 3px; background: root.sev; }
+    // The accent follows the rounded corners, like a CSS border-left.
+    CornerMask { radius: 12px; under: Theme.card; }
     VerticalLayout {
         padding-top: 14px;
         padding-bottom: 14px;
@@ -347,47 +352,7 @@ export component OverviewView inherits Rectangle {
                 padding-top: 10px;
                 padding-bottom: 6px;
                 padding-left: 4px;
-                Rectangle {
-                    width: 72px;
-                    height: 72px;
-                    // Two ripples, half a cycle apart.
-                    for k in [0, 0.5]: Rectangle {
-                        property <float> p: Math.mod(root.pulse + k, 1);
-                        width: 44px * (1 + 0.9 * self.p);
-                        height: self.width;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: self.width / 2;
-                        border-width: 2px;
-                        border-color: root.tone.with-alpha(0.6 * (1 - self.p));
-                    }
-                    // The core: a glowing sphere. The software renderer can't
-                    // round a gradient, so the shading is stacked discs.
-                    Rectangle {
-                        property <length> size: 44px * (1 - 0.06 * sin(root.pulse * 180deg));
-                        width: self.size;
-                        height: self.size;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: self.width / 2;
-                        background: root.tone.mix(#000000, 0.7);
-                        drop-shadow-blur: 30px;
-                        drop-shadow-color: root.tone.with-alpha(0.55);
-                        animate background { duration: 600ms; }
-                        for d in [
-                            { s: 0.88, dx: -0.03, dy: -0.04, light: 0, a: 1 },
-                            { s: 0.62, dx: -0.10, dy: -0.12, light: 0.25, a: 0.9 },
-                            { s: 0.36, dx: -0.16, dy: -0.18, light: 0.5, a: 0.75 },
-                        ]: Rectangle {
-                            width: parent.width * d.s;
-                            height: self.width;
-                            x: (parent.width - self.width) / 2 + parent.width * d.dx;
-                            y: (parent.height - self.height) / 2 + parent.height * d.dy;
-                            border-radius: self.width / 2;
-                            background: root.tone.mix(#ffffff, 1 - d.light).with-alpha(d.a);
-                        }
-                    }
-                }
+                StatusOrb { y: (parent.height - self.height) / 2; tone: root.tone; pulse: root.pulse; }
                 VerticalLayout {
                     alignment: center;
                     spacing: 6px;

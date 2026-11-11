@@ -9,6 +9,7 @@ import { ToggleRow } from "../kit/toggle.slint";
 import { Select } from "../kit/select.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Modal } from "../kit/modal.slint";
+import { RoundedFill } from "../kit/shape.slint";
 import { Segment, MemApp, Lever, RunRow } from "../types.slint";
 
 component LegendItem inherits HorizontalLayout {
@@ -263,11 +264,12 @@ export component MemoryView inherits Rectangle {
                             border-radius: 8px;
                             background: Theme.border;
                             clip: true;
-                            Rectangle {
+                            RoundedFill {
                                 x: 0;
                                 width: parent.width * clamp(root.commit-fill, 0, 1);
-                                border-radius: 8px;
-                                background: @linear-gradient(90deg, Theme.accent-2 0%, Theme.accent 100%);
+                                radius: 8px;
+                                from: Theme.accent-2;
+                                to: Theme.accent;
                                 animate width { duration: 350ms; easing: ease-out; }
                             }
                         }

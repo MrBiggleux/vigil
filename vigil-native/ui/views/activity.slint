@@ -144,10 +144,7 @@ component NotifyCard inherits Card {
             hint: @tr("While you are looking at Vigil, alerts appear inside the app instead.");
             toggled => { root.changed-settings(); }
         }
-        HorizontalLayout {
-            alignment: start;
-            Button { text: @tr("Send a test notification"); enabled: root.system; clicked => { root.test(); } }
-        }
+        Button { stretch: true; text: @tr("Send a test notification"); enabled: root.system; clicked => { root.test(); } }
     }
     Text {
         text: @tr("Vigil waits until a problem lasts at least 10 seconds before telling you, and won't repeat the same alert within 15 minutes.");

@@ -8,8 +8,10 @@ export component StatusChip inherits Rectangle {
     width: row.preferred-width + 16px;
     border-radius: 10px;
     background: tone.with-alpha(0.16);
+    // As wide as its content, centred: the chip's padding stays even.
     row := HorizontalLayout {
         x: 8px;
+        width: self.preferred-width;
         spacing: 5px;
         Text { text: "●"; color: root.tone; font-size: 9px; vertical-alignment: center; }
         Text {
@@ -99,4 +101,27 @@ export component FilterChip inherits Rectangle {
         vertical-alignment: center;
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A small inline tag after a name: a risk level ("Safe to change"), a state
+// ("Orphan"), or a quiet label ("3rd party") when `quiet`.
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.accent;
+    in property <bool> quiet: false;
+    height: 17px;
+    width: t.preferred-width + (quiet ? 12px : 14px);
+    border-radius: 6px;
+    background: quiet ? Theme.surface-hover : tone.with-alpha(0.12);
+    border-width: quiet ? 1px : 0;
+    border-color: Theme.border;
+    t := Text {
+        text: root.text;
+        color: root.quiet ? Theme.text-3 : root.tone;
+        font-size: root.quiet ? 11px : 10.5px;
+        font-weight: root.quiet ? 400 : 700;
+        letter-spacing: root.quiet ? 0 : 0.3px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }

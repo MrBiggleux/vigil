@@ -4,6 +4,8 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Card, CardTitle } from "../kit/card.slint";
 import { StatusChip } from "../kit/chip.slint";
+import { CornerMask } from "../kit/shape.slint";
+import { StatusOrb } from "../kit/orb.slint";
 import { FillBar } from "../kit/fill-bar.slint";
 import { Button, ButtonKind } from "../kit/button.slint";
 import { Segmented } from "../kit/segmented.slint";
@@ -79,7 +81,8 @@ component DayBar inherits Rectangle {
                     y: parent.height - self.height;
                     height: parent.height * root.d.measured;
                     border-radius: 8px;
-                    background: @linear-gradient(180deg, Theme.accent.with-alpha(0.55) 0%, Theme.accent.with-alpha(0.30) 100%);
+                    // A flat tint: a gradient would lose the rounded top in the software renderer.
+                    background: Theme.accent.with-alpha(0.45);
                     animate height { duration: 450ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 }
                 Rectangle {
@@ -174,47 +177,16 @@ component Hero inherits Rectangle {
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-y;
     drop-shadow-color: Theme.shadow;
-    clip: true;
     Rectangle { x: 0; width: 4px; background: root.tone; }
+    // The accent follows the rounded corners, like a CSS border-left.
+    CornerMask { }
     HorizontalLayout {
         padding-top: 22px;
         padding-bottom: 22px;
         padding-left: 26px;
         padding-right: 24px;
         spacing: 22px;
-        Rectangle {
-            width: 54px;
-            height: 54px;
-            y: (parent.height - self.height) / 2;
-            // A slow breath (the shared 2.5-frame clock, like the Overview orb).
-            Rectangle {
-                property <float> s: 1 + 0.12 * sin(root.pulse * 360deg) * 0.5 + 0.06;
-                width: 54px * self.s;
-                height: self.width;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                border-radius: self.width / 2;
-                background: root.tone.with-alpha(0.16);
-            }
-            Rectangle {
-                width: 28px;
-                height: 28px;
-                x: 13px;
-                y: 13px;
-                border-radius: 14px;
-                background: root.tone;
-                drop-shadow-blur: 18px;
-                drop-shadow-color: root.tone.with-alpha(0.45);
-                Rectangle {
-                    width: 14px;
-                    height: 14px;
-                    x: 5px;
-                    y: 4px;
-                    border-radius: 7px;
-                    background: root.tone.mix(#ffffff, 0.45);
-                }
-            }
-        }
+        StatusOrb { y: (parent.height - self.height) / 2; width: 60px; height: 60px; core: 30px; tone: root.tone; pulse: root.pulse; }
         VerticalLayout {
             spacing: 6px;
             alignment: center;

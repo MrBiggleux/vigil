@@ -5,6 +5,7 @@
 import { Theme } from "../theme.slint";
 import { FocusRing } from "focus.slint";
 import { Icon } from "icon.slint";
+import { RoundedFill } from "shape.slint";
 
 export enum ButtonKind { plain, primary, danger, danger-ghost, ghost, link, mini, mini-danger, ai }
 
@@ -35,7 +36,7 @@ export component Button inherits Rectangle {
     max-width: stretch ? 100000px : self.min-width;
     border-radius: mini ? 6px : 9px;
     opacity: enabled ? 1 : 0.45;
-    background: kind == ButtonKind.primary ? @linear-gradient(120deg, Theme.accent 0%, Theme.accent.mix(Theme.accent-2, 0.6) 100%)
+    background: kind == ButtonKind.primary ? transparent
         : kind == ButtonKind.danger ? Theme.hot
         : kind == ButtonKind.danger-ghost || kind == ButtonKind.mini-danger ? (hover ? Theme.hot.with-alpha(0.1) : transparent)
         : kind == ButtonKind.mini ? (hover ? Theme.accent.with-alpha(0.12) : transparent)
@@ -51,6 +52,13 @@ export component Button inherits Rectangle {
         : Theme.border-strong;
     animate background, border-color { duration: 150ms; }
 
+    // The primary gradient, with rounded ends (see kit/shape.slint).
+    if root.kind == ButtonKind.primary: RoundedFill {
+        from: Theme.accent;
+        to: Theme.accent.mix(Theme.accent-2, 0.6);
+        radius: root.border-radius;
+        opacity: root.hover ? 0.92 : 1;
+    }
     row := HorizontalLayout {
         alignment: center;
         spacing: 8px;
