@@ -963,3 +963,176 @@ msgstr "Ouvrir le dossier"
 
 msgid "Empty it"
 msgstr "Le vider"
+
+msgctxt "page title"
+msgid "Insights"
+msgstr "Constats"
+
+msgctxt "page title"
+msgid "Learn"
+msgstr "Comprendre"
+
+msgid "What Vigil has noticed, in plain words. Processor observations are based on the last minute, so a short spike will not raise an alarm."
+msgstr "Ce que Vigil a remarqué, en termes simples. Les observations sur le processeur portent sur la dernière minute : un pic bref ne déclenche pas d'alerte."
+
+msgid "All quiet"
+msgstr "Tout est calme"
+
+msgid "Nothing is using an unusual amount of resources right now."
+msgstr "Rien n'utilise une quantité inhabituelle de ressources en ce moment."
+
+msgid "The words Task Manager, Process Explorer and RAMMap use — explained without jargon."
+msgstr "Les termes du Gestionnaire des tâches, de Process Explorer et de RAMMap, expliqués sans jargon."
+
+msgid "ALSO CALLED"
+msgstr "AUSSI APPELÉ"
+
+msgid "WHERE TO FIND IT"
+msgstr "OÙ LE TROUVER"
+
+msgid "Processor (CPU)"
+msgstr "Processeur (CPU)"
+
+msgid "CPU %, processor time"
+msgstr "% processeur, temps processeur"
+
+msgid "The part of the computer that does the actual work."
+msgstr "La partie de l'ordinateur qui fait réellement le travail."
+
+msgid "Task Manager → CPU column · Process Explorer → CPU"
+msgstr "Gestionnaire des tâches → colonne Processeur · Process Explorer → CPU"
+
+msgid "Think of it as a team of cooks in a kitchen — each core is one cook. 100% means every cook is busy and new orders have to wait, which is when clicks and typing start to lag."
+msgstr "Imaginez une équipe de cuisiniers : chaque cœur est un cuisinier. À 100 %, tous sont occupés et les nouvelles commandes doivent attendre : c'est là que les clics et la frappe commencent à traîner."
+
+msgid "Short spikes are normal (opening an app, compiling). What matters is an app that stays high for a long time."
+msgstr "Les pics brefs sont normaux (ouvrir une application, compiler). Ce qui compte, c'est une application qui reste haut longtemps."
+
+msgid "Physical memory (RAM)"
+msgstr "Mémoire physique (mémoire vive)"
+
+msgid "Working set, memory in use"
+msgstr "RAM, plage de travail, mémoire utilisée"
+
+msgid "Fast, short-term memory where running apps keep what they are working on."
+msgstr "La mémoire rapide, à court terme, où les applications ouvertes gardent ce sur quoi elles travaillent."
+
+msgid "Task Manager → Memory column · Process Explorer → Working Set"
+msgstr "Gestionnaire des tâches → colonne Mémoire · Process Explorer → Working Set"
+
+msgid "RAM is the desk you work on: the bigger it is, the more documents can stay open at once. When the desk is full, things must be put away in a drawer (the disk) and fetched back later — that back-and-forth is slow."
+msgstr "La mémoire vive, c'est votre bureau : plus il est grand, plus vous pouvez garder de documents ouverts en même temps. Quand il est plein, il faut ranger des choses dans un tiroir (le disque) et les ressortir plus tard, et ces allers-retours sont lents."
+
+msgid "An app's \"working set\" is how much of the desk it currently occupies."
+msgstr "La « plage de travail » d'une application, c'est la place qu'elle occupe sur le bureau en ce moment."
+
+msgid "Virtual memory (commit)"
+msgstr "Mémoire virtuelle (validée)"
+
+msgid "Committed, commit charge, private bytes"
+msgstr "Mémoire validée, charge validée, octets privés"
+
+msgid "Memory that apps have reserved, whether or not it currently sits in RAM."
+msgstr "La mémoire réservée par les applications, qu'elle soit en mémoire vive ou non."
+
+msgid "Task Manager → Performance → Memory → Committed · Process Explorer → Private Bytes"
+msgstr "Gestionnaire des tâches → Performance → Mémoire → Validée · Process Explorer → Private Bytes"
+
+msgid "Apps book memory in advance, like reserving tables at a restaurant. Windows guarantees each booking can be honoured, either in RAM or in the page file on disk."
+msgstr "Les applications réservent de la mémoire à l'avance, comme on réserve une table au restaurant. Windows garantit que chaque réservation pourra être honorée, en mémoire vive ou dans le fichier d'échange sur le disque."
+
+msgid "The total of all bookings cannot exceed the commit limit (RAM + page file). When it gets close, apps may fail to open or crash with \"out of memory\" errors even though RAM looks fine."
+msgstr "Le total des réservations ne peut pas dépasser la limite (mémoire vive + fichier d'échange). Quand on s'en approche, des applications peuvent refuser de s'ouvrir ou planter avec des erreurs « mémoire insuffisante », même si la mémoire vive semble aller bien."
+
+msgid "Page file"
+msgstr "Fichier d'échange"
+
+msgid "pagefile.sys, swap"
+msgstr "pagefile.sys, swap"
+
+msgid "A file on disk that acts as overflow for RAM."
+msgstr "Un fichier sur le disque qui sert de débordement à la mémoire vive."
+
+msgid "System Properties → Advanced → Performance → Virtual memory"
+msgstr "Propriétés système → Paramètres système avancés → Performances → Mémoire virtuelle"
+
+msgid "When RAM is full, Windows moves memory that has not been used for a while into the page file. It is much slower than RAM, so heavy use of it makes the whole system feel sluggish."
+msgstr "Quand la mémoire vive est pleine, Windows déplace dans le fichier d'échange la mémoire qui n'a pas servi depuis un moment. Il est bien plus lent que la mémoire vive : s'il est très sollicité, tout le système semble ramer."
+
+msgid "Memory compression"
+msgstr "Compression de la mémoire"
+
+msgid "Compressed memory"
+msgstr "Mémoire compressée"
+
+msgid "Windows squeezes idle memory instead of writing it to disk."
+msgstr "Windows compresse la mémoire inactive au lieu de l'écrire sur le disque."
+
+msgid "Task Manager → Performance → Memory → In use (Compressed)"
+msgstr "Gestionnaire des tâches → Performance → Mémoire → Utilisée (compressée)"
+
+msgid "Compressing is faster than writing to the page file, so Windows does it first. A large \"Memory Compression\" process is a symptom of RAM being tight — not a problem by itself."
+msgstr "Compresser est plus rapide qu'écrire dans le fichier d'échange, alors Windows le fait d'abord. Un gros processus « Memory Compression » est le signe que la mémoire vive est juste, pas un problème en soi."
+
+msgid "File cache (standby)"
+msgstr "Cache de fichiers (mémoire en attente)"
+
+msgid "Standby list, cached, mapped files"
+msgstr "Liste d'attente, mise en cache, fichiers mappés"
+
+msgid "Recently used files kept in RAM just in case."
+msgstr "Des fichiers récemment utilisés, gardés en mémoire vive au cas où."
+
+msgid "Task Manager → Memory → Cached · RAMMap → Standby"
+msgstr "Gestionnaire des tâches → Mémoire → En cache · RAMMap → Standby"
+
+msgid "Unused RAM is wasted RAM, so Windows fills it with files you might open again. This memory is handed back instantly when an app needs it, which is why \"available\" memory is more meaningful than \"free\" memory."
+msgstr "Une mémoire vive inutilisée est une mémoire gaspillée : Windows la remplit donc avec des fichiers que vous pourriez rouvrir. Cette mémoire est rendue aussitôt qu'une application en a besoin. C'est pourquoi la mémoire « disponible » est plus parlante que la mémoire « libre »."
+
+msgid "Process vs. app"
+msgstr "Processus ou application"
+
+msgid "PID, process tree"
+msgstr "PID, arborescence des processus"
+
+msgid "One app can be made of many processes."
+msgstr "Une application peut se composer de nombreux processus."
+
+msgid "Process Explorer → process tree · Task Manager → Details tab"
+msgstr "Process Explorer → arborescence des processus · Gestionnaire des tâches → onglet Détails"
+
+msgid "A process is a running program with its own memory, identified by a number (PID). Browsers, Teams or VS Code start many of them — one per tab, extension or helper — so that one crash does not bring everything down."
+msgstr "Un processus est un programme en cours d'exécution, avec sa propre mémoire, identifié par un numéro (PID). Les navigateurs, Teams ou VS Code en lancent beaucoup (un par onglet, extension ou auxiliaire) pour qu'un plantage n'emporte pas tout."
+
+msgid "Vigil groups processes by app so you see \"Google Chrome: 2.6 GB\" instead of 34 separate lines."
+msgstr "Vigil regroupe les processus par application : vous voyez « Google Chrome : 2,6 Go » au lieu de 34 lignes séparées."
+
+msgid "Disk activity"
+msgstr "Activité du disque"
+
+msgid "I/O, reads/writes"
+msgstr "E/S, lectures/écritures"
+
+msgid "How much an app is reading from or writing to the drive."
+msgstr "Ce qu'une application lit ou écrit sur le disque."
+
+msgid "Task Manager → Disk column · Process Monitor → file activity"
+msgstr "Gestionnaire des tâches → colonne Disque · Process Monitor → activité des fichiers"
+
+msgid "Even fast SSDs become a bottleneck when several apps hammer them at once — typically antivirus scans, indexing, sync tools and builds. Everything that needs to load from disk then waits."
+msgstr "Même un SSD rapide devient un goulot d'étranglement quand plusieurs applications le sollicitent en même temps : en général les analyses antivirus, l'indexation, les outils de synchronisation et les compilations. Tout ce qui doit être chargé depuis le disque attend alors."
+
+msgid "Kernel memory"
+msgstr "Mémoire du noyau"
+
+msgid "Paged / non-paged pool"
+msgstr "Réserve paginée / non paginée"
+
+msgid "Memory used by Windows itself and its drivers."
+msgstr "La mémoire utilisée par Windows lui-même et par ses pilotes."
+
+msgid "Task Manager → Memory → Paged / Non-paged pool · RAMMap → Paged Pool"
+msgstr "Gestionnaire des tâches → Mémoire → Réserve paginée / non paginée · RAMMap → Paged Pool"
+
+msgid "Usually a few hundred megabytes. If it keeps growing over days, a driver may be leaking memory — a restart helps and a driver update usually fixes it."
+msgstr "En général quelques centaines de mégaoctets. Si elle ne cesse d'augmenter au fil des jours, un pilote a peut-être une fuite de mémoire : un redémarrage soulage, et une mise à jour du pilote règle généralement le problème."

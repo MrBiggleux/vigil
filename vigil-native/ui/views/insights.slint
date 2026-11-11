@@ -1,0 +1,56 @@
+// Insights: everything Vigil has noticed, most serious first, each with its
+// detail and suggestion. The cards are Overview's, in their full form.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card } from "../kit/card.slint";
+import { InsightCard } from "overview.slint";
+import { InsightRow } from "../types.slint";
+
+component AllQuiet inherits Card {
+    inset: 40px;
+    gap: 6px;
+    Text { text: @tr("All quiet"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+    Text {
+        text: @tr("Nothing is using an unusual amount of resources right now.");
+        color: Theme.text-2;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+export component InsightsView inherits Rectangle {
+    in property <[InsightRow]> insights;
+    callback ask-ai();
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("page title" => "Insights"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text {
+                    text: @tr("What Vigil has noticed, in plain words. Processor observations are based on the last minute, so a short spike will not raise an alarm.");
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                    max-width: 720px;
+                }
+            }
+            VerticalLayout {
+                spacing: 12px;
+                for ins in root.insights: InsightCard {
+                    ins: ins;
+                    full: true;
+                    can-ask: true;
+                    ask => { root.ask-ai(); }
+                }
+                if root.insights.length == 0: AllQuiet { }
+            }
+        }
+    }
+}

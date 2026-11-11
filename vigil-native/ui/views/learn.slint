@@ -1,0 +1,281 @@
+// Learn: the jargon of Task Manager, Process Explorer and RAMMap, explained.
+// Static texts (translated with @tr), so no Rust is involved; one entry is
+// open at a time, and opening unfolds it.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { FocusRing } from "../kit/focus.slint";
+
+struct Gloss {
+    id: string,
+    term: string,
+    short: string,
+    body1: string,
+    body2: string,
+    aka: string,
+    seen: string,
+}
+
+component GlossMeta inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> text;
+    spacing: 8px;
+    Text {
+        width: 110px;
+        text: root.label;
+        color: Theme.text-3;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        y: 2px;
+    }
+    Text { text: root.text; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+component GlossBody inherits VerticalLayout {
+    in property <Gloss> g;
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-bottom: 18px;
+    spacing: 10px;
+    Text { text: root.g.body1; color: Theme.text-2; font-size: 13.5px; wrap: word-wrap; }
+    if root.g.body2 != "": Text { text: root.g.body2; color: Theme.text-2; font-size: 13.5px; wrap: word-wrap; }
+    GlossMeta { label: @tr("ALSO CALLED"); text: root.g.aka; }
+    GlossMeta { label: @tr("WHERE TO FIND IT"); text: root.g.seen; }
+}
+
+component GlossCard inherits Rectangle {
+    in property <Gloss> g;
+    in property <bool> open;
+    callback toggle();
+    property <bool> mouse-focus;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.open ? Theme.accent.mix(Theme.border, 0.35) : Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
+    animate border-color { duration: 200ms; }
+    VerticalLayout {
+        head := Rectangle {
+            fs := FocusScope {
+                key-pressed(e) => {
+                    if e.text == Key.Return || e.text == " " {
+                        root.toggle();
+                        return accept;
+                    }
+                    reject
+                }
+                changed has-focus => {
+                    if !self.has-focus { root.mouse-focus = false; }
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.mouse-focus = true;
+                    fs.focus();
+                    root.toggle();
+                }
+            }
+            FocusRing { target-width: parent.width; target-height: parent.height; radius: Theme.radius; shown: fs.has-focus && !root.mouse-focus; }
+            HorizontalLayout {
+                padding-top: 16px;
+                padding-bottom: 16px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    Text { text: root.g.term; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: root.g.short; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+                }
+                Text {
+                    width: 20px;
+                    text: root.open ? "−" : "+";
+                    color: Theme.text-3;
+                    font-size: 20px;
+                    horizontal-alignment: center;
+                    vertical-alignment: top;
+                }
+            }
+        }
+        // Unfolds to the body's height; clipped square, which is fine: the
+        // body sits inside the card's padding, away from the corners.
+        Rectangle {
+            clip: true;
+            height: root.open ? body.preferred-height : 0;
+            opacity: root.open ? 1 : 0;
+            animate height, opacity { duration: 220ms; easing: ease-out; }
+            body := GlossBody { y: 0; width: parent.width; height: self.preferred-height; g: root.g; }
+        }
+    }
+}
+
+// A card in one of the two columns, or nothing (no height, no gap) when the
+// entry belongs to the other one.
+component Slot inherits VerticalLayout {
+    in property <bool> show;
+    in property <Gloss> g;
+    in property <bool> open;
+    callback toggle();
+    padding-bottom: root.show ? 16px : 0;
+    if root.show: GlossCard { g: root.g; open: root.open; toggle => { root.toggle(); } }
+}
+
+export component LearnView inherits Rectangle {
+    property <length> side: max(32px, (root.width - 1240px) / 2);
+    property <length> inner: root.width - 2 * side;
+    // CSS `columns: 2 360px; column-gap: 16px`.
+    property <bool> two: root.inner >= 2 * 360px + 16px;
+    in-out property <string> open: "cpu";
+
+    property <[Gloss]> entries: [
+        {
+            id: "cpu",
+            term: @tr("Processor (CPU)"),
+            aka: @tr("CPU %, processor time"),
+            short: @tr("The part of the computer that does the actual work."),
+            body1: @tr("Think of it as a team of cooks in a kitchen — each core is one cook. 100% means every cook is busy and new orders have to wait, which is when clicks and typing start to lag."),
+            body2: @tr("Short spikes are normal (opening an app, compiling). What matters is an app that stays high for a long time."),
+            seen: @tr("Task Manager → CPU column · Process Explorer → CPU"),
+        },
+        {
+            id: "ram",
+            term: @tr("Physical memory (RAM)"),
+            aka: @tr("Working set, memory in use"),
+            short: @tr("Fast, short-term memory where running apps keep what they are working on."),
+            body1: @tr("RAM is the desk you work on: the bigger it is, the more documents can stay open at once. When the desk is full, things must be put away in a drawer (the disk) and fetched back later — that back-and-forth is slow."),
+            body2: @tr("An app's \"working set\" is how much of the desk it currently occupies."),
+            seen: @tr("Task Manager → Memory column · Process Explorer → Working Set"),
+        },
+        {
+            id: "commit",
+            term: @tr("Virtual memory (commit)"),
+            aka: @tr("Committed, commit charge, private bytes"),
+            short: @tr("Memory that apps have reserved, whether or not it currently sits in RAM."),
+            body1: @tr("Apps book memory in advance, like reserving tables at a restaurant. Windows guarantees each booking can be honoured, either in RAM or in the page file on disk."),
+            body2: @tr("The total of all bookings cannot exceed the commit limit (RAM + page file). When it gets close, apps may fail to open or crash with \"out of memory\" errors even though RAM looks fine."),
+            seen: @tr("Task Manager → Performance → Memory → Committed · Process Explorer → Private Bytes"),
+        },
+        {
+            id: "pagefile",
+            term: @tr("Page file"),
+            aka: @tr("pagefile.sys, swap"),
+            short: @tr("A file on disk that acts as overflow for RAM."),
+            body1: @tr("When RAM is full, Windows moves memory that has not been used for a while into the page file. It is much slower than RAM, so heavy use of it makes the whole system feel sluggish."),
+            body2: "",
+            seen: @tr("System Properties → Advanced → Performance → Virtual memory"),
+        },
+        {
+            id: "compression",
+            term: @tr("Memory compression"),
+            aka: @tr("Compressed memory"),
+            short: @tr("Windows squeezes idle memory instead of writing it to disk."),
+            body1: @tr("Compressing is faster than writing to the page file, so Windows does it first. A large \"Memory Compression\" process is a symptom of RAM being tight — not a problem by itself."),
+            body2: "",
+            seen: @tr("Task Manager → Performance → Memory → In use (Compressed)"),
+        },
+        {
+            id: "cache",
+            term: @tr("File cache (standby)"),
+            aka: @tr("Standby list, cached, mapped files"),
+            short: @tr("Recently used files kept in RAM just in case."),
+            body1: @tr("Unused RAM is wasted RAM, so Windows fills it with files you might open again. This memory is handed back instantly when an app needs it, which is why \"available\" memory is more meaningful than \"free\" memory."),
+            body2: "",
+            seen: @tr("Task Manager → Memory → Cached · RAMMap → Standby"),
+        },
+        {
+            id: "process",
+            term: @tr("Process vs. app"),
+            aka: @tr("PID, process tree"),
+            short: @tr("One app can be made of many processes."),
+            body1: @tr("A process is a running program with its own memory, identified by a number (PID). Browsers, Teams or VS Code start many of them — one per tab, extension or helper — so that one crash does not bring everything down."),
+            body2: @tr("Vigil groups processes by app so you see \"Google Chrome: 2.6 GB\" instead of 34 separate lines."),
+            seen: @tr("Process Explorer → process tree · Task Manager → Details tab"),
+        },
+        {
+            id: "disk",
+            term: @tr("Disk activity"),
+            aka: @tr("I/O, reads/writes"),
+            short: @tr("How much an app is reading from or writing to the drive."),
+            body1: @tr("Even fast SSDs become a bottleneck when several apps hammer them at once — typically antivirus scans, indexing, sync tools and builds. Everything that needs to load from disk then waits."),
+            body2: "",
+            seen: @tr("Task Manager → Disk column · Process Monitor → file activity"),
+        },
+        {
+            id: "kernel",
+            term: @tr("Kernel memory"),
+            aka: @tr("Paged / non-paged pool"),
+            short: @tr("Memory used by Windows itself and its drivers."),
+            body1: @tr("Usually a few hundred megabytes. If it keeps growing over days, a driver may be leaking memory — a restart helps and a driver update usually fixes it."),
+            body2: "",
+            seen: @tr("Task Manager → Memory → Paged / Non-paged pool · RAMMap → Paged Pool"),
+        },
+    ];
+    // Two columns filled top to bottom and balanced by height, like CSS
+    // columns: each card weighs 1, the open one more (its body). The split is
+    // the one whose taller column is the shortest.
+    pure function w(i: int) -> float {
+        root.entries[i].id != root.open ? 1 : root.entries[i].body2 != "" ? 2.6 : 2.0
+    }
+    property <float> p1: w(0);
+    property <float> p2: p1 + w(1);
+    property <float> p3: p2 + w(2);
+    property <float> p4: p3 + w(3);
+    property <float> p5: p4 + w(4);
+    property <float> p6: p5 + w(5);
+    property <float> p7: p6 + w(6);
+    property <float> p8: p7 + w(7);
+    property <float> total: p8 + w(8);
+    property <float> h3: max(p3, total - p3);
+    property <float> h4: max(p4, total - p4);
+    property <float> h5: max(p5, total - p5);
+    property <float> h6: max(p6, total - p6);
+    property <int> split: h3 < h4 && h3 < h5 && h3 < h6 ? 3
+        : h4 < h5 && h4 < h6 ? 4
+        : h5 <= h6 ? 5 : 6;
+
+    function toggle(id: string) {
+        root.open = root.open == id ? "" : id;
+    }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 20px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("page title" => "Learn"); color: Theme.text; font-size: 26px; font-weight: 600; }
+                Text {
+                    text: @tr("The words Task Manager, Process Explorer and RAMMap use — explained without jargon.");
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                    max-width: 720px;
+                }
+            }
+            if root.two: HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: start;
+                    width: (root.inner - 16px) / 2;
+                    for g[i] in root.entries: Slot { show: i < root.split; g: g; open: root.open == g.id; toggle => { root.toggle(g.id); } }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    width: (root.inner - 16px) / 2;
+                    for g[i] in root.entries: Slot { show: i >= root.split; g: g; open: root.open == g.id; toggle => { root.toggle(g.id); } }
+                }
+            }
+            if !root.two: VerticalLayout {
+                spacing: 16px;
+                for g in root.entries: GlossCard { g: g; open: root.open == g.id; toggle => { root.toggle(g.id); } }
+            }
+        }
+    }
+}

@@ -32,6 +32,8 @@ export { UpdatesPage, SwRow, InstallerRow, SwField, SourceRow } from "views/upda
 import { StorageView } from "views/storage.slint";
 export { StoragePage, VolumeRow, Crumb, TreeRow, StackSeg, BigFile, CleanTarget } from "views/storage.slint";
 import { SystemView } from "views/system.slint";
+import { InsightsView } from "views/insights.slint";
+import { LearnView } from "views/learn.slint";
 export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
 
 export { Theme }
@@ -198,6 +200,8 @@ export component AppWindow inherits Window {
     in property <[Metric]> metrics-b;
     in property <[Consumer]> consumers;
     in property <[InsightRow]> insights;
+    // Every insight, for the Insights page (filled only while it is open).
+    in property <[InsightRow]> all-insights;
 
     // Apps
     in property <string> apps-intro;
@@ -748,9 +752,15 @@ export component AppWindow inherits Window {
                 ask-ai => { root.navigate("ai"); }
                 open-settings => { root.settings-tab = 2; root.settings-open = true; }
             }
+            if root.view == "insights": InsightsView {
+                insights: root.all-insights;
+                ask-ai => { root.navigate("ai"); }
+            }
+            if root.view == "learn": LearnView { }
             if root.view != "overview" && root.view != "apps" && root.view != "memory"
                 && root.view != "activity" && root.view != "timeline" && root.view != "weekly"
-                && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system": Placeholder {
+                && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system"
+                && root.view != "insights" && root.view != "learn": Placeholder {
                 title: root.view == "ai" ? @tr("AI assistant")
                     : root.nav-index >= 0 ? root.nav[root.nav-index].label
                     : "";

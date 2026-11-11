@@ -49,9 +49,12 @@ press the focused control, arrows move segmented controls and lists.
 | Activity | Ported: journal by day (a virtualised list), filters, events marked read after a moment, clear history, notification settings, link to the weekly report |
 | Timeline | Ported: 1 h / 6 h / 24 h / 7 days, processor-memory and disk-network charts with slowdowns and gaps shaded, dashed virtual memory and background work, slowdown list, what was running at a picked moment; reloads every minute while on screen |
 | Weekly report | Ported: week picker, make a report now, copy as text, verdict, figures against last week, day by day, worst slowdown and culprits, background work, recommendations, heaviest apps, health, leaks, updates, drive; teaser on Overview |
-| Settings | Resizable dialog with tabs (General ported; AI and Updates point to the current version): language, start with the system, refresh interval, weekly report, memory Live mode |
+| Services, Updates, Storage, System info | Ported (see their pages) |
+| Insights | Ported: every insight, most serious first, with detail, suggestion and "Ask AI" on hover |
+| Learn | Ported: the glossary in two columns balanced by height, one entry open at a time, unfolding |
+| Settings | Resizable dialog with tabs (General and Updates ported; AI points to the current version): language, start with the system, refresh interval, weekly report, memory Live mode |
 | Tray, notifications, single instance, close to tray | Ported (tray: Windows) |
-| Storage, Updates, Services, System info, Insights, Learn, AI assistant | Not yet: a page offers to open the current version |
+| AI assistant | Not yet: a page offers to open the current version |
 
 ## Layout
 

@@ -86,6 +86,7 @@ struct Models {
     metrics_b: Rc<VecModel<Metric>>,
     consumers: Rc<VecModel<Consumer>>,
     insights: Rc<VecModel<InsightRow>>,
+    all_insights: Rc<VecModel<InsightRow>>,
     apps: Rc<VecModel<AppRow>>,
     procs: Rc<VecModel<ProcRow>>,
     segments: Rc<VecModel<Segment>>,
@@ -230,6 +231,7 @@ impl Controller {
             metrics_b: model(),
             consumers: model(),
             insights: model(),
+            all_insights: model(),
             apps: model(),
             procs: model(),
             segments: model(),
@@ -239,6 +241,7 @@ impl Controller {
         ui.set_metrics_b(ModelRc::from(models.metrics_b.clone()));
         ui.set_consumers(ModelRc::from(models.consumers.clone()));
         ui.set_insights(ModelRc::from(models.insights.clone()));
+        ui.set_all_insights(ModelRc::from(models.all_insights.clone()));
         ui.set_apps(ModelRc::from(models.apps.clone()));
         ui.set_procs(ModelRc::from(models.procs.clone()));
         ui.set_segments(ModelRc::from(models.segments.clone()));
@@ -388,6 +391,7 @@ impl Controller {
             "overview" => self.overview(ui, &r),
             "apps" => self.apps(ui, &r),
             "memory" => self.memory(ui, &r),
+            "insights" => self.all_insights(&r),
             _ => {}
         }
     }
@@ -442,6 +446,7 @@ impl Controller {
                 "overview" => self.overview(ui, &r),
                 "apps" => self.apps(ui, &r),
                 "memory" => self.memory(ui, &r),
+                "insights" => self.all_insights(&r),
                 _ => {}
             }
         }
@@ -631,29 +636,15 @@ impl Controller {
             .collect();
         sync(&self.models.consumers, consumers);
 
-        let insights = r
-            .insights
-            .iter()
-            .filter(|i| i.severity != Severity::Info)
-            .chain(r.insights.iter().filter(|i| i.severity == Severity::Info))
-            .take(4)
-            .map(|i| InsightRow {
-                title: ss(&i.title),
-                detail: ss(&i.detail),
-                suggestion: ss(i.suggestion.clone().unwrap_or_default()),
-                severity: match i.severity {
-                    Severity::Info => 0,
-                    Severity::Warning => 1,
-                    Severity::Critical => 2,
-                },
-                label: ss(match i.severity {
-                    Severity::Info => tr!("GOOD TO KNOW", "BON À SAVOIR"),
-                    Severity::Warning => tr!("WORTH A LOOK", "À REGARDER"),
-                    Severity::Critical => tr!("IMPORTANT", "IMPORTANT"),
-                }),
-            })
-            .collect();
+        let insights = sorted_insights(r).take(4).map(insight_row).collect();
         sync(&self.models.insights, insights);
+    }
+
+    /// The Insights page: every insight (the model is only patched where a
+    /// row changed, see `sync`).
+    fn all_insights(&mut self, r: &Report) {
+        let rows = sorted_insights(r).map(insight_row).collect();
+        sync(&self.models.all_insights, rows);
     }
 
     // ---------- apps ----------
@@ -1813,4 +1804,30 @@ pub fn on_event(ui: &AppWindow, name: &str) {
         _ => {}
     }
     let _ = i18n::current();
+}
+
+/// Warnings and worse first, then the rest, in the engine's order.
+fn sorted_insights(r: &Report) -> impl Iterator<Item = &vigil_core::model::Insight> {
+    r.insights
+        .iter()
+        .filter(|i| i.severity != Severity::Info)
+        .chain(r.insights.iter().filter(|i| i.severity == Severity::Info))
+}
+
+fn insight_row(i: &vigil_core::model::Insight) -> InsightRow {
+    InsightRow {
+        title: ss(&i.title),
+        detail: ss(&i.detail),
+        suggestion: ss(i.suggestion.clone().unwrap_or_default()),
+        severity: match i.severity {
+            Severity::Info => 0,
+            Severity::Warning => 1,
+            Severity::Critical => 2,
+        },
+        label: ss(match i.severity {
+            Severity::Info => tr!("GOOD TO KNOW", "BON À SAVOIR"),
+            Severity::Warning => tr!("WORTH A LOOK", "À REGARDER"),
+            Severity::Critical => tr!("IMPORTANT", "IMPORTANT"),
+        }),
+    }
 }

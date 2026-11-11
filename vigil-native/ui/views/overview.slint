@@ -148,14 +148,67 @@ component MetricCard inherits Rectangle {
     CornerMask { bottom-only: true; }
 }
 
-// The insight cards of the right column.
-component InsightCard inherits Rectangle {
+component InsightDetail inherits Rectangle {
+    in property <string> text;
+    VerticalLayout {
+        padding-top: 4px;
+        Text { text: root.text; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+component InsightTip inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;
+    VerticalLayout {
+        padding-top: 6px;
+        Rectangle {
+            border-radius: 8px;
+            background: root.tone.with-alpha(0.08);
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                Icon { width: 15px; height: 15px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: root.tone; }
+                Text { text: root.text; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+// "✦ Ask AI": a small accent link with a tint on hover (.ask-ai).
+component AskAi inherits Rectangle {
+    out property <bool> hovered: ta.has-hover;
+    callback clicked();
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 7px;
+    background: ta.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
+    animate opacity { duration: 150ms; }
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        Icon { y: 4px; width: 13px; height: 13px; source: @image-url("../icons/sparkle.svg"); tint: Theme.accent; }
+        Text { text: @tr("Ask AI"); color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// An insight: severity label, title, (on the Insights page) the detail, and
+// the suggestion. Shared by Overview (compact) and Insights (full, with "Ask
+// AI" showing on hover like the web version).
+export component InsightCard inherits Rectangle {
     in property <InsightRow> ins;
+    in property <bool> full: false;
+    in property <bool> can-ask: false;
+    callback ask();
     property <color> sev: ins.severity >= 2 ? Theme.hot : ins.severity == 1 ? Theme.busy : Theme.info;
     border-radius: 12px;
     background: ins.severity >= 2 ? Theme.hot.with-alpha(0.06) : Theme.surface;
     border-width: 1px;
     border-color: Theme.border;
+    hover := TouchArea { }
     AccentBar { tone: root.sev; radius: 12px; height: parent.height; }
     VerticalLayout {
         padding-top: 14px;
@@ -163,26 +216,25 @@ component InsightCard inherits Rectangle {
         padding-left: 18px;
         padding-right: 16px;
         spacing: 4px;
-        Text {
-            text: root.ins.label;
-            color: root.sev;
-            font-size: 10.5px;
-            font-weight: 700;
-            letter-spacing: 1px;
-        }
-        Text { text: root.ins.title; color: Theme.text; font-size: 14.5px; font-weight: 600; wrap: word-wrap; }
-        if root.ins.suggestion != "": Rectangle {
-            border-radius: 8px;
-            background: root.sev.with-alpha(0.08);
-            HorizontalLayout {
-                padding: 8px;
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 8px;
-                Icon { width: 15px; height: 15px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: root.sev; }
-                Text { text: root.ins.suggestion; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: root.ins.label;
+                color: root.sev;
+                font-size: 10.5px;
+                font-weight: 700;
+                letter-spacing: 1px;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if root.can-ask: AskAi {
+                opacity: hover.has-hover || self.hovered ? 1 : 0;
+                clicked => { root.ask(); }
             }
         }
+        Text { text: root.ins.title; color: Theme.text; font-size: 14.5px; font-weight: 600; wrap: word-wrap; }
+        if root.full && root.ins.detail != "": InsightDetail { text: root.ins.detail; }
+        if root.ins.suggestion != "": InsightTip { text: root.ins.suggestion; tone: root.sev; }
     }
 }
 
