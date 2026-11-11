@@ -110,7 +110,8 @@ export component LineChart inherits Rectangle {
         opacity: s.faint ? 0.6 : 1;
     }
 
-    // End dots while nothing is hovered.
+    // End dots while nothing is hovered, and the series' names next to them
+    // when there are few enough to read (2 to 4), like the web version.
     if root.hover < 0: Rectangle {
         for s in root.series: Rectangle {
             visible: s.last-y >= 0;
@@ -120,6 +121,17 @@ export component LineChart inherits Rectangle {
             height: 8px;
             border-radius: 4px;
             background: s.color;
+        }
+        if root.series.length >= 2 && root.series.length <= 4: Rectangle {
+            for s[k] in root.series: Text {
+                visible: s.last-y >= 0;
+                x: root.pad-left + root.plot-w - 10px - self.width;
+                // Above the line; the second label goes below when both ends meet.
+                y: root.pad-top + root.plot-h * s.last-y - (k == 1 && abs(s.last-y - root.series[0].last-y) < 0.12 ? -6px : 18px);
+                text: s.label;
+                color: Theme.text-2;
+                font-size: 11.5px;
+            }
         }
     }
 

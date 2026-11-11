@@ -1,37 +1,114 @@
-// Buttons: plain, primary (accent) and danger.
+// Buttons, as in the web version (.btn, .mini-btn, .link).
+//
+// Astuce Slint : a FocusScope makes the button reachable with Tab and lets
+// Enter or Space press it; the ring only shows for keyboard focus.
 import { Theme } from "../theme.slint";
+import { FocusRing } from "focus.slint";
+import { Icon } from "icon.slint";
 
-export enum ButtonKind { plain, primary, danger, link }
+export enum ButtonKind { plain, primary, danger, danger-ghost, ghost, link, mini, mini-danger, ai }
 
 export component Button inherits Rectangle {
     in property <string> text;
     in property <ButtonKind> kind: ButtonKind.plain;
     in property <bool> enabled: true;
     in property <bool> small: false;
+    in property <image> icon;
+    in property <bool> has-icon: false;
     callback clicked();
-    height: small ? 26px : 32px;
-    min-width: label.preferred-width + (small ? 18px : 26px);
-    border-radius: Theme.radius-small;
+    horizontal-stretch: 0;
+    out property <bool> hovered: touch.has-hover;
+
+    property <bool> mini: kind == ButtonKind.mini || kind == ButtonKind.mini-danger;
+    property <bool> link: kind == ButtonKind.link;
+    property <bool> hover: touch.has-hover && enabled;
+    property <color> fg: kind == ButtonKind.primary || kind == ButtonKind.danger ? Theme.on-accent
+        : kind == ButtonKind.danger-ghost || kind == ButtonKind.mini-danger ? Theme.hot
+        : link || kind == ButtonKind.mini || kind == ButtonKind.ai ? Theme.accent
+        : Theme.text;
+    property <bool> mouse-focus;
+
+    height: mini ? 22px : link ? 22px : small ? 30px : 36px;
+    min-width: row.preferred-width + (link ? 0 : mini ? 16px : small ? 24px : 28px);
+    // As wide as its label, unless asked to fill (`stretch`).
+    in property <bool> stretch: false;
+    max-width: stretch ? 100000px : self.min-width;
+    border-radius: mini ? 6px : 9px;
     opacity: enabled ? 1 : 0.45;
-    background: kind == ButtonKind.primary ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : kind == ButtonKind.link ? transparent
-        : touch.has-hover && enabled ? Theme.surface-hover : Theme.surface;
-    border-width: kind == ButtonKind.primary || kind == ButtonKind.link ? 0 : 1px;
-    border-color: kind == ButtonKind.danger ? Theme.hot.with-alpha(0.5) : Theme.border-strong;
-    label := Text {
-        text: root.text;
-        font-size: root.small ? 12px : 13px;
-        font-weight: root.kind == ButtonKind.link ? 400 : 600;
-        color: root.kind == ButtonKind.primary ? Theme.on-accent
-            : root.kind == ButtonKind.danger ? Theme.hot
-            : root.kind == ButtonKind.link ? Theme.accent
-            : Theme.text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    background: kind == ButtonKind.primary ? @linear-gradient(120deg, Theme.accent 0%, Theme.accent.mix(Theme.accent-2, 0.6) 100%)
+        : kind == ButtonKind.danger ? Theme.hot
+        : kind == ButtonKind.danger-ghost || kind == ButtonKind.mini-danger ? (hover ? Theme.hot.with-alpha(0.1) : transparent)
+        : kind == ButtonKind.mini ? (hover ? Theme.accent.with-alpha(0.12) : transparent)
+        : kind == ButtonKind.ai ? Theme.accent.with-alpha(hover ? 0.16 : 0.10)
+        : link || kind == ButtonKind.ghost ? transparent
+        : Theme.surface-hover;
+    border-width: kind == ButtonKind.primary || kind == ButtonKind.danger || link ? 0 : 1px;
+    border-color: kind == ButtonKind.danger-ghost ? Theme.hot.with-alpha(0.4)
+        : kind == ButtonKind.mini-danger ? Theme.hot.with-alpha(0.35)
+        : kind == ButtonKind.mini ? Theme.accent.with-alpha(0.3)
+        : kind == ButtonKind.ai ? Theme.accent.with-alpha(hover ? 0.6 : 0.35)
+        : hover ? Theme.accent.mix(Theme.border-strong, 0.5)
+        : Theme.border-strong;
+    animate background, border-color { duration: 150ms; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.has-icon: Icon {
+            y: (parent.height - self.height) / 2;
+            width: 15px;
+            height: 15px;
+            source: root.icon;
+            tint: root.kind == ButtonKind.primary ? Theme.on-accent : Theme.accent;
+        }
+        Text {
+            text: root.text;
+            font-size: root.mini ? 11.5px : root.small ? 12.5px : 13px;
+            font-weight: root.link ? 400 : 600;
+            color: root.fg;
+            vertical-alignment: center;
+        }
+    }
+    FocusRing { target-width: parent.width; target-height: parent.height; shown: fs.has-focus && !root.mouse-focus; radius: root.border-radius; }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if !self.has-focus { root.mouse-focus = false; }
+        }
     }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            root.mouse-focus = true;
+            fs.focus();
+            root.clicked();
+        }
     }
+}
+
+// A small square button with an icon only (dialog header: maximize, close).
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> glyph;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: ta.has-hover ? Theme.surface-hover : transparent;
+    Text {
+        text: root.glyph;
+        color: ta.has-hover ? Theme.text : Theme.text-2;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

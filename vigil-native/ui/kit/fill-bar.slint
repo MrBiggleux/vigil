@@ -1,20 +1,24 @@
 // A thin horizontal bar filled to `fill` (0–1), animated on change only.
+//
+// Astuce Slint : the filled part is positioned by hand (not in a layout), so
+// animating its width only repaints the bar, never the page around it.
 import { Theme } from "../theme.slint";
 
 export component FillBar inherits Rectangle {
     in property <float> fill;
-    in property <color> tint: Theme.accent;
-    in property <color> track: Theme.border;
+    in property <brush> tint: Theme.accent;
+    in property <brush> track: Theme.border;
+    in property <float> min-fill: 0;
     height: 6px;
     border-radius: self.height / 2;
     background: track;
     clip: true;
     Rectangle {
         x: 0;
-        width: parent.width * clamp(root.fill, 0, 1);
+        width: parent.width * clamp(max(root.fill, root.min-fill), 0, 1);
         height: parent.height;
         border-radius: parent.border-radius;
         background: root.tint;
-        animate width { duration: 500ms; easing: ease-out; }
+        animate width { duration: 280ms; easing: ease-out; }
     }
 }

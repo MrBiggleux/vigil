@@ -1,24 +1,46 @@
-// A surface with the suite's look: rounded, bordered, padded.
+// A surface with the suite's look: rounded, bordered, a soft shadow.
 import { Theme } from "../theme.slint";
 
 export component Card inherits Rectangle {
     in property <length> inset: 18px;
+    in property <length> inset-x: 20px;
+    in property <length> gap: 12px;
     background: Theme.surface;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-y;
+    drop-shadow-color: Theme.shadow;
     VerticalLayout {
-        padding: root.inset;
-        spacing: 12px;
+        padding-top: root.inset;
+        padding-bottom: root.inset;
+        padding-left: root.inset-x;
+        padding-right: root.inset-x;
+        spacing: root.gap;
         alignment: start;
         @children
     }
 }
 
-// A small upper-case section title.
-export component SectionTitle inherits Text {
-    color: Theme.text-3;
-    font-size: 11px;
+// A small upper-case section title (settings, cards), with room above it.
+export component SectionTitle inherits VerticalLayout {
+    in property <string> text;
+    in property <length> top: 0;
+    padding-top: root.top;
+    Text {
+        text: root.text;
+        color: Theme.text-3;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+    }
+}
+
+// A card's title: 14 px, semi-bold.
+export component CardTitle inherits Text {
+    color: Theme.text;
+    font-size: 14px;
     font-weight: 600;
-    letter-spacing: 0.6px;
+    vertical-alignment: center;
 }

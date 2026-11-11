@@ -1,5 +1,6 @@
-// An on/off switch with a title and a hint.
+// An on/off switch with a title and a hint. Space toggles it from the keyboard.
 import { Theme } from "../theme.slint";
+import { FocusRing } from "focus.slint";
 
 export component Toggle inherits HorizontalLayout {
     in-out property <bool> checked;
@@ -7,36 +8,79 @@ export component Toggle inherits HorizontalLayout {
     in property <string> hint;
     in property <bool> enabled: true;
     callback toggled(bool);
+    property <bool> mouse-focus;
     spacing: 12px;
+    alignment: start;
     track := Rectangle {
-        width: 38px;
-        height: 22px;
+        width: 36px;
+        height: 20px;
         y: 2px;
-        border-radius: 11px;
+        border-radius: 10px;
         background: root.checked ? Theme.accent : Theme.border-strong;
         opacity: root.enabled ? 1 : 0.5;
-        animate background { duration: 150ms; }
-        knob := Rectangle {
+        animate background { duration: 200ms; }
+        Rectangle {
             width: 16px;
             height: 16px;
-            y: 3px;
-            x: root.checked ? 19px : 3px;
+            y: 2px;
+            x: root.checked ? 18px : 2px;
             border-radius: 8px;
             background: #ffffff;
-            animate x { duration: 150ms; easing: ease-out; }
+            animate x { duration: 200ms; easing: ease-out; }
         }
-        TouchArea {
-            enabled: root.enabled;
-            mouse-cursor: pointer;
-            clicked => {
-                root.checked = !root.checked;
-                root.toggled(root.checked);
-            }
-        }
+        FocusRing { target-width: parent.width; target-height: parent.height; shown: fs.has-focus && !root.mouse-focus; radius: 10px; }
     }
     VerticalLayout {
         spacing: 2px;
+        horizontal-stretch: 1;
         Text { text: root.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
         if root.hint != "": Text { text: root.hint; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+    }
+    // The whole line is clickable, like a <label>.
+    Rectangle {
+        width: 0;
+        fs := FocusScope {
+            enabled: root.enabled;
+            key-pressed(e) => {
+                if e.text == " " || e.text == Key.Return {
+                    root.flip();
+                    return accept;
+                }
+                reject
+            }
+            changed has-focus => {
+                if !self.has-focus { root.mouse-focus = false; }
+            }
+        }
+    }
+    function flip() {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+}
+
+// Wraps a Toggle so the title and hint are clickable too.
+export component ToggleRow inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    min-height: t.preferred-height;
+    t := Toggle {
+        width: parent.width;
+        checked <=> root.checked;
+        title: root.title;
+        hint: root.hint;
+        enabled: root.enabled;
+        toggled(on) => { root.toggled(on); }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
     }
 }

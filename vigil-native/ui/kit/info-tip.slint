@@ -1,0 +1,45 @@
+// The ⓘ next to a title: hover (or focus) shows a short explanation.
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+
+export component InfoTip inherits Rectangle {
+    in property <string> text;
+    width: 16px;
+    height: 16px;
+    Icon {
+        width: 14px;
+        height: 14px;
+        x: 1px;
+        y: 1px;
+        source: @image-url("../icons/info.svg");
+        tint: ta.has-hover ? Theme.accent : Theme.text-3;
+    }
+    ta := TouchArea {
+        mouse-cursor: help;
+        changed has-hover => {
+            if self.has-hover { bubble.show(); } else { bubble.close(); }
+        }
+    }
+    bubble := PopupWindow {
+        x: -122px;
+        y: root.height + 8px;
+        width: 260px;
+        close-policy: no-auto-close;
+        Rectangle {
+            background: Theme.bg-elev;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-y;
+            drop-shadow-color: Theme.shadow;
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                Text { text: root.text; color: Theme.text; font-size: 12.5px; wrap: word-wrap; }
+            }
+        }
+    }
+}

@@ -1,73 +1,126 @@
 // A drop-down list drawn by the app (themed), opening in a popup.
+// Keyboard: Enter or Space opens it, Up / Down change the choice directly.
 import { Theme } from "../theme.slint";
+import { FocusRing } from "focus.slint";
+import { Icon } from "icon.slint";
 
 export component Select inherits Rectangle {
     in property <[string]> items;
     in-out property <int> current;
     callback selected(int);
-    height: 32px;
-    min-width: 220px;
+    property <bool> mouse-focus;
+    property <bool> popup-open;
+    height: 34px;
+    min-width: 260px;
+    horizontal-stretch: 0;
     border-radius: 9px;
     background: ta.has-hover ? Theme.surface-hover : Theme.surface;
     border-width: 1px;
-    border-color: popup-open ? Theme.accent : Theme.border-strong;
-    property <bool> popup-open: false;
+    border-color: popup-open || (fs.has-focus && !mouse-focus) ? Theme.accent.with-alpha(0.65) : Theme.border-strong;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
+        spacing: 10px;
         Text {
             text: root.current >= 0 && root.current < root.items.length ? root.items[root.current] : "—";
             color: Theme.text;
             font-size: 13px;
             vertical-alignment: center;
             overflow: elide;
+            horizontal-stretch: 1;
         }
-        Text { text: "▾"; color: Theme.text-3; vertical-alignment: center; }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            // Two images rather than a rotation: the software renderer
+            // doesn't rotate images.
+            source: root.popup-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
+            tint: Theme.text-3;
+        }
+    }
+    FocusRing { target-width: parent.width; target-height: parent.height; shown: fs.has-focus && !root.mouse-focus; radius: 9px; }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " {
+                root.open();
+                return accept;
+            }
+            if e.text == Key.UpArrow && root.current > 0 {
+                root.current -= 1;
+                root.selected(root.current);
+                return accept;
+            }
+            if e.text == Key.DownArrow && root.current < root.items.length - 1 {
+                root.current += 1;
+                root.selected(root.current);
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if !self.has-focus { root.mouse-focus = false; }
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            popup.show();
+            root.mouse-focus = true;
+            fs.focus();
+            root.open();
         }
+    }
+    function open() {
+        root.popup-open = true;
+        popup.show();
     }
     popup := PopupWindow {
         x: 0;
-        y: root.height + 4px;
-        width: root.width;
+        y: root.height + 6px;
+        width: max(root.width, 240px);
+        close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.bg-elev;
-            border-radius: 10px;
+            border-radius: 11px;
             border-width: 1px;
             border-color: Theme.border-strong;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: #0000004d;
+            drop-shadow-blur: 30px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: #0000005a;
             VerticalLayout {
                 padding: 5px;
                 for item[i] in root.items: Rectangle {
-                    height: 30px;
+                    height: 32px;
                     border-radius: 7px;
                     background: ita.has-hover ? Theme.surface-hover : transparent;
                     HorizontalLayout {
                         padding-left: 6px;
-                        padding-right: 8px;
-                        spacing: 6px;
+                        padding-right: 10px;
+                        spacing: 8px;
                         Text {
                             width: 14px;
                             text: i == root.current ? "✓" : "";
                             color: Theme.accent;
+                            horizontal-alignment: center;
                             vertical-alignment: center;
                         }
                         Text {
                             text: item;
-                            color: Theme.text;
-                            font-weight: i == root.current ? 600 : 400;
+                            color: i == root.current || ita.has-hover ? Theme.text : Theme.text-2;
+                            font-size: 13px;
+                            font-weight: i == root.current ? 500 : 400;
                             vertical-alignment: center;
                         }
                     }
                     ita := TouchArea {
+                        mouse-cursor: pointer;
                         clicked => {
-                            root.current = i;
-                            root.selected(i);
+                            root.popup-open = false;
+                            popup.close();
+                            if root.current != i {
+                                root.current = i;
+                                root.selected(i);
+                            }
                         }
                     }
                 }
