@@ -1,50 +1,14 @@
-// Design tokens, mirroring src/styles.css of the web version (dark and light
-// share every name). No colour is written anywhere else in the UI.
-import { Palette } from "std-widgets.slint";
+// Vigil's own colours, on top of the Bestiaire kit's `Theme` (vendor/bestiaire,
+// `@bestiaire/kit.slint`): the measures and the app categories, in both themes.
+// No colour is written anywhere else in Vigil's UI.
+import { Theme } from "@bestiaire/kit.slint";
 
-export global Theme {
-    // Follows the system, like the standard widgets (LineEdit, CheckBox) do,
-    // so both always agree.
-    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-
-    out property <color> bg: dark ? #0b0d12 : #f4f5f8;
-    out property <color> bg-elev: dark ? #12151c : #ffffff;
-    // The sidebar sits on the raised background, with a border on its right.
-    out property <color> sidebar: dark ? #12151c : #ffffff;
-    out property <color> surface: dark ? #ffffff09 : #ffffff;
-    // A card's surface flattened on the page (for veils drawn over a card).
-    out property <color> card: dark ? #13161a : #ffffff;
-    out property <color> surface-hover: dark ? #ffffff0f : #f7f8fb;
-    out property <color> surface-2: dark ? #ffffff06 : #f4f6fa;
-    out property <color> border: dark ? #ffffff13 : #0f172a14;
-    out property <color> border-strong: dark ? #ffffff24 : #0f172a29;
-    out property <color> text: dark ? #e8eaf0 : #141824;
-    out property <color> text-2: dark ? #a3a9b8 : #4b5365;
-    out property <color> text-3: dark ? #6d7384 : #8a91a2;
-    out property <color> accent: dark ? #7c9cff : #4f6ef7;
-    out property <color> accent-2: dark ? #5eead4 : #0d9488;
-    out property <color> calm: dark ? #5eead4 : #0d9488;
-    out property <color> busy: dark ? #fbbf24 : #d97706;
-    out property <color> hot: dark ? #fb7185 : #e11d48;
-    out property <color> info: dark ? #7c9cff : #4f6ef7;
-    out property <color> on-accent: #ffffff;
-    // var(--shadow): a soft drop under cards.
-    out property <color> shadow: dark ? #00000066 : #0f172a1a;
-    out property <length> shadow-blur: dark ? 26px : 20px;
-    out property <length> shadow-y: dark ? 10px : 6px;
-    out property <color> scrim: #00000073;
-
+export global VigilTheme {
     // Measures (validated palette of the web version).
-    out property <color> m-cpu: dark ? #3987e5 : #2a78d6;
-    out property <color> m-memory: dark ? #199e70 : #1baf7a;
-    out property <color> m-disk: dark ? #d95926 : #eb6834;
-    out property <color> m-net: dark ? #c95fb0 : #c94f9b;
-    // Chart series: apps get 1–4, the whole PC is grey.
-    out property <color> series-1: dark ? #3987e5 : #2a78d6;
-    out property <color> series-2: dark ? #d95926 : #eb6834;
-    out property <color> series-3: dark ? #199e70 : #1baf7a;
-    out property <color> series-4: dark ? #c98500 : #eda100;
-    out property <color> series-total: dark ? #a3a9b8 : #6b7280;
+    out property <color> m-cpu: Theme.dark ? #3987e5 : #2a78d6;
+    out property <color> m-memory: Theme.dark ? #199e70 : #1baf7a;
+    out property <color> m-disk: Theme.dark ? #d95926 : #eb6834;
+    out property <color> m-net: Theme.dark ? #c95fb0 : #c94f9b;
 
     // Category colours (the same in both themes, like the web version).
     out property <color> cat-browser: #7c9cff;
@@ -56,26 +20,6 @@ export global Theme {
     out property <color> cat-system: #94a3b8;
     out property <color> cat-background: #64748b;
     out property <color> cat-other: #cbd5e1;
-
-    out property <length> radius: 14px;
-    out property <length> radius-small: 9px;
-    out property <length> font-size: 14px;
-    out property <string> mono: "Cascadia Code";
-
-    // 0 = calm, 1 = busy, 2 = strained.
-    public pure function tone(level: int) -> color {
-        if level >= 2 { return hot; }
-        if level == 1 { return busy; }
-        return calm;
-    }
-
-    public pure function series(slot: int) -> color {
-        if slot == 1 { return series-1; }
-        if slot == 2 { return series-2; }
-        if slot == 3 { return series-3; }
-        if slot == 4 { return series-4; }
-        return series-total;
-    }
 
     public pure function category(cat: string) -> color {
         if cat == "browser" { return cat-browser; }
@@ -94,9 +38,9 @@ export global Theme {
         if key == "memory" { return m-memory; }
         if key == "disk" { return m-disk; }
         if key == "net" { return m-net; }
-        if key == "apps" { return accent; }
+        if key == "apps" { return Theme.accent; }
         if key == "kernel" { return cat-communication; }
-        if key == "free" { return calm.with-alpha(0.22); }
+        if key == "free" { return Theme.calm.with-alpha(0.22); }
         return cat-system;
     }
 }

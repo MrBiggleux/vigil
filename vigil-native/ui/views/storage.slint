@@ -1,16 +1,8 @@
 // Storage: the drives, a TreeSize-like scan of a drive or folder (the
 // biggest folders and files), and a safe clean-up of throwaway files.
+import { Button, ButtonKind, Tag, Icon, InfoTip, Segmented, TextField, Notice, Spinner, Modal, RoundedFill, BarPiece, Theme, Icons } from "@bestiaire/kit.slint";
+import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { Tag } from "../kit/chip.slint";
-import { Icon } from "../kit/icon.slint";
-import { InfoTip } from "../kit/info-tip.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { TextField } from "../kit/search.slint";
-import { Notice, Spinner } from "../kit/banner.slint";
-import { Modal } from "../kit/modal.slint";
-import { RoundedFill, BarPiece } from "../kit/shape.slint";
 
 export struct VolumeRow {
     mount: string,
@@ -193,7 +185,7 @@ component PickCard inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 10px;
-        Icon { y: (parent.height - self.height) / 2; source: @image-url("../icons/plus.svg"); tint: ta.has-hover ? Theme.accent : Theme.text-2; }
+        Icon { y: (parent.height - self.height) / 2; source: Icons.plus; tint: ta.has-hover ? Theme.accent : Theme.text-2; }
         Text { text: @tr("Analyze a folder…"); color: ta.has-hover ? Theme.accent : Theme.text-2; font-weight: 600; vertical-alignment: center; }
     }
     ta := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { StoragePage.pick(); } }
@@ -246,10 +238,10 @@ component Stack inherits VerticalLayout {
     pure function slot-color(slot: int) -> color {
         if slot == 0 { return Theme.accent; }
         if slot == 1 { return Theme.accent-2; }
-        if slot == 2 { return Theme.cat-communication; }
-        if slot == 3 { return Theme.cat-media; }
+        if slot == 2 { return VigilTheme.cat-communication; }
+        if slot == 3 { return VigilTheme.cat-media; }
         if slot == 4 { return Theme.busy; }
-        return Theme.cat-office;
+        return VigilTheme.cat-office;
     }
     Rectangle {
         height: 34px;
@@ -271,7 +263,7 @@ component Stack inherits VerticalLayout {
             height: parent.height;
             radius: 10px;
             round-right: true;
-            tone: Theme.cat-system.with-alpha(0.55);
+            tone: VigilTheme.cat-system.with-alpha(0.55);
         }
     }
     for legend in [StoragePage.legend-a, StoragePage.legend-b]: HorizontalLayout {
@@ -310,7 +302,7 @@ component TreeLine inherits Rectangle {
                     width: 14px;
                     height: 14px;
                     opacity: root.item.expandable ? 1 : 0;
-                    source: root.item.open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron.svg");
+                    source: root.item.open ? Icons.chevron-down : Icons.chevron;
                     tint: Theme.text-3;
                 }
                 if root.item.kind == 0: Rectangle {
@@ -492,7 +484,7 @@ component CleanCard inherits Card {
                     padding-left: 10px;
                     padding-right: 10px;
                     spacing: 8px;
-                    Icon { width: 14px; height: 14px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: Theme.busy; }
+                    Icon { width: 14px; height: 14px; y: 2px; source: Icons.bulb; tint: Theme.busy; }
                     Text { text: root.t.note; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
                 }
             }

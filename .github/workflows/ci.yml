@@ -10,6 +10,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Bestiaire kit (private submodule vendor/bestiaire): Cargo resolves the whole
+          # workspace, vigil-native's path dependency included, for every job. Fine-grained
+          # token limited to the bestiaire repository, Contents read-only (BESTIAIRE_TOKEN).
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
@@ -29,5 +35,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Bestiaire kit (private submodule vendor/bestiaire): Cargo resolves the whole
+          # workspace, vigil-native's path dependency included, for every job. Fine-grained
+          # token limited to the bestiaire repository, Contents read-only (BESTIAIRE_TOKEN).
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p vigil-core -p glide-core

@@ -5,17 +5,8 @@
 // Astuce Slint : the page's data lives in a `global` (ServicesPage) that Rust
 // fills with `ui.global::<ServicesPage>()`. The view reads it directly, so the
 // window doesn't have to pass forty properties down to it.
+import { Button, ButtonKind, FilterChip, Tag, Icon, SearchBox, TextField, Segmented, Fact, FactGrid, AccentCallout, Banner, Notice, Modal, Theme, Icons } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { FilterChip, Tag } from "../kit/chip.slint";
-import { Icon } from "../kit/icon.slint";
-import { SearchBox, TextField } from "../kit/search.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { Fact, FactGrid } from "../kit/facts.slint";
-import { AccentCallout } from "../kit/shape.slint";
-import { Banner, Notice } from "../kit/banner.slint";
-import { Modal } from "../kit/modal.slint";
 
 export struct SvcRow {
     name: string,
@@ -313,7 +304,7 @@ component SvcLine inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         width: 14px;
                         height: 14px;
-                        source: root.is-open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron.svg");
+                        source: root.is-open ? Icons.chevron-down : Icons.chevron;
                         tint: Theme.text-3;
                     }
                     StateDot { y: (parent.height - self.height) / 2; tone: root.item.tone; }
@@ -383,7 +374,7 @@ component ServicesHead inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: end;
-        Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which can I turn off?"); clicked => { root.ask-ai(); } }
+        Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Which can I turn off?"); clicked => { root.ask-ai(); } }
     }
 }
 
@@ -412,7 +403,7 @@ export component ServicesView inherits Rectangle {
         ServicesHead { ask-ai => { root.ask-ai(); } }
         if !ServicesPage.elevated && ServicesPage.loaded: Banner {
             has-icon: true;
-            icon: @image-url("../icons/shield.svg");
+            icon: Icons.shield;
             title: @tr("Changing services needs administrator rights.");
             text: @tr("You can browse everything now. To start, stop or reconfigure services, restart Vigil as administrator.");
             Button { text: @tr("Restart as administrator"); clicked => { ServicesPage.relaunch(); } }

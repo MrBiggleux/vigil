@@ -1,15 +1,8 @@
 // System info: the health check (a verdict, what needs attention, what to
 // plan for, what is in order) above the detailed hardware and software
 // inventory.
+import { Button, ButtonKind, Icon, SearchBox, KeyValue, Notice, Spinner, StatusOrb, AccentCallout, Theme, Icons } from "@bestiaire/kit.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { Icon } from "../kit/icon.slint";
-import { SearchBox } from "../kit/search.slint";
-import { KeyValue } from "../kit/facts.slint";
-import { Notice, Spinner } from "../kit/banner.slint";
-import { StatusOrb } from "../kit/orb.slint";
-import { AccentCallout } from "../kit/shape.slint";
 
 export struct HCard {
     // An empty cell that keeps the grid's columns even.
@@ -197,7 +190,7 @@ component AnticipateBox inherits Rectangle {
         HorizontalLayout {
             width: 220px;
             spacing: 10px;
-            Icon { width: 16px; height: 16px; source: @image-url("../icons/calendar.svg"); tint: Theme.busy; }
+            Icon { width: 16px; height: 16px; source: Icons.calendar; tint: Theme.busy; }
             VerticalLayout {
                 spacing: 3px;
                 Text { text: @tr("To plan for"); color: Theme.text; font-weight: 600; }
@@ -270,7 +263,7 @@ component HealthCard inherits Surface {
             spacing: 8px;
             if root.c.anticipate: HorizontalLayout {
                 spacing: 5px;
-                Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; source: @image-url("../icons/calendar.svg"); tint: Theme.busy; }
+                Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; source: Icons.calendar; tint: Theme.busy; }
                 Text { text: @tr("To plan for"); color: Theme.busy; font-size: 12px; vertical-alignment: center; }
             }
             Rectangle { horizontal-stretch: 1; }
@@ -470,7 +463,7 @@ export component SystemView inherits Rectangle {
                     alignment: end;
                     HorizontalLayout {
                         spacing: 8px;
-                        Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
+                        Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
                         Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
                         Button {
                             text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");
@@ -496,7 +489,7 @@ export component SystemView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
+                    Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
                     Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
                     Button {
                         text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");

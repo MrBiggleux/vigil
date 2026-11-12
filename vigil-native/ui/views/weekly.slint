@@ -1,15 +1,8 @@
 // The weekly report: the past week at a glance, and what is worth doing.
 // Past weeks can be browsed; each recommendation leads to the page that helps.
+import { Card, CardTitle, StatusChip, AccentBar, StatusOrb, FillBar, Button, ButtonKind, Segmented, Select, Theme, Icons } from "@bestiaire/kit.slint";
+import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Card, CardTitle } from "../kit/card.slint";
-import { StatusChip } from "../kit/chip.slint";
-import { AccentBar } from "../kit/shape.slint";
-import { StatusOrb } from "../kit/orb.slint";
-import { FillBar } from "../kit/fill-bar.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { Select } from "../kit/select.slint";
 import { WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "../types.slint";
 
 // 0 good, 1 watch, 2 problem — the health check's tones.
@@ -249,7 +242,7 @@ component WeeklyApps inherits Card {
     in-out property <int> tab;
     in property <[WeekApp]> apps;
     callback tab-changed(int);
-    property <color> bar: root.tab == 0 ? Theme.m-cpu : root.tab == 1 ? Theme.m-memory : Theme.m-net;
+    property <color> bar: root.tab == 0 ? VigilTheme.m-cpu : root.tab == 1 ? VigilTheme.m-memory : VigilTheme.m-net;
     gap: 12px;
     CardTitle { text: @tr("The week's heaviest apps"); }
     HorizontalLayout {
@@ -363,7 +356,7 @@ component WeeklyActions inherits HorizontalLayout {
                         if root.has-report: Button {
                             kind: ButtonKind.ai;
                             has-icon: true;
-                            icon: @image-url("../icons/sparkle.svg");
+                            icon: Icons.sparkle;
                             text: @tr("Ask AI");
                             clicked => { root.ask-ai(); }
                         }

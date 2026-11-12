@@ -1,11 +1,17 @@
 [workspace]
 resolver = "2"
 members = ["crates/vigil-core", "crates/vigil-app", "crates/vigil-ai", "vigil-assistant", "vigil-native", "src-tauri", "crates/glide-core", "glide"]
+# The Bestiaire kit (submodule `vendor/bestiaire`) is its own Cargo workspace; its crates
+# are `path` dependencies (bestiaire-slint for native Vigil).
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+[workspace.dependencies]
+bestiaire-slint = { path = "vendor/bestiaire/crates/bestiaire-slint" }
 
 [profile.release]
 codegen-units = 1

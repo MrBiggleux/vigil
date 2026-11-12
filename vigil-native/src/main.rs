@@ -5,7 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
-mod chart;
+use bestiaire_slint::chart;
 mod controller;
 mod fmt;
 mod host;

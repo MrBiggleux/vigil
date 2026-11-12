@@ -1,14 +1,8 @@
 // Timeline: "why was my PC slow at 14:32?" The measures of the past hours or
 // days, the slowdowns Vigil found in them, and what was running at a moment.
+import { FactGrid, AccentBar, Card, CardTitle, Button, ButtonKind, Segmented, Pill, LineChart, ChartSeries, ChartBand, XTick, Theme, Icons } from "@bestiaire/kit.slint";
+import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { FactGrid } from "../kit/facts.slint";
-import { AccentBar } from "../kit/shape.slint";
-import { Card, CardTitle } from "../kit/card.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { Pill } from "../kit/chip.slint";
-import { LineChart, ChartSeries, ChartBand, XTick } from "../kit/line-chart.slint";
 import { EpisodeRow, MomentApp, MomentEvent } from "../types.slint";
 
 // A slowdown in the list: click it to see it on the charts.
@@ -131,10 +125,10 @@ VerticalLayout {
             columns: 2;
             gap: 8px;
             items: [
-                { label: @tr("Processor"), value: root.figures[0], has-dot: true, dot: Theme.m-cpu },
-                { label: @tr("Memory"), value: root.figures[1], has-dot: true, dot: Theme.m-memory },
-                { label: @tr("Disk"), value: root.figures[2], has-dot: true, dot: Theme.m-disk },
-                { label: @tr("Network"), value: root.figures[3], has-dot: true, dot: Theme.m-net },
+                { label: @tr("Processor"), value: root.figures[0], has-dot: true, dot: VigilTheme.m-cpu },
+                { label: @tr("Memory"), value: root.figures[1], has-dot: true, dot: VigilTheme.m-memory },
+                { label: @tr("Disk"), value: root.figures[2], has-dot: true, dot: VigilTheme.m-disk },
+                { label: @tr("Network"), value: root.figures[3], has-dot: true, dot: VigilTheme.m-net },
             ];
         }
         if root.state == 2 && root.bg-line != "": Text { text: root.bg-line; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
@@ -255,7 +249,7 @@ export component TimelineView inherits Rectangle {
                         Button {
                             kind: ButtonKind.ai;
                             has-icon: true;
-                            icon: @image-url("../icons/sparkle.svg");
+                            icon: Icons.sparkle;
                             text: @tr("Ask AI");
                             clicked => { root.ask-ai(); }
                         }

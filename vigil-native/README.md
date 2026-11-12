@@ -14,6 +14,9 @@ Activity carry over — run one or the other, not both at once.
 
 ## Build and run
 
+The UI kit is the `vendor/bestiaire` submodule: after a clone, run
+`git submodule update --init` once (or clone with `--recurse-submodules`).
+
 ```bash
 cargo run -p vigil-native            # debug
 cargo build -p vigil-native --release
@@ -101,13 +104,18 @@ open).
 
 ## Layout
 
-- `ui/theme.slint`: design tokens (the only place with colours).
-- `ui/kit/`: generic components with no Vigil logic (Card, SectionTitle,
-  StatusChip, Pill, Count, Badge, Button, IconButton, Icon, Kbd, InfoTip,
-  FocusRing, Segmented, Toggle, CheckBox, FillBar, Select, Modal, Dialog,
-  LineChart with bands, time axis and a picked point, FilterChip) — candidates for a shared Bestiaire UI kit.
-- `ui/icons/`: the web version's line icons as SVG files (one colour,
-  tinted by `Icon`).
+- The UI kit comes from Bestiaire: the submodule `vendor/bestiaire` (after a
+  clone: `git submodule update --init`), crate `bestiaire-slint`. `build.rs`
+  declares it as the Slint library `bestiaire`; pages import
+  `{ Theme, Icons, Card, Button, … } from "@bestiaire/kit.slint"`. Its
+  components, design tokens (`Theme`), generic icons (`Icons`) and chart path
+  helpers (`bestiaire_slint::chart`) are documented in
+  `vendor/bestiaire/docs/KIT.md` ("Kit Slint"). Fix a kit defect in the
+  bestiaire repository, then move the submodule; never edit `vendor/`.
+- `ui/theme.slint`: Vigil's own colours (`VigilTheme`: measures, app
+  categories). Vigil's accent is set through the kit's hook (`init` of
+  `AppWindow` in app.slint).
+- `ui/icons/`: Vigil's own icons (navigation, health checks), tinted by `Icon`.
 - `ui/views/`: Vigil's pages; `ui/app.slint`: the window.
 - `src/controller.rs`: turns reports into what the page on screen shows,
   patching list models row by row.
@@ -117,40 +125,18 @@ open).
   visibility).
 - `lang/fr/LC_MESSAGES/vigil-native.po`: the French translation of the
   interface, bundled into the binary. Texts from the engine come from
-  `vigil_core::tr!`.
+  `vigil_core::tr!`. The kit has no texts of its own: every label comes from
+  Vigil.
 
 ## Pitfalls of the software renderer
 
-The default renderer (no GPU) draws some things differently from a browser.
-Follow these rules on every page; the kit already does the work.
+The rules (whole-number path coordinates, no `clip` or gradient for rounding,
+accents, fact grids, bars, discs, tooltips through `TipLayer`) are in the
+kit's documentation: `vendor/bestiaire/docs/KIT.md`, "Pièges du rendu
+logiciel". Two more, for Vigil's own components:
 
-- **`clip: true` clips to the square box**, never to `border-radius`. Don't
-  rely on it to round anything.
-- **Gradients ignore `border-radius`**: a gradient background is drawn square
-  (a second, square border appears around rounded buttons). Use
-  `RoundedFill` (kit/shape.slint) for a rounded gradient.
-- **Left accents** on a rounded box (CSS `border-left`): use `AccentBar` (the
-  accent alone, first child at x: 0) or `AccentCallout` (tinted box, accent,
-  content). Never a narrow `Rectangle` at x: 0.
-- **Content that bleeds to a card's edges** (a sparkline, a full-width strip):
-  end the card with `CornerMask` (or `Card { masked: true }`) so it follows
-  the rounded corners.
-- **Stacked bars** (memory, disk usage): `BarPiece` per segment, rounded at
-  the bar's two outer ends, with a small gap between segments; or
-  `SegmentBar` when Rust gives the colours.
-- **Rows of small fact tiles**: `FactGrid` (equal columns and heights, same
-  gaps both ways). A `HorizontalLayout` of tiles shares the width by their
-  text and comes out uneven.
-- **Spheres and discs with shading**: a radial gradient that becomes
-  transparent at 70.7 % draws a clean disc (see `StatusOrb` in kit/orb.slint);
-  never stack discs.
-- **Tooltips**: `InfoTip` hands its text to the window's `TipLayer`, drawn
-  last in app.slint, so no card clips it. Don't draw bubbles inside cards.
 - **A `FocusScope` must sit under the touch areas** it serves (declare it
   first), or it takes the mouse clicks itself.
 - **A layout inside a chip or tag**: give it `width: self.preferred-width`,
   or the spare width goes into its first child and the padding goes uneven.
-- **Numbers written into a path's `commands` must be whole numbers.** Slint
-  writes a decimal number in the display language: "4,06" in French breaks
-  the path, which then draws nothing. Work in hundredths of a pixel and
-  `Math.round` (see `AccentBar`, `Spinner`).
+

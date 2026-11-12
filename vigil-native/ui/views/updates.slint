@@ -1,18 +1,8 @@
 // Updates: installed apps with an update (winget, Chocolatey), a rule per app
 // (always latest, stay on a major version, ignore), and the installers for
 // apps that can't update silently.
+import { Button, ButtonKind, IconButton, Tag, SearchBox, Segmented, Select, Fact, FactGrid, Notice, Spinner, FillBar, ToggleRow, SectionTitle, Theme, Icons } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Button, ButtonKind, IconButton } from "../kit/button.slint";
-import { Tag } from "../kit/chip.slint";
-import { SearchBox } from "../kit/search.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { Select } from "../kit/select.slint";
-import { Fact, FactGrid } from "../kit/facts.slint";
-import { Notice, Spinner } from "../kit/banner.slint";
-import { FillBar } from "../kit/fill-bar.slint";
-import { ToggleRow } from "../kit/toggle.slint";
-import { SectionTitle } from "../kit/card.slint";
 
 export struct SwRow {
     key: string,
@@ -454,7 +444,7 @@ export component UpdatesView inherits Rectangle {
                 alignment: center;
                 HorizontalLayout {
                     spacing: 8px;
-                    Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
+                    Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
                     Button { text: @tr("Settings"); clicked => { root.open-settings(); } }
                     Button { text: UpdatesPage.scanning ? @tr("Checking…") : @tr("Check now"); enabled: !UpdatesPage.scanning && !UpdatesPage.updating-all; clicked => { UpdatesPage.check-now(); } }
                     Button { kind: ButtonKind.primary; text: UpdatesPage.all-label; enabled: !UpdatesPage.updating-all && UpdatesPage.offered > 0; clicked => { UpdatesPage.upgrade-all(); } }
@@ -471,7 +461,7 @@ export component UpdatesView inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Button { kind: ButtonKind.ai; has-icon: true; icon: @image-url("../icons/sparkle.svg"); text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
+                Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Which updates matter?"); clicked => { root.ask-ai(); } }
                 Button { text: @tr("Settings"); clicked => { root.open-settings(); } }
                 Button { text: UpdatesPage.scanning ? @tr("Checking…") : @tr("Check now"); enabled: !UpdatesPage.scanning && !UpdatesPage.updating-all; clicked => { UpdatesPage.check-now(); } }
                 Button { kind: ButtonKind.primary; text: UpdatesPage.all-label; enabled: !UpdatesPage.updating-all && UpdatesPage.offered > 0; clicked => { UpdatesPage.upgrade-all(); } }

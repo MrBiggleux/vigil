@@ -3,21 +3,9 @@
 //
 // Astuce Slint : `in property` is set from Rust, `in-out property` can also be
 // changed by the UI (a toggle), and `callback` lets the UI call into Rust.
-import { Theme } from "theme.slint";
-import { Button, ButtonKind } from "kit/button.slint";
-import { Dialog } from "kit/modal.slint";
-import { Icon, Kbd } from "kit/icon.slint";
-import { Badge } from "kit/chip.slint";
-import { FocusRing } from "kit/focus.slint";
-import { Select } from "kit/select.slint";
-import { Segmented } from "kit/segmented.slint";
-import { ToggleRow } from "kit/toggle.slint";
-import { SectionTitle } from "kit/card.slint";
+import { Button, ButtonKind, Dialog, Icon, Kbd, Badge, FocusRing, Select, Segmented, ToggleRow, SectionTitle, RoundedFill, TipLayer, ChartSeries, ChartBand, XTick, Theme, Icons } from "@bestiaire/kit.slint";
 import { ScrollView } from "std-widgets.slint";
-import { RoundedFill } from "kit/shape.slint";
-import { TipLayer } from "kit/info-tip.slint";
-import { ChartSeries } from "kit/line-chart.slint";
-import { ChartBand, XTick } from "kit/line-chart.slint";
+import { VigilTheme } from "theme.slint";
 import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow, EventRow, EpisodeRow, MomentApp, MomentEvent, WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "types.slint";
 import { OverviewView } from "views/overview.slint";
 import { AppsView } from "views/apps.slint";
@@ -36,7 +24,8 @@ import { InsightsView } from "views/insights.slint";
 import { LearnView } from "views/learn.slint";
 export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
 
-export { Theme }
+// Read and set from Rust (theme choice, chart and measure colours).
+export { Theme, VigilTheme }
 
 export struct NavEntry {
     id: string,
@@ -122,7 +111,7 @@ component AiLaunch inherits Rectangle {
         padding-left: 12px;
         padding-right: 10px;
         spacing: 10px;
-        Icon { y: (parent.height - self.height) / 2; source: @image-url("icons/sparkle.svg"); tint: Theme.accent; }
+        Icon { y: (parent.height - self.height) / 2; source: Icons.sparkle; tint: Theme.accent; }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
@@ -166,7 +155,7 @@ component AiSettingsTab inherits Rectangle {
             Button {
                 kind: ButtonKind.ai;
                 has-icon: true;
-                icon: @image-url("icons/sparkle.svg");
+                icon: Icons.sparkle;
                 text: root.state == 1 ? @tr("Opening…") : @tr("Open the assistant's settings");
                 clicked => { root.open(); }
             }
@@ -221,6 +210,15 @@ export component AppWindow inherits Window {
     min-height: 600px;
     background: Theme.bg;
     default-font-size: Theme.font-size;
+
+    // Vigil's accent, through the kit's per-app theming hook (the kit's default is
+    // the same blue: written here so the choice is Vigil's, not the kit's).
+    init => {
+        Theme.accent-dark = #7c9cff;
+        Theme.accent-light = #4f6ef7;
+        Theme.accent-2-dark = #5eead4;
+        Theme.accent-2-light = #0d9488;
+    }
 
     in-out property <string> view: "overview";
     in property <int> unread;
@@ -555,7 +553,7 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     NavItem {
                         text: @tr("Settings");
-                        icon: @image-url("icons/settings.svg");
+                        icon: Icons.settings;
                         active: root.settings-open;
                         shortcut: "Ctrl ,";
                         clicked => { root.settings-open = true; }
@@ -822,7 +820,7 @@ export component AppWindow inherits Window {
     Dialog {
         open <=> root.settings-open;
         title: @tr("Settings");
-        icon: @image-url("icons/settings.svg");
+        icon: Icons.settings;
         box-width <=> root.settings-width;
         box-height <=> root.settings-height;
         closed => { keys.focus(); }
@@ -847,8 +845,8 @@ export component AppWindow inherits Window {
                     padding-right: 9px;
                     spacing: 2px;
                     alignment: start;
-                    SettingsTab { text: @tr("General"); icon: @image-url("icons/sliders.svg"); active: root.settings-tab == 0; clicked => { root.settings-tab = 0; } }
-                    SettingsTab { text: @tr("AI assistant"); icon: @image-url("icons/sparkle.svg"); active: root.settings-tab == 1; clicked => { root.settings-tab = 1; } }
+                    SettingsTab { text: @tr("General"); icon: Icons.sliders; active: root.settings-tab == 0; clicked => { root.settings-tab = 0; } }
+                    SettingsTab { text: @tr("AI assistant"); icon: Icons.sparkle; active: root.settings-tab == 1; clicked => { root.settings-tab = 1; } }
                     SettingsTab { text: @tr("Updates"); icon: @image-url("icons/updates.svg"); active: root.settings-tab == 2; clicked => { root.settings-tab = 2; } }
                 }
             }

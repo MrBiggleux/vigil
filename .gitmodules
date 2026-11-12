@@ -1,0 +1,3 @@
+[submodule "vendor/bestiaire"]
+	path = vendor/bestiaire
+	url = https://github.com/MrBiggleux/bestiaire.git

@@ -27,7 +27,7 @@ use crate::controller::{set_chart, ChartData};
 use crate::fmt::{bytes, capitalize, clock, day_heading, hours, pct, rate, when};
 use crate::mock;
 use crate::{
-    AppWindow, ChartBand, ChartSeries, EpisodeRow, EventRow, MomentApp, MomentEvent, Theme,
+    AppWindow, ChartBand, ChartSeries, EpisodeRow, EventRow, MomentApp, MomentEvent, VigilTheme,
     WeekApp, WeekDayBar, WeekFigure, WeekLine, WeekRec, XTick,
 };
 
@@ -595,7 +595,7 @@ impl Pages {
 
     fn show_timeline(&mut self, ui: &AppWindow, tl: Timeline) {
         ui.set_tl_loading(false);
-        let theme = ui.global::<Theme>();
+        let theme = ui.global::<VigilTheme>();
         let n = tl.points.len();
         let times: Vec<u64> = tl.points.iter().map(|p| p.t).collect();
         let empty = tl.points.iter().all(|p| p.cpu.is_none());

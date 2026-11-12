@@ -1,15 +1,6 @@
+import { CheckBox, InfoTip, Card, SectionTitle, CardTitle, Pill, Button, ButtonKind, ToggleRow, Select, FillBar, Modal, RoundedFill, AccentBar, BarPiece, Theme } from "@bestiaire/kit.slint";
+import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { CheckBox } from "../kit/checkbox.slint";
-import { InfoTip } from "../kit/info-tip.slint";
-import { Theme } from "../theme.slint";
-import { Card, SectionTitle, CardTitle } from "../kit/card.slint";
-import { Pill } from "../kit/chip.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { ToggleRow } from "../kit/toggle.slint";
-import { Select } from "../kit/select.slint";
-import { FillBar } from "../kit/fill-bar.slint";
-import { Modal } from "../kit/modal.slint";
-import { RoundedFill, AccentBar, BarPiece } from "../kit/shape.slint";
 import { Segment, MemApp, Lever, RunRow } from "../types.slint";
 
 component LegendItem inherits HorizontalLayout {
@@ -17,7 +8,7 @@ component LegendItem inherits HorizontalLayout {
     spacing: 10px;
     Rectangle {
         width: 12px; height: 12px; y: 4px; border-radius: 4px;
-        background: Theme.measure(root.seg.key);
+        background: VigilTheme.measure(root.seg.key);
     }
     VerticalLayout {
         spacing: 2px;
@@ -106,7 +97,7 @@ export component MemoryView inherits Rectangle {
                         radius: 10px;
                         round-left: i == 0;
                         round-right: i == root.segments.length - 1;
-                        tone: seg.key == "apps" ? Theme.accent : Theme.measure(seg.key);
+                        tone: seg.key == "apps" ? Theme.accent : VigilTheme.measure(seg.key);
                         animate x, width { duration: 350ms; easing: ease-out; }
                     }
                 }
@@ -297,7 +288,7 @@ export component MemoryView inherits Rectangle {
                         spacing: 6px;
                         HorizontalLayout {
                             spacing: 8px;
-                            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: Theme.category(a.category); }
+                            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: VigilTheme.category(a.category); }
                             Text { text: a.name; color: Theme.text; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
                             Text { text: a.figure; color: Theme.text-2; font-size: 13px; }
                         }

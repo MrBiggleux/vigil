@@ -1,13 +1,8 @@
 // Activity: the journal of what happened, by day, and the notification
 // settings. The journal can hold 500 events: a ListView only builds the rows
 // on screen.
+import { Card, CardTitle, FilterChip, Button, ButtonKind, Segmented, ToggleRow, Theme } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { Card, CardTitle } from "../kit/card.slint";
-import { FilterChip } from "../kit/chip.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { Segmented } from "../kit/segmented.slint";
-import { ToggleRow } from "../kit/toggle.slint";
 import { EventRow } from "../types.slint";
 
 // One line of the journal: a dot on the day's thread, the title and the time,

@@ -1,13 +1,6 @@
+import { CornerMask, AccentBar, StatusOrb, Card, CardTitle, StatusChip, FillBar, Button, ButtonKind, InfoTip, Icon, Theme, Icons } from "@bestiaire/kit.slint";
+import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
-import { CornerMask, AccentBar } from "../kit/shape.slint";
-import { StatusOrb } from "../kit/orb.slint";
-import { Card, CardTitle } from "../kit/card.slint";
-import { StatusChip } from "../kit/chip.slint";
-import { FillBar } from "../kit/fill-bar.slint";
-import { Button, ButtonKind } from "../kit/button.slint";
-import { InfoTip } from "../kit/info-tip.slint";
-import { Icon } from "../kit/icon.slint";
 import { Metric, Consumer, InsightRow } from "../types.slint";
 
 // A ring gauge: the track, then the value from 12 o'clock, clockwise.
@@ -62,7 +55,7 @@ component Ring inherits Rectangle {
 
 component MetricCard inherits Rectangle {
     in property <Metric> m;
-    property <color> tint: Theme.measure(m.key == "commit" ? "memory" : m.key);
+    property <color> tint: VigilTheme.measure(m.key == "commit" ? "memory" : m.key);
     background: Theme.surface;
     border-radius: Theme.radius;
     border-width: 1px;
@@ -169,7 +162,7 @@ component InsightTip inherits Rectangle {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 8px;
-                Icon { width: 15px; height: 15px; y: 2px; source: @image-url("../icons/bulb.svg"); tint: root.tone; }
+                Icon { width: 15px; height: 15px; y: 2px; source: Icons.bulb; tint: root.tone; }
                 Text { text: root.text; color: Theme.text; font-size: 13px; wrap: word-wrap; }
             }
         }
@@ -189,7 +182,7 @@ component AskAi inherits Rectangle {
         padding-left: 8px;
         padding-right: 8px;
         spacing: 5px;
-        Icon { y: 4px; width: 13px; height: 13px; source: @image-url("../icons/sparkle.svg"); tint: Theme.accent; }
+        Icon { y: 4px; width: 13px; height: 13px; source: Icons.sparkle; tint: Theme.accent; }
         Text { text: @tr("Ask AI"); color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -247,12 +240,12 @@ component ConsumersCard inherits Card {
         CardTitle { text: @tr("Who is using what"); horizontal-stretch: 1; }
         HorizontalLayout {
             spacing: 5px;
-            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-memory; }
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: VigilTheme.m-memory; }
             Text { text: @tr("Memory"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
         }
         HorizontalLayout {
             spacing: 5px;
-            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: Theme.m-cpu; }
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 4px; background: VigilTheme.m-cpu; }
             Text { text: @tr("Processor"); color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
         }
         Button { text: @tr("All apps →"); kind: ButtonKind.link; clicked => { root.open-apps(); } }
@@ -261,7 +254,7 @@ component ConsumersCard inherits Card {
         padding-bottom: 4px;
         HorizontalLayout {
             spacing: 8px;
-            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: Theme.category(c.category); }
+            Rectangle { width: 8px; height: 8px; y: 6px; border-radius: 3px; background: VigilTheme.category(c.category); }
             Text { text: c.name; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
             Text { text: c.figures; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
         }
@@ -269,8 +262,8 @@ component ConsumersCard inherits Card {
             spacing: 3px;
             padding-top: 8px;
             padding-bottom: 6px;
-            FillBar { fill: c.mem; tint: Theme.m-memory; height: 4px; track: transparent; min-fill: 0.01; }
-            FillBar { fill: c.cpu; tint: Theme.m-cpu; height: 4px; track: transparent; min-fill: 0.01; }
+            FillBar { fill: c.mem; tint: VigilTheme.m-memory; height: 4px; track: transparent; min-fill: 0.01; }
+            FillBar { fill: c.cpu; tint: VigilTheme.m-cpu; height: 4px; track: transparent; min-fill: 0.01; }
         }
         Text { text: c.summary; color: Theme.text-3; font-size: 12.5px; wrap: word-wrap; }
     }
@@ -414,7 +407,7 @@ export component OverviewView inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     kind: ButtonKind.ai;
                     has-icon: true;
-                    icon: @image-url("../icons/sparkle.svg");
+                    icon: Icons.sparkle;
                     text: @tr("Analyze with AI");
                     clicked => { root.ask-ai(); }
                 }
