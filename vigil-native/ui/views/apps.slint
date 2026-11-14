@@ -1,4 +1,4 @@
-import { Card, CardTitle, Pill, Count, Button, ButtonKind, Segmented, Modal, Icon, InfoTip, LineChart, ChartSeries, Theme, Icons } from "@bestiaire/kit.slint";
+import { Card, Panel, CardTitle, Pill, Count, Button, ButtonKind, Segmented, Modal, Icon, InfoTip, LineChart, ChartSeries, Theme, Icons } from "@bestiaire/kit.slint";
 import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AppRow, ProcRow, Field } from "../types.slint";
@@ -400,11 +400,12 @@ export component AppsView inherits Rectangle {
                 Rectangle {
                     height: root.apps.length * root.row-h + root.detail-h;
                     // The open app: one tinted block for its row and its detail.
-                    if root.shown-rank >= 0 && (root.open || root.detail-h > 0): Rectangle {
+                    if root.shown-rank >= 0 && (root.open || root.detail-h > 0): Panel {
                         y: root.shown-rank * root.row-h;
                         height: root.row-h + root.detail-h;
-                        border-radius: 10px;
-                        background: Theme.surface-hover;
+                        radius: 10px;
+                        surface: Theme.surface-hover;
+                        stroke-width: 0;
                     }
                     for app in root.apps: AppLine {
                         property <bool> is-open: root.expanded == app.key;

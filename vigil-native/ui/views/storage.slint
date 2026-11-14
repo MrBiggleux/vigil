@@ -144,16 +144,18 @@ component VolumeCard inherits Card {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
+                // A long mount point is elided instead of pushing the button out of the card.
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Text { text: root.v.mount; color: Theme.text; font-size: 16px; font-weight: 600; }
-                    Text { text: root.v.name; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+                    Text { text: root.v.mount; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; min-width: min(self.preferred-width, 24px); max-width: self.preferred-width; horizontal-stretch: 1; }
+                    Text { text: root.v.name; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; min-width: 0; max-width: self.preferred-width; horizontal-stretch: 1; }
                 }
-                Text { text: root.v.meta; color: Theme.text-2; font-size: 12.5px; }
+                Text { text: root.v.meta; color: Theme.text-2; font-size: 12.5px; overflow: elide; min-width: 0; }
             }
             VerticalLayout {
                 alignment: start;
+                horizontal-stretch: 0;
                 Button { text: @tr("Analyze"); enabled: !root.busy; clicked => { StoragePage.analyze(root.v.mount); } }
             }
         }

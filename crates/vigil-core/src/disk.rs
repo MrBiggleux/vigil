@@ -451,6 +451,10 @@ pub fn volumes() -> Vec<VolumeInfo> {
     let mut list: Vec<VolumeInfo> = disks
         .iter()
         .filter(|d| d.total_space() > 0)
+        .filter(|d| {
+            !(cfg!(target_os = "macos")
+                && is_macos_system_volume(&d.mount_point().to_string_lossy()))
+        })
         .map(|d| {
             let total = d.total_space();
             let available = d.available_space();
@@ -475,25 +479,46 @@ pub fn volumes() -> Vec<VolumeInfo> {
     list
 }
 
+fn capitalised(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// APFS system volumes (macOS): `/System/Volumes/Data` is the other half of `/`
+/// (same data, same space), the others (VM, Preboot, Update…) are internal.
+/// Showing them would make a duplicate or pointless card.
+fn is_macos_system_volume(mount: &str) -> bool {
+    mount.starts_with("/System/Volumes/")
+}
+
 pub fn volume_verdict(total: u64, available: u64) -> String {
     let free_pct = crate::model::percent(available, total);
     let free = crate::format::bytes(available);
+    // The system that needs room to update: named on Windows and macOS.
+    let (os_en, os_fr) = if cfg!(windows) {
+        ("Windows", "Windows")
+    } else if cfg!(target_os = "macos") {
+        ("macOS", "macOS")
+    } else {
+        ("the system", "le système")
+    };
     if free_pct < 5.0 {
         crate::tr!(
+            format!("Almost full — only {free} left. {} updates may fail and apps can misbehave.", capitalised(os_en)),
             format!(
-                "Almost full — only {free} left. Windows updates may fail and apps can misbehave."
-            ),
-            format!(
-                "Presque plein — plus que {free} de libre. Les mises à jour de Windows peuvent \
-                 échouer et les applications mal fonctionner."
+                "Presque plein — plus que {free} de libre. Les mises à jour {} peuvent échouer et les \
+                 applications mal fonctionner.",
+                if os_fr == "le système" { "du système".to_string() } else { format!("de {os_fr}") }
             )
         )
     } else if free_pct < 12.0 {
         crate::tr!(
-            format!("Getting full — {free} free. Keep at least 10–15% free so Windows can update and stay fast."),
+            format!("Getting full — {free} free. Keep at least 10–15% free so {os_en} can update and stay fast."),
             format!(
                 "Se remplit — {free} de libre. Gardez au moins 10 à 15\u{202f}% d'espace libre pour \
-                 que Windows puisse se mettre à jour et rester rapide."
+                 que {os_fr} puisse se mettre à jour et rester rapide."
             )
         )
     } else {
@@ -506,6 +531,14 @@ pub fn volume_verdict(total: u64, available: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn apfs_system_volumes_are_recognised() {
+        assert!(super::is_macos_system_volume("/System/Volumes/Data"));
+        assert!(super::is_macos_system_volume("/System/Volumes/VM"));
+        assert!(!super::is_macos_system_volume("/"));
+        assert!(!super::is_macos_system_volume("/Volumes/USB"));
+    }
+
     use super::*;
     use std::io::Write;
 
