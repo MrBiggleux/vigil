@@ -1,8 +1,14 @@
 name: CI
 
+# Paused on pushes and pull requests for now (Actions minutes): runs only for a
+# release (a published GitHub release or a v* tag), or by hand from the Actions tab.
+# To bring it back on pull requests, add `pull_request:` here.
 on:
+  release:
+    types: [published]
   push:
-  pull_request:
+    tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
   windows:
