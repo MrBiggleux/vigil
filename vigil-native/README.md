@@ -4,8 +4,8 @@ Vigil with a native Rust interface (Slint) instead of Tauri + WebView2 +
 React. The services (`crates/vigil-app`: sampler, Activity journal, history,
 health, optimizer, identity…) run in the same process; the window reads
 their state directly: no web view, no IPC, no JSON. The one exception is the
-AI assistant: it opens in its own window and process (`vigil-assistant`, see
-below), only when it is asked for.
+AI assistant: it opens in its own window and process (the same executable run
+with `--assistant`, see below), only when it is asked for.
 
 The Tauri version (`src-tauri` + `src/`) stays the reference until the native
 one reaches parity. Both share the same data folder
@@ -18,20 +18,27 @@ The UI kit is the `vendor/bestiaire` submodule: after a clone, run
 `git submodule update --init` once (or clone with `--recurse-submodules`).
 
 ```bash
+npm ci
+npm run build:assistant              # the AI assistant's page, embedded at build time (dist-assistant/)
 cargo run -p vigil-native            # debug
 cargo build -p vigil-native --release
 ```
 
-The AI assistant's window is a second executable, built next to it:
+**One file to ship**: `target/release/vigil-native(.exe)`. The AI assistant's
+window lives in the same executable (it starts itself again with
+`--assistant` when the assistant is asked for). Built before
+`npm run build:assistant`, the assistant still opens but shows how to build
+its page. On Windows the executable carries Vigil's icon, its name and
+version (what Explorer and Task Manager show) and a manifest: the user's own
+rights (no UAC prompt), sharp on every screen, long paths. They come from
+`build.rs` (`winresource`: `rc.exe` from the Windows SDK, installed with the
+Visual Studio Build Tools; `windres` when building from Linux with mingw).
+Only the assistant needs the WebView2 runtime, which Windows 10 and 11 have.
 
-```bash
-npm run build:assistant              # its page, embedded at build time (dist-assistant/)
-cargo build -p vigil-assistant --release
-```
-
-Ship `vigil-assistant(.exe)` in the same folder as `vigil-native(.exe)`: the
-native window starts it from there. Built before `npm run build:assistant`,
-it still runs but shows how to build its page.
+On Linux the assistant needs WebKitGTK (`libwebkit2gtk-4.1-dev` to build).
+Without it: `cargo build -p vigil-native --no-default-features`, and the
+assistant is then looked for as a separate `vigil-assistant` executable next
+to Vigil (`cargo build -p vigil-assistant`).
 
 Options:
 
@@ -77,11 +84,13 @@ press the focused control, arrows move segmented controls and lists.
 
 The assistant streams Markdown answers and has a rich settings form; it is
 also opened now and then, and off by default. So it keeps the web version's
-React panel, in a separate process that exists only while its window is open:
+React panel, in a separate process that exists only while its window is open
+(Vigil's own executable, started again with `--assistant`):
 
 - `crates/vigil-ai`: providers, streaming, Copilot CLI, keys in the system's
   vault. Shared with the Tauri version (`src-tauri/src/ai` only wraps it).
-- `vigil-assistant`: a window (tao) with the system's web view (wry: WebView2
+- `vigil-assistant` (a library linked into Vigil, also a binary of its own for
+  development): a window (tao) with the system's web view (wry: WebView2
   on Windows, WebKitGTK on Linux), the page embedded in the binary and served
   from a custom protocol (no server, no network for the page). Keys never
   reach the page: it asks Rust, which calls the provider.

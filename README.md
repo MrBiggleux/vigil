@@ -196,6 +196,26 @@ Build an installer (`.msi` and `.exe` in `target/release/bundle/`):
 npm run tauri build
 ```
 
+### Native version: one executable to deploy
+
+The native version (Slint, no web view) builds into a single file, the AI assistant's window included. Clone with
+the UI kit submodule (`git clone --recurse-submodules`, or `git submodule update --init`), then:
+
+```bash
+npm ci
+```
+
+```bash
+npm run build:assistant
+```
+
+```bash
+cargo build --release -p vigil-native
+```
+
+Copy `target\release\vigil-native.exe` anywhere and run it: it carries its icon, version and manifest (no
+administrator rights asked). See [vigil-native/README.md](vigil-native/README.md).
+
 ### Working on the UI only
 
 `npm run dev` opens the interface in a regular browser at http://localhost:1420 with simulated data from a

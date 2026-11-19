@@ -1,6 +1,8 @@
-//! The AI assistant: its own window (`vigil-assistant`, next to this
-//! executable), started when the assistant is asked for and gone when it is
-//! closed. This window keeps no web view; the assistant's web view (the same
+//! The AI assistant: its own window, in its own process, started when the
+//! assistant is asked for and gone when it is closed. The process is this
+//! same executable run with `--assistant` (Vigil ships as one file); built
+//! without the `assistant` feature, a `vigil-assistant` executable next to
+//! this one. This window keeps no web view; the assistant's web view (the same
 //! React panel as the web version) lives and dies with that process, so its
 //! memory is given back as soon as the window closes.
 //!
@@ -40,14 +42,22 @@ thread_local! {
     static LAST_REPORT: RefCell<Option<Arc<Report>>> = const { RefCell::new(None) };
 }
 
-fn exe() -> Option<PathBuf> {
+/// The first argument that turns this executable into the assistant's window.
+pub const ARG: &str = "--assistant";
+
+/// The program to start, and its first arguments.
+fn exe() -> Option<(PathBuf, Vec<&'static str>)> {
+    let me = std::env::current_exe().ok()?;
+    if cfg!(feature = "assistant") {
+        return Some((me, vec![ARG]));
+    }
     let name = if cfg!(windows) {
         "vigil-assistant.exe"
     } else {
         "vigil-assistant"
     };
-    let path = std::env::current_exe().ok()?.parent()?.join(name);
-    path.exists().then_some(path)
+    let path = me.parent()?.join(name);
+    path.exists().then_some((path, Vec::new()))
 }
 
 fn set_state(ui: &AppWindow, state: i32) {
@@ -82,7 +92,7 @@ fn deliver(ui: &AppWindow, msg: Value) {
             let _ = old.kill();
             let _ = old.wait();
         }
-        let Some(path) = exe() else {
+        let Some((path, first)) = exe() else {
             let _ = notify_rust::Notification::new()
                 .summary(vigil_core::tr!("AI assistant", "Assistant IA"))
                 .body(vigil_core::tr!(
@@ -94,7 +104,8 @@ fn deliver(ui: &AppWindow, msg: Value) {
         };
         let dark = ui.global::<crate::Theme>().get_dark();
         let mut cmd = Command::new(path);
-        cmd.arg("--lang")
+        cmd.args(first)
+            .arg("--lang")
             .arg(if vigil_core::i18n::is_fr() {
                 "fr"
             } else {
