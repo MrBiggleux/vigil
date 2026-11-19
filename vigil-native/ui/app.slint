@@ -23,8 +23,8 @@ import { SystemView } from "views/system.slint";
 import { InsightsView } from "views/insights.slint";
 import { LearnView } from "views/learn.slint";
 export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
-import { CrashesView } from "views/crashes.slint";
-export { CrashPage, CrashSuspect, CrashClue, CrashRow, AppCrashRow } from "views/crashes.slint";
+import { CrashesView, CrashPage } from "views/crashes.slint";
+export { CrashPage, CrashSuspect, CrashClue, CrashRow, AppCard } from "views/crashes.slint";
 
 // Read and set from Rust (theme choice, chart and measure colours).
 export { Theme, VigilTheme }
@@ -715,7 +715,15 @@ export component AppWindow inherits Window {
                 notify-background <=> root.notify-background;
                 quiet-rows: root.quiet-rows;
                 quiet(t, l, on) => { root.activity-quiet(t, l, on); }
-                open-page(p) => { root.navigate(p); }
+                open-page(p) => {
+                    // "crashes-apps": the Crashes page on its Apps tab.
+                    if p == "crashes-apps" {
+                        CrashPage.tab = 1;
+                        root.navigate("crashes");
+                    } else {
+                        root.navigate(p);
+                    }
+                }
                 filter-changed(i) => { root.activity-filter-changed(i); }
                 clear => { root.activity-clear(); }
                 notify-changed => { root.notify-changed(); }

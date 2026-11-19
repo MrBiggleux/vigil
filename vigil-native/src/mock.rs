@@ -945,7 +945,7 @@ fn local_at(days: u64, h: u32, m: u32) -> u64 {
 }
 
 pub fn crash_facts() -> vigil_core::crashes::Facts {
-    use vigil_core::crashes::{AppCrash, Clue, ClueKind as C, Facts, Incident, IncidentKind as K};
+    use vigil_core::crashes::{Clue, ClueKind as C, Facts, Incident, IncidentKind as K};
     let clue = |at: u64, kind: C, count: u32, what: Option<&str>| Clue {
         at_ms: at,
         kind,
@@ -995,11 +995,172 @@ pub fn crash_facts() -> vigil_core::crashes::Facts {
             clue(local_at(15, 11, 20), C::HardwareCorrected, 2, None),
             clue(local_at(21, 9, 2), C::UpdateInstalled, 1, Some("2026-10 Cumulative Update for Windows 11 Version 24H2 for x64-based Systems (KB5066835)")),
         ],
-        apps: vec![
-            AppCrash { app: "ms-teams.exe".into(), crashes: 3, hangs: 0, module: Some("KERNELBASE.dll".into()), last_ms: now_ms() - 5 * HOUR },
-            AppCrash { app: "OUTLOOK.EXE".into(), crashes: 0, hangs: 1, module: None, last_ms: now_ms() - 2 * DAY },
-            AppCrash { app: "Code.exe".into(), crashes: 1, hangs: 0, module: Some("nvoglv64.dll".into()), last_ms: now_ms() - DAY - 2 * HOUR },
-        ],
+        apps: crash_apps(),
+    }
+}
+
+/// The simulated laptop's apps in trouble: one per kind of cause.
+fn crash_apps() -> Vec<vigil_core::crashes::AppCrash> {
+    use vigil_core::crashes::{AppCrash, AppFault, FaultKind as F};
+    let now = now_ms();
+    let crash =
+        |ago: u64, version: &str, module: &str, own: bool, code: u32, uptime: u64| AppFault {
+            at_ms: now.saturating_sub(ago),
+            kind: Some(F::Crash),
+            version: Some(version.into()),
+            module: Some(module.into()),
+            module_version: Some("10.0.26100.2454".into()),
+            own_module: own,
+            code: Some(code),
+            uptime_secs: Some(uptime),
+            ..Default::default()
+        };
+    let app = |exe: &str, faults: Vec<AppFault>| {
+        let count = |k: F| faults.iter().filter(|f| f.kind() == k).count() as u32;
+        AppCrash {
+            app: exe.into(),
+            crashes: count(F::Crash),
+            hangs: count(F::Hang),
+            start_failures: count(F::StartFailure),
+            module: faults.iter().find_map(|f| f.module.clone()),
+            last_ms: faults.iter().map(|f| f.at_ms).max().unwrap_or(0),
+            faults,
+        }
+    };
+    let teams = "24310.711.3237.1015";
+    vec![
+        app(
+            "ms-teams.exe",
+            vec![
+                crash(2 * HOUR, teams, "KERNELBASE.dll", false, 0xC000_0409, 6),
+                crash(9 * HOUR, teams, "KERNELBASE.dll", false, 0xC000_0409, 9),
+                crash(
+                    DAY + 3 * HOUR,
+                    teams,
+                    "KERNELBASE.dll",
+                    false,
+                    0xC000_0409,
+                    5,
+                ),
+                crash(
+                    2 * DAY + HOUR,
+                    teams,
+                    "KERNELBASE.dll",
+                    false,
+                    0xC000_0409,
+                    4_200,
+                ),
+            ],
+        ),
+        app(
+            "OUTLOOK.EXE",
+            vec![
+                crash(
+                    5 * HOUR,
+                    "16.0.18129.20158",
+                    "SignatureAddin64.dll",
+                    false,
+                    0xC000_0005,
+                    7_300,
+                ),
+                crash(
+                    3 * DAY,
+                    "16.0.18129.20158",
+                    "SignatureAddin64.dll",
+                    false,
+                    0xC000_0005,
+                    11_000,
+                ),
+                crash(
+                    6 * DAY,
+                    "16.0.18129.20158",
+                    "SignatureAddin64.dll",
+                    false,
+                    0xC000_0005,
+                    2_600,
+                ),
+                AppFault {
+                    at_ms: now.saturating_sub(8 * DAY),
+                    kind: Some(F::Hang),
+                    version: Some("16.0.18129.20158".into()),
+                    ..Default::default()
+                },
+            ],
+        ),
+        app(
+            "Timesheet.exe",
+            vec![
+                AppFault {
+                    dotnet: Some("System.IO.FileNotFoundException".into()),
+                    ..crash(
+                        26 * HOUR,
+                        "2.1.0.0",
+                        "KERNELBASE.dll",
+                        false,
+                        0xE043_4352,
+                        3,
+                    )
+                },
+                AppFault {
+                    dotnet: Some("System.IO.FileNotFoundException".into()),
+                    ..crash(
+                        27 * HOUR,
+                        "2.1.0.0",
+                        "KERNELBASE.dll",
+                        false,
+                        0xE043_4352,
+                        2,
+                    )
+                },
+            ],
+        ),
+        app(
+            "Code.exe",
+            vec![crash(
+                DAY + 2 * HOUR,
+                "1.95.3",
+                "nvoglv64.dll",
+                false,
+                0xC000_0005,
+                5_400,
+            )],
+        ),
+        app(
+            "chrome.exe",
+            vec![crash(
+                4 * DAY,
+                "131.0.6778.86",
+                "nvoglv64.dll",
+                false,
+                0xC000_0005,
+                20_000,
+            )],
+        ),
+        app(
+            "ReportViewer.exe",
+            vec![AppFault {
+                at_ms: now.saturating_sub(12 * DAY),
+                kind: Some(F::StartFailure),
+                missing: Some("VCRUNTIME140.dll".into()),
+                ..Default::default()
+            }],
+        ),
+    ]
+}
+
+/// The simulated laptop's software changes, as Vigil's journal would hold them.
+pub fn app_changes(name: &str, _exe: &str) -> Vec<vigil_core::crashes::Change> {
+    if name == "Microsoft Teams" {
+        vec![(
+            now_ms().saturating_sub(3 * DAY),
+            tr!(
+                "Microsoft Teams was updated to 24310.711.3237.1015",
+                "Microsoft Teams a été mis à jour en 24310.711.3237.1015"
+            )
+            .into(),
+        )]
+    } else {
+        Vec::new()
     }
 }
 

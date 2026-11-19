@@ -12,8 +12,14 @@
 //!   from. Nothing identifying goes into it: no computer or user name, no
 //!   file path, no device serial number.
 
+mod apps;
 #[cfg(windows)]
 mod windows;
+
+pub use apps::{
+    app_figures, assess as apps_assess, exception, module_kind, AppCause, AppCrash, AppFault,
+    AppView, AppsReport, Change, FaultKind, ModuleKind, SharedModule,
+};
 
 use std::collections::HashMap;
 
@@ -23,8 +29,8 @@ use crate::health::eventlog;
 use crate::tr;
 
 pub const DAYS: u64 = 30;
-/// App crashes are counted over a week, like the health check.
-pub const APP_DAYS: u64 = 7;
+/// App crashes, freezes and failed starts are read over the same period.
+pub const APP_DAYS: u64 = DAYS;
 const MIN_MS: u64 = 60_000;
 const DAY_MS: u64 = 86_400_000;
 /// A blue screen is logged twice at the next start (Kernel-Power 41 and
@@ -306,18 +312,6 @@ impl ClueKind {
     fn is_change(self) -> bool {
         matches!(self, ClueKind::DriverInstalled | ClueKind::UpdateInstalled)
     }
-}
-
-/// An app that crashed (Application Error) or hung (Application Hang).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppCrash {
-    pub app: String,
-    pub crashes: u32,
-    pub hangs: u32,
-    /// The module that crashed most often (a DLL name, never a path).
-    pub module: Option<String>,
-    pub last_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -646,59 +640,7 @@ pub fn parse(logs: &Logs, last_alive: &dyn Fn(u64) -> Option<u64>) -> Facts {
     }
     clues.sort_by_key(|c| std::cmp::Reverse(c.at_ms));
 
-    // Apps.
-    let mut apps: HashMap<String, (AppCrash, HashMap<String, u32>)> = HashMap::new();
-    for ev in Ev::all(&logs.apps) {
-        let (crash, hang) = match (ev.provider(), ev.id()) {
-            ("Application Error", 1000) => (true, false),
-            ("Application Hang", 1002) => (false, true),
-            _ => continue,
-        };
-        let v = ev.values();
-        let Some(app) = v.first().map(|a| file_name(a)).filter(|a| !a.is_empty()) else {
-            continue;
-        };
-        let t = ev.time();
-        let entry = apps.entry(app.to_lowercase()).or_insert_with(|| {
-            (
-                AppCrash {
-                    app: app.clone(),
-                    crashes: 0,
-                    hangs: 0,
-                    module: None,
-                    last_ms: 0,
-                },
-                HashMap::new(),
-            )
-        });
-        entry.0.crashes += crash as u32;
-        entry.0.hangs += hang as u32;
-        entry.0.last_ms = entry.0.last_ms.max(t);
-        if crash {
-            if let Some(m) = v
-                .get(3)
-                .map(|m| file_name(m))
-                .filter(|m| !m.is_empty() && !m.eq_ignore_ascii_case("unknown"))
-            {
-                *entry.1.entry(m).or_default() += 1;
-            }
-        }
-    }
-    let mut apps: Vec<AppCrash> = apps
-        .into_values()
-        .map(|(mut a, modules)| {
-            a.module = modules
-                .into_iter()
-                .max_by(|x, y| x.1.cmp(&y.1).then_with(|| y.0.cmp(&x.0)))
-                .map(|(m, _)| m);
-            a
-        })
-        .collect();
-    apps.sort_by(|a, b| {
-        (b.crashes + b.hangs)
-            .cmp(&(a.crashes + a.hangs))
-            .then(b.last_ms.cmp(&a.last_ms))
-    });
+    let apps = apps::parse(logs);
 
     Facts {
         available: logs.readable,
@@ -1207,11 +1149,11 @@ pub fn assess(
         let apps = match facts.apps.first() {
             Some(a) if app_total > 0 => tr!(
                 format!(
-                    " Apps crashed {app_total} times this week, {} most often.",
+                    " Apps crashed {app_total} times in 30 days, {} most often (Apps tab).",
                     a.app
                 ),
                 format!(
-                    " Des applications ont planté {app_total} fois cette semaine, surtout {}.",
+                    " Des applications ont planté {app_total} fois en 30 jours, surtout {} (onglet Applications).",
                     a.app
                 )
             ),
@@ -1264,6 +1206,7 @@ pub fn assess(
 pub fn dossier(
     report: &CrashReport,
     facts: &Facts,
+    apps: Option<&AppsReport>,
     local: &dyn Fn(u64) -> String,
     extra: &[String],
 ) -> String {
@@ -1380,24 +1323,29 @@ pub fn dossier(
     }
     out.push(String::new());
 
-    out.push(format!(
-        "App crashes and hangs over the last {APP_DAYS} days:"
-    ));
-    if facts.apps.is_empty() {
-        out.push("- none".into());
-    }
-    for a in facts.apps.iter().take(10) {
-        out.push(format!(
-            "- {}: {} crash(es), {} hang(s){}, latest {}",
-            a.app,
-            a.crashes,
-            a.hangs,
-            a.module
-                .as_ref()
-                .map(|m| format!(", faulting module {m}"))
-                .unwrap_or_default(),
-            local(a.last_ms)
-        ));
+    match apps {
+        Some(apps) => out.extend(apps::dossier_lines(apps, APP_DAYS, local)),
+        None => {
+            out.push(format!(
+                "App crashes and hangs over the last {APP_DAYS} days:"
+            ));
+            if facts.apps.is_empty() {
+                out.push("- none".into());
+            }
+            for a in facts.apps.iter().take(10) {
+                out.push(format!(
+                    "- {}: {} crash(es), {} hang(s){}, latest {}",
+                    a.app,
+                    a.crashes,
+                    a.hangs,
+                    a.module
+                        .as_ref()
+                        .map(|m| format!(", faulting module {m}"))
+                        .unwrap_or_default(),
+                    local(a.last_ms)
+                ));
+            }
+        }
     }
     if !extra.is_empty() {
         out.push(String::new());

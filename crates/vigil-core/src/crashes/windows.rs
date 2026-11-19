@@ -54,6 +54,7 @@ pub fn gather() -> Facts {
                 "Microsoft-Windows-UserPnp",
                 "Microsoft-Windows-WindowsUpdateClient",
                 "Service Control Manager",
+                "Application Popup",
             ]),
             within(DAYS)
         ),
@@ -84,6 +85,8 @@ pub fn gather() -> Facts {
             ("Microsoft-Windows-UserPnp", &[20001, 20003]),
             ("Microsoft-Windows-WindowsUpdateClient", &[19]),
             ("Service Control Manager", &[7031, 7034]),
+            // "X.exe - System Error: … VCRUNTIME140.dll was not found": an app that couldn't start.
+            ("Application Popup", &[26]),
         ],
     );
     let apps = wevtutil(
@@ -91,7 +94,9 @@ pub fn gather() -> Facts {
         &format!(
             "*[System[((Provider[@Name='Application Error'] and EventID=1000) or \
              (Provider[@Name='Application Hang'] and EventID=1002) or \
-             (Provider[@Name='Windows Error Reporting'] and EventID=1001)) and {}]]",
+             (Provider[@Name='Windows Error Reporting'] and EventID=1001) or \
+             (Provider[@Name='.NET Runtime'] and EventID=1026) or \
+             (Provider[@Name='SideBySide'] and (EventID=33 or EventID=35 or EventID=59))) and {}]]",
             within(APP_DAYS.max(DAYS))
         ),
         800,

@@ -590,10 +590,10 @@ impl Pages {
                     .topic
                     .as_deref()
                     .is_some_and(|t| quiet.iter().any(|q| q.topic == t)),
-                page: ss(if e.subject.as_deref() == Some("crashes") {
-                    "crashes"
-                } else {
-                    ""
+                page: ss(match e.subject.as_deref() {
+                    Some("crashes") => "crashes",
+                    Some("crashes:apps") => "crashes-apps",
+                    _ => "",
                 }),
                 external,
             });
