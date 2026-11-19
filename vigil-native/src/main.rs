@@ -106,6 +106,13 @@ pub(crate) fn quit() {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // The AI assistant's window: this same executable, started by Vigil with
+    // `--assistant` (see assistant.rs). Nothing of Vigil's own starts then.
+    #[cfg(feature = "assistant")]
+    if std::env::args().nth(1).as_deref() == Some(assistant::ARG) {
+        vigil_assistant::run(std::env::args().skip(2));
+        return Ok(());
+    }
     let minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
     if std::env::args().any(|a| a == ELEVATED_ARG) {
         // The non-elevated copy is still closing: let it release the instance port.

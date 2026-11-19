@@ -91,7 +91,14 @@ pub fn autostart_enabled() -> bool {
     winreg::RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
         .and_then(|k| k.get_value::<String, _>(RUN_VALUE))
-        .map(|v| v.to_lowercase().contains("vigil-native"))
+        // This executable, whatever its name (`Vigil.exe` once installed) and
+        // folder; a value left by a copy elsewhere doesn't count.
+        .map(|v| {
+            std::env::current_exe().is_ok_and(|exe| {
+                v.to_lowercase()
+                    .contains(&exe.display().to_string().to_lowercase())
+            })
+        })
         .unwrap_or(false)
 }
 

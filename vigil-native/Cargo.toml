@@ -9,9 +9,18 @@ license.workspace = true
 name = "vigil-native"
 path = "src/main.rs"
 
+[features]
+# The AI assistant's window inside this executable (`vigil-native --assistant`),
+# so Vigil ships as one file. Without it (`--no-default-features`, e.g. on a
+# Linux machine without WebKitGTK), Vigil looks for a separate
+# `vigil-assistant` executable next to it instead.
+default = ["assistant"]
+assistant = ["dep:vigil-assistant"]
+
 [dependencies]
 vigil-core = { path = "../crates/vigil-core" }
 vigil-app = { path = "../crates/vigil-app" }
+vigil-assistant = { path = "../vigil-assistant", optional = true }
 # Bestiaire's Slint kit: chart paths here; the components come in through build.rs.
 bestiaire-slint.workspace = true
 # Only what Vigil uses: the winit backend with the software renderer (default)
@@ -34,5 +43,7 @@ tray-icon = "0.25"
 
 [build-dependencies]
 slint-build = "1.18"
+# Icon, version and manifest of the Windows executable (see build.rs).
+winresource = "0.1"
 # The "bestiaire" Slint library (components, theme, icons): `@bestiaire/kit.slint`.
 bestiaire-slint.workspace = true

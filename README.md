@@ -196,6 +196,55 @@ Build an installer (`.msi` and `.exe` in `target/release/bundle/`):
 npm run tauri build
 ```
 
+### Native version: one executable to deploy
+
+The native version (Slint, no web view) builds into a single file, the AI assistant's window included. Clone with
+the UI kit submodule (`git clone --recurse-submodules`, or `git submodule update --init`), then:
+
+```bash
+npm ci
+```
+
+```bash
+npm run build:assistant
+```
+
+```bash
+cargo build --release -p vigil-native
+```
+
+Copy `target\release\vigil-native.exe` anywhere and run it: it carries its icon, version and manifest (no
+administrator rights asked). See [vigil-native/README.md](vigil-native/README.md).
+
+### Releases (installer)
+
+Pushing a tag `v*` runs `.github/workflows/release.yml` on GitHub's Windows runners and publishes a release with:
+
+- `Vigil-Setup-<version>.exe`: a per-user installer, **no administrator rights needed** (installs to
+  `%LOCALAPPDATA%\Programs\Vigil`), in English or French, with a Start menu shortcut, *Start with Windows*
+  (the same setting as in Vigil), an optional desktop shortcut, and an entry in *Installed apps*. Updating installs
+  over the previous version and keeps the user's choices; uninstalling asks before deleting settings and history.
+  Silent install for IT: `Vigil-Setup-<version>.exe /S`.
+- `Vigil-<version>-portable.zip`: `Vigil.exe` alone.
+- `SHA256SUMS.txt`.
+
+The tag must match `[workspace.package] version` in `Cargo.toml`, the version shown in Explorer and
+*Installed apps*:
+
+```bash
+git tag v0.2.0
+```
+
+```bash
+git push origin v0.2.0
+```
+
+A tag with a hyphen (`v0.2.0-beta.1`) makes a pre-release. *Run workflow* in the Actions tab builds the same files
+as an artifact, without a release. With a code-signing certificate in the `WINDOWS_CERT_PFX` and
+`WINDOWS_CERT_PASSWORD` secrets, `Vigil.exe` and the installer are signed (see `packaging/windows/sign.ps1`);
+without one they are not, and SmartScreen shows "Unknown publisher". The installer script,
+`packaging/windows/vigil.nsi`, also builds on Linux or macOS with `makensis` (`apt install nsis`).
+
 ### Working on the UI only
 
 `npm run dev` opens the interface in a regular browser at http://localhost:1420 with simulated data from a

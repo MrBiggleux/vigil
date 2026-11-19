@@ -1,0 +1,128 @@
+name: Release
+
+# A tag v* (e.g. v0.2.0) builds the native version for Windows and publishes a
+# GitHub release with:
+#   - Vigil-Setup-<version>.exe     per-user installer, no administrator rights
+#   - Vigil-<version>-portable.zip  Vigil.exe alone, runs from anywhere
+#   - SHA256SUMS.txt
+# The tag must match [workspace.package] version in Cargo.toml (it is the
+# version shown in Explorer and in "Installed apps"): bump it, commit, then
+#   git tag v0.2.0 && git push origin v0.2.0
+# A tag with a hyphen (v0.2.0-beta.1) makes a pre-release.
+#
+# Run by hand from the Actions tab: same build, the files as a workflow
+# artifact, no release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    env:
+      # Optional code signing (see packaging/windows/sign.ps1).
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Bestiaire kit (private submodule vendor/bestiaire), read with a
+          # fine-grained token limited to that repository (BESTIAIRE_TOKEN).
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME.TrimStart("v")
+            if ($tag -ne $cargo) {
+              Write-Error "The tag v$tag does not match the version in Cargo.toml ($cargo). Bump [workspace.package] version, commit, and tag again."
+              exit 1
+            }
+          }
+          $numeric = ($cargo -split "-")[0]
+          "version=$cargo" >> $env:GITHUB_OUTPUT
+          "vi=$numeric.0" >> $env:GITHUB_OUTPUT
+          "prerelease=$($cargo.Contains('-').ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Assistant page (embedded in the executable)
+        run: |
+          npm ci
+          npm run build:assistant
+
+      - name: Tests
+        run: cargo test -p vigil-core
+
+      - name: Build Vigil
+        run: cargo build --release -p vigil-native
+
+      - name: Sign Vigil.exe
+        shell: pwsh
+        run: ./packaging/windows/sign.ps1 target/release/vigil-native.exe
+
+      - name: Installer and portable archive
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $dist = New-Item -ItemType Directory -Force dist
+          $exe = (Resolve-Path target/release/vigil-native.exe).Path
+
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          & $makensis /V2 "/DVERSION=$v" "/DVIVERSION=${{ steps.version.outputs.vi }}" "/DEXE=$exe" `
+            "/DOUTFILE=$($dist.FullName)\Vigil-Setup-$v.exe" packaging/windows/vigil.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+
+          $portable = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\portable"
+          Copy-Item $exe "$portable\Vigil.exe"
+          Compress-Archive -Path "$portable\Vigil.exe" -DestinationPath "$dist\Vigil-$v-portable.zip" -Force
+
+      - name: Sign the installer
+        shell: pwsh
+        run: ./packaging/windows/sign.ps1 "dist/Vigil-Setup-${{ steps.version.outputs.version }}.exe"
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -File | Where-Object Name -ne "SHA256SUMS.txt" | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigil-${{ steps.version.outputs.version }}-windows
+          path: dist/*
+
+      - name: GitHub release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Vigil ${{ steps.version.outputs.version }}
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}

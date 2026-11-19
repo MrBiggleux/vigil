@@ -1,9 +1,49 @@
 // Activity: the journal of what happened, by day, and the notification
 // settings. The journal can hold 500 events: a ListView only builds the rows
 // on screen.
-import { Card, CardTitle, FilterChip, Button, ButtonKind, Segmented, ToggleRow, Icon, Theme } from "@bestiaire/kit.slint";
+import { Card, CardTitle, FilterChip, Button, ButtonKind, Segmented, ToggleRow, Icon, Icons, Tip, Theme } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { EventRow, QuietRow } from "../types.slint";
+
+// "Outside Vigil" beside the time of a software change Vigil noticed but
+// didn't make; hovering it says who may have done it. The bubble is drawn by
+// the window's TipLayer (above the list), like the kit's InfoTip.
+component ExternalMark inherits Rectangle {
+    property <int> id;
+    init => {
+        Tip.next-id += 1;
+        self.id = Tip.next-id;
+    }
+    height: 18px;
+    width: row.preferred-width + 12px;
+    border-radius: 9px;
+    background: Theme.info.with-alpha(ta.has-hover ? 0.2 : 0.12);
+    border-width: 1px;
+    border-color: Theme.info.with-alpha(0.3);
+    row := HorizontalLayout {
+        x: 6px;
+        width: self.preferred-width;
+        spacing: 4px;
+        Icon { width: 11px; height: 11px; y: 4px; source: Icons.external; tint: Theme.info; }
+        Text { text: @tr("Outside Vigil"); color: Theme.info; font-size: 10.5px; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: help;
+        changed has-hover => {
+            if self.has-hover {
+                Tip.text = @tr("Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.");
+                Tip.ax = root.absolute-position.x;
+                Tip.ay = root.absolute-position.y;
+                Tip.aw = root.width;
+                Tip.ah = root.height;
+                Tip.owner = root.id;
+                Tip.shown = true;
+            } else if Tip.owner == root.id {
+                Tip.shown = false;
+            }
+        }
+    }
+}
 
 // "Quiet" beside an event's time: recorded without a notification.
 component QuietMark inherits Rectangle {
@@ -13,8 +53,8 @@ component QuietMark inherits Rectangle {
     background: Theme.text-3.with-alpha(0.12);
     row := HorizontalLayout {
         x: 6px;
+        width: self.preferred-width;
         spacing: 4px;
-        alignment: center;
         Icon { width: 12px; height: 12px; y: 3px; source: @image-url("../icons/bell-off.svg"); tint: Theme.text-3; }
         Text { text: @tr("Quiet"); color: Theme.text-3; font-size: 10.5px; font-weight: 600; vertical-alignment: center; }
     }
@@ -67,6 +107,7 @@ component EventLine inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
             Text { text: root.e.title; color: Theme.text; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+            if root.e.external: ExternalMark { horizontal-stretch: 0; }
             if root.e.quiet: QuietMark { horizontal-stretch: 0; }
             Text { text: root.e.time; color: Theme.text-3; font-size: 12px; horizontal-stretch: 0; }
         }
