@@ -601,6 +601,8 @@ fn record_software(app: &Ctx, title: String, body: String) {
             body,
             subject: Some("updates".into()),
             read: false,
+            topic: None,
+            quiet: false,
         },
     );
 }
@@ -679,6 +681,8 @@ fn announce_new(app: &Ctx, apps: &[ScannedApp], policies: &Policies) {
             body,
             subject: Some("updates".into()),
             read: false,
+            topic: None,
+            quiet: false,
         },
     );
 }

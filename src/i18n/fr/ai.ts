@@ -131,6 +131,8 @@ export const ai: typeof en = {
       "Résumez ce qui s'est passé récemment sur mon PC d'après l'historique d'activité : ce qui a mal tourné, ce qui s'est réglé tout seul, ce que j'ai fait, et si quelque chose demande mon attention maintenant.",
     system:
       "Passez en revue le matériel et les logiciels de cet ordinateur. Convient-il à un usage professionnel, qu'est-ce qui est dépassé ou usé, et qu'est-ce qui apporterait la plus grande amélioration ?",
+    crashes:
+      "Enquêtez sur les plantages de ce PC, à partir des données de plantage (journaux d'événements de Windows) et des mesures de Vigil. Pour chaque plantage, ou groupe de plantages semblables : la cause la plus probable (matériel, un pilote, graphique, disque, mémoire, alimentation, surchauffe ou logiciel), les indices qui l'appuient, votre degré de certitude, et ce que signifie le code d'arrêt en termes simples. Donnez ensuite des étapes concrètes dans l'ordre, des plus sûres (mettre à jour un pilote nommé, vérifier les températures et les aérations, lancer le diagnostic de mémoire Windows ou une vérification du disque, chercher une mise à jour du micrologiciel/BIOS) à celles qui demandent un technicien ou le service informatique, et ce qui permettrait de trancher (par exemple le fichier de vidage mémoire analysé par le service informatique). S'il n'y a eu aucun plantage du système, dites-le et commentez les plantages d'applications. N'inventez jamais de pilotes ni d'événements absents des données.",
     storage:
       "Regardez ce qui remplit mon disque. Quels dossiers ou fichiers vaut-il la peine de nettoyer, auxquels ne faut-il pas toucher, et comment (outils intégrés d'abord) ?",
     insights:
@@ -175,6 +177,7 @@ export const ai: typeof en = {
       "Qu'est-ce qui le rendrait plus rapide ?",
       "Quelque chose de dépassé ou d'usé ?",
     ],
+    crashes: ["Pourquoi mon PC plante-t-il ?", "Est-ce matériel ou logiciel ?", "Que dire au service informatique ?"],
     storage: [
       "Que puis-je supprimer sans risque ?",
       "Pourquoi ce dossier est-il si gros ?",

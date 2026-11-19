@@ -19,6 +19,7 @@ import { softwareSnapshot } from "./softwareStore";
 import { timelineSnapshot } from "./history";
 import { shownReport } from "./weekly";
 import { optimizerLines, optimizerSnapshot } from "./optimizer";
+import { crashDossier } from "./crashes";
 import { getT } from "../i18n";
 
 export interface AiFocus {
@@ -49,7 +50,7 @@ export function systemPrompt(): string {
   return language ? `${BASE_PROMPT}\n\n${language}` : BASE_PROMPT;
 }
 
-const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, insights: 10, activity: 8, timeline: 8, weekly: 8, services: 5, updates: 5, learn: 6 };
+const MAX_APPS: Record<View, number> = { overview: 12, apps: 25, memory: 15, storage: 5, system: 5, crashes: 6, insights: 10, activity: 8, timeline: 8, weekly: 8, services: 5, updates: 5, learn: 6 };
 
 export function buildContext(report: Report, history: HistoryPoint[], focus: AiFocus): string {
   const { machine, cpu, memory, health } = report;
@@ -168,6 +169,11 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     push();
     lines.push(...systemLines(focus.view === "system"));
   }
+  if (focus.view === "crashes") {
+    push();
+    const dossier = crashDossier();
+    lines.push(dossier ?? "Crash data: not read yet.");
+  }
 
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
@@ -215,6 +221,7 @@ const VIEW_LABEL: Record<View, string> = {
   memory: "the memory breakdown",
   storage: "disk space usage (folder sizes, largest files)",
   system: "hardware and software inventory",
+  crashes: "the crash investigation (blue screens and unexpected shutdowns from the Windows event logs, with the events just before each one)",
   activity: "the activity history (problems, resolutions, actions)",
   services: "the list of Windows services",
   updates: "installed software and available updates",

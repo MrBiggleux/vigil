@@ -62,10 +62,11 @@ press the focused control, arrows move segmented controls and lists.
 | Overview | Ported: health, measures with rings and sparklines, top consumers, insights |
 | Apps | Ported: sort and pause sorting, filters (all / mine / background), chart of the four leaders + whole PC, expandable detail with identity card, per-app charts, process table with sortable and resizable columns, end task with confirmation |
 | Memory | Ported: composition, virtual memory, biggest users, memory optimizer with Live mode and real levers |
-| Activity | Ported: journal by day (a virtualised list), filters, events marked read after a moment, clear history, notification settings, link to the weekly report |
+| Activity | Ported: journal by day (a virtualised list), filters, events marked read after a moment, clear history, notification settings, link to the weekly report; quiet alerts (once a day, no notification) |
 | Timeline | Ported: 1 h / 6 h / 24 h / 7 days, processor-memory and disk-network charts with slowdowns and gaps shaded, dashed virtual memory and background work, slowdown list, what was running at a picked moment; reloads every minute while on screen |
 | Weekly report | Ported: week picker, make a report now, copy as text, verdict, figures against last week, day by day, worst slowdown and culprits, background work, recommendations, heaviest apps, health, leaks, updates, drive; teaser on Overview |
 | Services, Updates, Storage, System info | Ported (see their pages) |
+| Crashes | New (not in the web version): crashes of the last 30 days from the event logs, clues before each one, likely causes, main suspects, apps that crashed, "Investigate with AI" |
 | Insights | Ported: every insight, most serious first, with detail, suggestion and "Ask AI" on hover |
 | Learn | Ported: the glossary in two columns balanced by height, one entry open at a time, unfolding |
 | Settings | Resizable dialog with tabs: language, start with the system, refresh interval, weekly report, memory Live mode, Updates; the AI tab opens the assistant window on its settings |

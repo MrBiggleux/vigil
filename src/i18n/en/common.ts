@@ -8,6 +8,7 @@ export const common = {
     updates: "Updates",
     services: "Services",
     system: "System info",
+    crashes: "Crashes",
     insights: "Insights",
     activity: "Activity",
     timeline: "Timeline",

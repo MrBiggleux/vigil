@@ -1806,6 +1806,7 @@ pub fn on_event(ui: &AppWindow, name: &str) {
         "disk-scan-progress" => crate::storage::on_progress(),
         "disk-scan-done" => crate::storage::on_done(),
         "health" => crate::sysinfo::on_health(),
+        "crashes" => crate::crashes::on_crashes(),
         "identity-flags" => {
             with(|c| {
                 c.flags = identity::identity_flags(c.ctx.state::<identity::IdentityState>())

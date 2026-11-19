@@ -177,6 +177,7 @@ fn publish_all() {
     crate::updates::publish_context();
     crate::storage::publish_context();
     crate::sysinfo::publish_context();
+    crate::crashes::publish_context();
     crate::pages::publish_context();
 }
 

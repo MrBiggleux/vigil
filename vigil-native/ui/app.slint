@@ -6,7 +6,7 @@
 import { Button, ButtonKind, Dialog, Icon, Kbd, Badge, FocusRing, Select, Segmented, ToggleRow, SectionTitle, RoundedFill, TipLayer, ChartSeries, ChartBand, XTick, Theme, Icons } from "@bestiaire/kit.slint";
 import { ScrollView } from "std-widgets.slint";
 import { VigilTheme } from "theme.slint";
-import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow, EventRow, EpisodeRow, MomentApp, MomentEvent, WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "types.slint";
+import { Metric, Consumer, InsightRow, AppRow, ProcRow, Field, Segment, MemApp, Lever, RunRow, EventRow, QuietRow, EpisodeRow, MomentApp, MomentEvent, WeekFigure, WeekDayBar, WeekRec, WeekLine, WeekApp } from "types.slint";
 import { OverviewView } from "views/overview.slint";
 import { AppsView } from "views/apps.slint";
 import { MemoryView } from "views/memory.slint";
@@ -23,6 +23,8 @@ import { SystemView } from "views/system.slint";
 import { InsightsView } from "views/insights.slint";
 import { LearnView } from "views/learn.slint";
 export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
+import { CrashesView } from "views/crashes.slint";
+export { CrashPage, CrashSuspect, CrashClue, CrashRow, AppCrashRow } from "views/crashes.slint";
 
 // Read and set from Rust (theme choice, chart and measure colours).
 export { Theme, VigilTheme }
@@ -319,6 +321,7 @@ export component AppWindow inherits Window {
 
     // Activity
     in property <[EventRow]> events;
+    in property <[QuietRow]> quiet-rows;
     in property <bool> has-events;
     in-out property <int> activity-filter;
     in-out property <bool> notify-system;
@@ -429,6 +432,7 @@ export component AppWindow inherits Window {
     callback activity-clear();
     callback notify-changed();
     callback notify-test();
+    callback activity-quiet(string, string, bool);
     callback open-report(string);
     callback tl-range-changed(int);
     callback tl-pick(int);
@@ -456,6 +460,7 @@ export component AppWindow inherits Window {
         { id: "updates", label: @tr("Updates"), icon: @image-url("icons/updates.svg") },
         { id: "services", label: @tr("Services"), icon: @image-url("icons/services.svg") },
         { id: "system", label: @tr("System info"), icon: @image-url("icons/system.svg") },
+        { id: "crashes", label: @tr("Crashes"), icon: @image-url("icons/crashes.svg") },
         { id: "insights", label: @tr("Insights"), icon: @image-url("icons/insights.svg") },
         { id: "activity", label: @tr("Activity"), icon: @image-url("icons/activity.svg") },
         { id: "timeline", label: @tr("Timeline"), icon: @image-url("icons/timeline.svg") },
@@ -464,8 +469,9 @@ export component AppWindow inherits Window {
     ];
     property <int> nav-index: root.view == "overview" ? 0 : root.view == "apps" ? 1 : root.view == "memory" ? 2
         : root.view == "storage" ? 3 : root.view == "updates" ? 4 : root.view == "services" ? 5
-        : root.view == "system" ? 6 : root.view == "insights" ? 7 : root.view == "activity" ? 8
-        : root.view == "timeline" ? 9 : root.view == "weekly" ? 10 : root.view == "learn" ? 11 : -1;
+        : root.view == "system" ? 6 : root.view == "crashes" ? 7 : root.view == "insights" ? 8
+        : root.view == "activity" ? 9 : root.view == "timeline" ? 10 : root.view == "weekly" ? 11
+        : root.view == "learn" ? 12 : -1;
     property <int> settings-tab;
     in-out property <length> settings-width: 820px;
     in-out property <length> settings-height: 580px;
@@ -707,6 +713,9 @@ export component AppWindow inherits Window {
                 notify-level <=> root.notify-level;
                 notify-resolved <=> root.notify-resolved;
                 notify-background <=> root.notify-background;
+                quiet-rows: root.quiet-rows;
+                quiet(t, l, on) => { root.activity-quiet(t, l, on); }
+                open-page(p) => { root.navigate(p); }
                 filter-changed(i) => { root.activity-filter-changed(i); }
                 clear => { root.activity-clear(); }
                 notify-changed => { root.notify-changed(); }
@@ -798,6 +807,7 @@ export component AppWindow inherits Window {
             }
             if root.view == "storage": StorageView { }
             if root.view == "system": SystemView { ask-ai => { root.ask-ai(root.view, "", ""); } }
+            if root.view == "crashes": CrashesView { }
             if root.view == "updates": UpdatesView {
                 ask-ai => { root.ask-ai(root.view, "", ""); }
                 open-settings => { root.settings-tab = 2; root.settings-open = true; }
@@ -809,7 +819,7 @@ export component AppWindow inherits Window {
             if root.view == "learn": LearnView { }
             if root.view != "overview" && root.view != "apps" && root.view != "memory"
                 && root.view != "activity" && root.view != "timeline" && root.view != "weekly"
-                && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system"
+                && root.view != "services" && root.view != "updates" && root.view != "storage" && root.view != "system" && root.view != "crashes"
                 && root.view != "insights" && root.view != "learn": Placeholder {
                 title: root.nav-index >= 0 ? root.nav[root.nav-index].label : "";
                 open-web => { root.open-web(); }

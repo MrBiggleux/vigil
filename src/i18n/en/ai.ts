@@ -126,6 +126,8 @@ export const ai = {
       "Summarize what happened on my PC recently from the activity history: what went wrong, what fixed itself, what I did, and whether anything needs attention now.",
     system:
       "Review this computer's hardware and software. Is it adequate for professional work, what is outdated or worn, and what would bring the biggest improvement?",
+    crashes:
+      "Investigate why this PC crashed, using the crash data (Windows event logs) and Vigil's measurements. For each crash, or group of similar crashes: the most likely cause (hardware, a driver, graphics, disk, memory, power, overheating or software), the evidence for it, how sure you are, and what the stop code means in plain words. Then give concrete steps in order, from the safest (update a named driver, check temperatures and vents, run Windows Memory Diagnostic or a disk check, look for a firmware/BIOS update) to what needs a technician or IT, and what would settle the question (for example the memory dump analysed by IT). If there was no system crash, say so and comment on the app crashes. Never invent drivers or events that are not in the data.",
     storage:
       "Look at what fills my disk. Which folders or files are worth cleaning, which must not be touched, and how (built-in tools first)?",
     insights: "Go through Vigil's observations: which ones matter, which can I ignore, and what should I do?",
@@ -145,6 +147,7 @@ export const ai = {
     activity: ["Summarize what happened while I was away", "Is there a pattern in these problems?"],
     timeline: ["Why was my PC slow this afternoon?", "Did IT tasks in the background slow me down?", "Is there a pattern in these slowdowns?"],
     system: ["Is this computer good enough for my work?", "What would make it faster?", "Anything outdated or worn out?"],
+    crashes: ["Why does my PC keep crashing?", "Is it hardware or software?", "What should I tell IT?"],
     storage: ["What can I safely delete?", "Why is this folder so big?", "Is it worth cleaning my temp files?"],
     insights: ["Which of these matters most?", "Explain these observations simply"],
     weekly: ["What should I do first this week?", "Why was my PC slow this week?", "Is this worth reporting to IT?"],

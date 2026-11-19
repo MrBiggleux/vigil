@@ -6,7 +6,7 @@
 //! the rules (`assess`), which are plain functions over [`Facts`] and tested.
 
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 use serde::{Deserialize, Serialize};
 

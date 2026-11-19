@@ -25,6 +25,7 @@ apply optimizations automatically.
 | **System info** | AIDA64-style inventory: computer, processor, memory modules and free slots, graphics drivers, disks (type, NVMe, health), battery wear, monitors, network adapters, Windows version, startup programs, installed programs, .NET runtimes/SDKs, running services, security — each with a plain-English verdict. |
 | **Updates** | Installed software and available updates from winget and Chocolatey (merged from the former Ressac app): update one app or all, per-app rules (always latest / stay on a major version / ignore), specific versions, download installers or run them interactively, background checks with notifications. See below. |
 | **Services** | Windows services with plain-English advice (essential / be careful / safe to change / start when needed), start, stop, restart, pause, and start type (automatic, delayed, manual, disabled). Essential services are protected; changes need administrator rights ("Restart as administrator" button) and are logged in Activity. |
+| **Crashes** | Blue screens, sudden stops and forced shutdowns of the last 30 days, from Windows' event logs: what each stop code means, what Windows wrote just before (hardware, disk, graphics, overheating, drivers and updates installed), what Vigil measured, the likely causes — and the AI assistant to investigate further. Native version. See below. |
 | **Activity** | A timeline of what happened — problems, when they went away, what you did (ended tasks, clean-ups) and AI answers — with Windows notifications and in-app toasts. See below. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
 | **Learn** | A glossary of the jargon (working set, commit, page file, standby…) and where to find each figure in Task Manager or Sysinternals tools. |
@@ -59,9 +60,32 @@ Vigil keeps watching from the tray and writes an **activity journal** (saved to 
 - **drives almost full** (checked every 5 minutes);
 - **your actions**: ended tasks and clean-ups, with their outcome; **AI answers** that arrive while the panel is closed.
 
+**Quiet alerts**: an alert you can't do anything about (a full drive you have no rights to clean) can be made quiet
+from its line in Activity. It is then written in the journal once a day — the first time it shows up after Vigil starts
+or a new day begins — and again only if it changes (gets worse, goes away), never as a notification. The list of quiet
+alerts, with *Notify again*, is under the notification settings. Native version.
+
 New events show as **Windows notifications** (by default only for problems, and only while Vigil is in the
 background) and as **toasts** inside the app. The tray tooltip counts unread events, the Overview opens with
 *"5 things happened while you were away"*, and the AI assistant can summarise the history from the Activity view.
+
+## Crashes (native version)
+
+Vigil reads the System and Application event logs with `wevtutil` (no administrator rights needed) a little after it
+starts — Windows logs a crash as it starts again — and whenever the page is opened. For each crash of the last 30 days:
+
+- **what kind**: a blue screen (with its stop code, e.g. `VIDEO_TDR_FAILURE (0x00000116)`, explained in plain words),
+  a sudden stop without a stop code (power cut, freeze, overheating), or a forced shutdown (the power button held);
+- **what Windows wrote just before**: hardware errors (WHEA), disk and file system errors, graphics driver resets,
+  the processor slowed down by the firmware, virtual memory running out — and drivers or Windows updates installed in
+  the days before;
+- **what Vigil measured** in the minutes before, when it was running (processor, memory, the heaviest apps);
+- **the likely causes**, from simple rules (stop code, clues, repeats), summed over the month as *main suspects*.
+
+A new crash is written to Activity, with a link to the page. *Investigate with AI* (or *Ask AI about this crash*)
+sends the assistant a dossier of all this, plus the health checks and graphics drivers, and asks for the likely cause,
+how sure it is, and what to try first. The dossier never includes the computer's name, user names, file paths
+(the memory dump's path, an app's folder) or device serial numbers. Rules and dossier: `crates/vigil-core/src/crashes/`.
 
 ## Storage
 

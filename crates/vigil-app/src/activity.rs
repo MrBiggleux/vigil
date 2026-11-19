@@ -12,11 +12,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use vigil_core::journal::{self, Detector, Event, EventKind, EventLevel, Journal};
+use vigil_core::journal::{
+    self, Detector, Event, EventKind, EventLevel, Journal, Quiet, QuietTopic,
+};
 use vigil_core::Report;
 
 const JOURNAL_FILE: &str = "activity.json";
 const SETTINGS_FILE: &str = "notifications.json";
+/// Quiet alerts and what was said of them today (kept apart from the
+/// notification settings, which the web version saves without knowing them).
+const QUIET_FILE: &str = "quiet-alerts.json";
 const DISK_CHECK_EVERY: Duration = Duration::from_secs(300);
 const DISK_COOLDOWN_MS: u64 = 6 * 3600 * 1000;
 
@@ -50,6 +55,7 @@ pub struct ActivityState {
     settings: Mutex<NotifySettings>,
     last_disk_check: Mutex<Option<Instant>>,
     disk_alerts: Mutex<HashMap<String, u64>>,
+    quiet: Mutex<Quiet>,
     dir: Option<PathBuf>,
 }
 
@@ -74,6 +80,11 @@ impl ActivityState {
             ),
             last_disk_check: Mutex::new(None),
             disk_alerts: Mutex::new(HashMap::new()),
+            quiet: Mutex::new(
+                read(QUIET_FILE)
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default(),
+            ),
             dir,
         }
     }
@@ -89,6 +100,20 @@ impl ActivityState {
     pub fn unread(&self) -> usize {
         self.journal.lock().map(|j| j.unread()).unwrap_or(0)
     }
+}
+
+/// Today, local time ("2026-11-19"): quiet alerts are said once a day.
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+fn day_of(at_ms: u64) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_millis_opt(at_ms as i64)
+        .single()
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
 
 fn now_ms() -> u64 {
@@ -165,6 +190,8 @@ pub fn observe(app: &Ctx, report: &Report) {
                 ),
                 subject: Some("storage".into()),
                 read: false,
+                topic: Some(format!("disk-space:{}", v.mount_point)),
+                quiet: false,
             });
         }
     }
@@ -177,6 +204,24 @@ pub fn observe(app: &Ctx, report: &Report) {
 /// Adds an event: journal, UI, and (if enabled) a system notification.
 pub fn record(app: &Ctx, event: Event) {
     let state = app.state::<ActivityState>();
+    // A quiet alert: once a day in the journal, never a notification.
+    let event = {
+        let Ok(mut quiet) = state.quiet.lock() else {
+            return;
+        };
+        let topic_quiet = event.topic.as_deref().is_some_and(|t| quiet.is_quiet(t));
+        if !topic_quiet {
+            event
+        } else {
+            let day = today();
+            quiet.prune(&day);
+            let Some(e) = quiet.admit(event, &day) else {
+                return;
+            };
+            state.save(QUIET_FILE, &*quiet);
+            e
+        }
+    };
     let event = {
         let Ok(mut journal) = state.journal.lock() else {
             return;
@@ -198,7 +243,7 @@ pub fn record(app: &Ctx, event: Event) {
         EventKind::Report => true,
         _ => event.level >= settings.min_level,
     };
-    if settings.system && wanted && !(settings.only_in_background && in_front) {
+    if settings.system && wanted && !event.quiet && !(settings.only_in_background && in_front) {
         let body = event.body.split("\n\n").next().unwrap_or("").to_owned();
         let _ = app
             .notification()
@@ -297,6 +342,41 @@ pub fn activity_set_settings(settings: NotifySettings, state: &ActivityState) {
     }
 }
 
+/// The alerts made quiet, oldest first.
+pub fn quiet_list(state: &ActivityState) -> Vec<QuietTopic> {
+    state
+        .quiet
+        .lock()
+        .map(|q| q.topics.clone())
+        .unwrap_or_default()
+}
+
+pub fn is_quiet(state: &ActivityState, topic: &str) -> bool {
+    state.quiet.lock().is_ok_and(|q| q.is_quiet(topic))
+}
+
+/// Makes a recurring alert quiet (still in Activity once a day, no more
+/// notifications), or lets it notify again. `label` names it in the list.
+pub fn set_quiet(app: &Ctx, topic: &str, label: &str, on: bool) {
+    let state = app.state::<ActivityState>();
+    let day = today();
+    let journal = state
+        .journal
+        .lock()
+        .map(|j| j.events.clone())
+        .unwrap_or_default();
+    let today_events: Vec<&Event> = journal
+        .iter()
+        .filter(|e| e.topic.as_deref() == Some(topic) && day_of(e.at_ms) == day)
+        .collect();
+    if let Ok(mut quiet) = state.quiet.lock() {
+        quiet.set(topic, label, on, now_ms(), &day, &today_events);
+        quiet.prune(&day);
+        state.save(QUIET_FILE, &*quiet);
+    }
+    let _ = app.emit("activity-quiet", quiet_list(state));
+}
+
 /// Lets the UI log events it alone knows about (e.g. an AI analysis ready).
 pub fn activity_add(kind: EventKind, level: EventLevel, title: String, body: String, app: Ctx) {
     record(
@@ -310,6 +390,8 @@ pub fn activity_add(kind: EventKind, level: EventLevel, title: String, body: Str
             body,
             subject: None,
             read: false,
+            topic: None,
+            quiet: false,
         },
     );
 }

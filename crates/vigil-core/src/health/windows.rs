@@ -112,7 +112,7 @@ fn battery(wmi: &Wmi) -> Option<BatteryFacts> {
     })
 }
 
-fn wevtutil(log: &str, query: &str, count: u32, newest_first: bool) -> String {
+pub(crate) fn wevtutil(log: &str, query: &str, count: u32, newest_first: bool) -> String {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = Command::new("wevtutil");
@@ -171,7 +171,7 @@ fn stability() -> Option<StabilityFacts> {
     })
 }
 
-fn wevtutil_works() -> bool {
+pub(crate) fn wevtutil_works() -> bool {
     !wevtutil("System", "*", 1, true).is_empty()
 }
 

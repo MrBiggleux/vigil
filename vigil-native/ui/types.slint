@@ -128,6 +128,21 @@ export struct EventRow {
     // The vertical line joins the dots of one day: none above the first.
     first: bool,
     last: bool,
+    // The recurring problem it is about ("" for one-off events).
+    topic: string,
+    // Recorded quietly (no notification).
+    quiet: bool,
+    // Its topic is quiet now (the row offers "Notify me again").
+    quieted: bool,
+    // A page that tells more ("crashes"; "" otherwise).
+    page: string,
+}
+
+// An alert made quiet, in Activity's notification card.
+export struct QuietRow {
+    topic: string,
+    label: string,
+    since: string,
 }
 
 // ---------- Timeline ----------

@@ -72,6 +72,14 @@ pub struct Event {
     /// The insight / app this event is about, for navigation.
     pub subject: Option<String>,
     pub read: bool,
+    /// The problem this event is about, the same each time it comes back
+    /// ("memory", "disk-space:C:\\", "health:battery"): what lets someone make
+    /// a recurring alert quiet. `None` for one-off events (actions, AI…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    /// Recorded quietly (see [`Quiet`]): no notification, at most once a day.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 #[derive(Default)]
@@ -160,6 +168,8 @@ impl Detector {
                         insight.app_key.clone().or_else(|| Some(insight.id.clone()))
                     },
                     read: false,
+                    topic: Some(insight.id.clone()),
+                    quiet: false,
                 });
             }
         }
@@ -186,6 +196,8 @@ impl Detector {
                         .into(),
                     subject: Some(id.clone()),
                     read: false,
+                    topic: Some(id.clone()),
+                    quiet: false,
                 });
             }
             resolved.push(id.clone());
@@ -222,6 +234,8 @@ impl Detector {
                         body: report.health.subline.clone(),
                         subject: None,
                         read: false,
+                        topic: None,
+                        quiet: false,
                     });
                 }
             }
@@ -303,6 +317,117 @@ pub fn action(
         body: body.into(),
         subject: None,
         read: false,
+        topic: None,
+        quiet: false,
+    }
+}
+
+// ---------- Quiet alerts ----------
+
+/// A recurring alert someone chose to keep quiet: it still goes to Activity,
+/// once a day, but never as a notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuietTopic {
+    pub topic: String,
+    /// The alert's title when it was made quiet, for the list in Activity.
+    pub label: String,
+    pub since_ms: u64,
+}
+
+/// Quiet alerts, and what was recorded of them today.
+///
+/// A quiet alert is recorded at most once a day for each state it takes
+/// (warning, critical, back to normal): the first time it shows up after
+/// Vigil starts or a new day begins, then again only if it gets worse or goes
+/// away. Saved to disk, so restarting Vigil doesn't repeat it the same day.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Quiet {
+    pub topics: Vec<QuietTopic>,
+    /// topic → the day ("2026-11-19", local) and the states recorded that day.
+    seen: HashMap<String, (String, Vec<String>)>,
+}
+
+/// The state of an event, as far as quiet alerts go.
+fn quiet_state(e: &Event) -> &'static str {
+    match e.kind {
+        EventKind::Resolved | EventKind::Status => "ok",
+        _ => match e.level {
+            EventLevel::Critical => "critical",
+            EventLevel::Warning => "warning",
+            _ => "info",
+        },
+    }
+}
+
+impl Quiet {
+    pub fn is_quiet(&self, topic: &str) -> bool {
+        self.topics.iter().any(|t| t.topic == topic)
+    }
+
+    /// Makes `topic` quiet (or not). `today` holds the events already in the
+    /// journal for it today: they count as said, so the next check doesn't
+    /// repeat what is on screen.
+    pub fn set(
+        &mut self,
+        topic: &str,
+        label: &str,
+        on: bool,
+        now_ms: u64,
+        day: &str,
+        today: &[&Event],
+    ) {
+        self.topics.retain(|t| t.topic != topic);
+        self.seen.remove(topic);
+        if !on {
+            return;
+        }
+        self.topics.push(QuietTopic {
+            topic: topic.to_owned(),
+            label: label.to_owned(),
+            since_ms: now_ms,
+        });
+        for e in today {
+            self.mark(topic, quiet_state(e), day);
+        }
+    }
+
+    fn mark(&mut self, topic: &str, state: &str, day: &str) -> bool {
+        let entry = self
+            .seen
+            .entry(topic.to_owned())
+            .or_insert_with(|| (day.to_owned(), Vec::new()));
+        if entry.0 != day {
+            *entry = (day.to_owned(), Vec::new());
+        }
+        if entry.1.iter().any(|s| s == state) {
+            return false;
+        }
+        entry.1.push(state.to_owned());
+        true
+    }
+
+    /// Filters an event about to be recorded. Not quiet: returned as is.
+    /// Quiet: `None` if this state was already recorded today, otherwise the
+    /// event marked `quiet` (recorded, but not notified).
+    pub fn admit(&mut self, mut event: Event, day: &str) -> Option<Event> {
+        let Some(topic) = event.topic.clone() else {
+            return Some(event);
+        };
+        if !self.is_quiet(&topic) {
+            return Some(event);
+        }
+        if !self.mark(&topic, quiet_state(&event), day) {
+            return None;
+        }
+        event.quiet = true;
+        Some(event)
+    }
+
+    /// Forgets the days gone by (keeps the file small).
+    pub fn prune(&mut self, day: &str) {
+        self.seen.retain(|_, (d, _)| d == day);
     }
 }
 
@@ -425,5 +550,88 @@ mod tests {
         assert_eq!(j.unread(), MAX_EVENTS);
         j.mark_all_read();
         assert_eq!(j.unread(), 0);
+    }
+    fn disk_event(level: EventLevel) -> Event {
+        Event {
+            topic: Some("disk-space:C:".into()),
+            ..action(0, level, "Drive C: is almost full", "")
+        }
+    }
+
+    #[test]
+    fn quiet_alerts_once_a_day_per_state() {
+        let mut q = Quiet::default();
+        // Not quiet: everything goes through, unchanged.
+        let e = q
+            .admit(disk_event(EventLevel::Warning), "2026-11-19")
+            .unwrap();
+        assert!(!e.quiet);
+
+        q.set(
+            "disk-space:C:",
+            "Drive C: is almost full",
+            true,
+            0,
+            "2026-11-19",
+            &[],
+        );
+        let first = q.admit(disk_event(EventLevel::Warning), "2026-11-19");
+        assert!(first.is_some_and(|e| e.quiet));
+        // Same state, same day: not again.
+        assert!(q
+            .admit(disk_event(EventLevel::Warning), "2026-11-19")
+            .is_none());
+        // Worse: said once.
+        assert!(q
+            .admit(disk_event(EventLevel::Critical), "2026-11-19")
+            .is_some());
+        assert!(q
+            .admit(disk_event(EventLevel::Critical), "2026-11-19")
+            .is_none());
+        // A new day: once more.
+        assert!(q
+            .admit(disk_event(EventLevel::Critical), "2026-11-20")
+            .is_some());
+        // Events without a topic are never held back.
+        assert!(q
+            .admit(action(0, EventLevel::Warning, "x", ""), "2026-11-20")
+            .is_some_and(|e| !e.quiet));
+    }
+
+    #[test]
+    fn quieting_counts_what_is_already_on_screen() {
+        let mut q = Quiet::default();
+        let shown = disk_event(EventLevel::Warning);
+        q.set("disk-space:C:", "", true, 0, "2026-11-19", &[&shown]);
+        assert!(q
+            .admit(disk_event(EventLevel::Warning), "2026-11-19")
+            .is_none());
+        // Back to normal is news.
+        let mut ok = disk_event(EventLevel::Success);
+        ok.kind = EventKind::Resolved;
+        assert!(q.admit(ok, "2026-11-19").is_some());
+        // Notify again: no longer filtered.
+        q.set("disk-space:C:", "", false, 0, "2026-11-19", &[]);
+        assert!(q
+            .admit(disk_event(EventLevel::Warning), "2026-11-19")
+            .is_some_and(|e| !e.quiet));
+        // Serialised and back (the file in the data folder).
+        q.set("disk-space:C:", "Drive C:", true, 5, "2026-11-19", &[]);
+        let back: Quiet = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
+        assert!(back.is_quiet("disk-space:C:"));
+    }
+
+    #[test]
+    fn detector_events_carry_the_insight_as_topic() {
+        let mut d = Detector::new();
+        let mut events = Vec::new();
+        for t in (0..=12_000).step_by(1500) {
+            events.extend(d.observe(&report(
+                t,
+                vec![("mem", Severity::Warning)],
+                HealthStatus::Busy,
+            )));
+        }
+        assert_eq!(events[0].topic.as_deref(), Some("mem"));
     }
 }

@@ -9,6 +9,7 @@ export const common: typeof en = {
     updates: "Mises à jour",
     services: "Services",
     system: "Infos système",
+    crashes: "Plantages",
     insights: "Constats",
     activity: "Activité",
     timeline: "Chronologie",

@@ -1161,6 +1161,8 @@ mod tests {
             body: String::new(),
             subject: Some(subject.into()),
             read: false,
+            topic: None,
+            quiet: false,
         };
         let events = [
             ev(T0 + H, "bg-episode:configManager:600000"),
@@ -1196,6 +1198,8 @@ mod tests {
             body: String::new(),
             subject: Some("app-leak:ms-teams".into()),
             read: false,
+            topic: None,
+            quiet: false,
         };
         let health = HealthReport {
             verdict: Status::Problem,

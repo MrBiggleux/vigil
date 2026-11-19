@@ -68,3 +68,9 @@ pub async fn history_moment(t: u64, state: &HistoryState) -> Result<Option<Momen
     .await
     .map_err(|e| e.to_string())
 }
+
+/// The recorded samples of a period (blocking: call off the UI thread).
+pub fn read(app: &Ctx, from: u64, to: u64) -> Option<history::Stored> {
+    let dir = app.state::<HistoryState>().dir.clone()?;
+    Some(history::read(&dir, from, to))
+}
