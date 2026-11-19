@@ -172,16 +172,20 @@ fn the_dossier_says_what_matters_and_nothing_private() {
         &|t| (t + 10 * 60_000 > T0 - 2 * H).then(|| load.clone()),
         T0,
     );
+    let apps = apps::assess(&f.apps, &|_| None, &|_, _| Vec::new(), &|ms| {
+        format!("t{ms}")
+    });
     let text = dossier(
         &r,
         &f,
+        Some(&apps),
         &|ms| format!("t{}", ms / 1000),
         &["Graphics driver: NVIDIA 32.0.15.6094".into()],
     );
     assert!(text.contains("0x0000009F DRIVER_POWER_STATE_FAILURE"));
     assert!(text.contains("graphics driver timeout and recovery (TDR) (×2)"));
     assert!(text.contains("processor up to 97%"));
-    assert!(text.contains("Teams.exe: 2 crash(es)"));
+    assert!(text.contains("(Teams.exe): 2 crash(es)"), "{text}");
     assert!(text.contains("faulting module KERNELBASE.dll"));
     assert!(text.contains("Graphics driver: NVIDIA"));
     for private in ["SECRET-PC", "C:\\", "MEMORY.DMP", "SERIAL"] {
@@ -197,4 +201,154 @@ fn stop_codes_parse_in_every_spelling() {
     assert_eq!(parse_code("0xc000021a"), Some(0xC000021A));
     assert!(stop_code(0x124).is_some());
     assert_eq!(hex(0x9F), "0x0000009F");
+}
+
+// ---------- Apps ----------
+
+/// 2025-11-18 00:00:00 UTC as a FILETIME, plus `secs`.
+fn filetime(at_ms: u64) -> String {
+    format!("0x{:016X}", (at_ms + 11_644_473_600_000) * 10_000)
+}
+
+fn app_error(at: u64, app: &str, ver: &str, module_path: &str, code: &str, started: u64) -> String {
+    let module = module_path.rsplit('\\').next().unwrap();
+    event(
+        "Application Error",
+        1000,
+        at,
+        &format!(
+            "<Data Name='AppName'>{app}</Data><Data Name='AppVersion'>{ver}</Data><Data Name='AppTimeStamp'>0</Data>\
+             <Data Name='ModuleName'>{module}</Data><Data Name='ModuleVersion'>10.0.1</Data><Data Name='ModuleTimeStamp'>0</Data>\
+             <Data Name='ExceptionCode'>{code}</Data><Data Name='FaultingOffset'>0x1</Data><Data Name='ProcessId'>0x10</Data>\
+             <Data Name='ProcessCreationTime'>{}</Data><Data Name='AppPath'>C:\\Users\\jdoe\\AppData\\Local\\{app}\\{app}</Data>\
+             <Data Name='ModulePath'>{module_path}</Data><Data Name='IntegratorReportId'>x</Data>",
+            filetime(started)
+        ),
+    )
+}
+
+fn app_logs() -> Logs {
+    let jdoe = "C:\\Users\\jdoe\\AppData\\Local";
+    Logs {
+        apps: [
+            // Outlook: three crashes in an add-in, one in its own code is not there.
+            app_error(T0 - H, "OUTLOOK.EXE", "16.0.1", &format!("{jdoe}\\Contoso\\SignatureAddin64.dll"), "c0000005", T0 - 2 * H),
+            app_error(T0 - 3 * H, "OUTLOOK.EXE", "16.0.1", &format!("{jdoe}\\Contoso\\SignatureAddin64.dll"), "c0000005", T0 - 5 * H),
+            app_error(T0 - 30 * H, "OUTLOOK.EXE", "16.0.1", &format!("{jdoe}\\Contoso\\SignatureAddin64.dll"), "c0000005", T0 - 31 * H),
+            // Two apps crash in the graphics driver.
+            app_error(T0 - 2 * H, "Code.exe", "1.95.0", "C:\\Windows\\System32\\DriverStore\\nvoglv64.dll", "c0000005", T0 - 3 * H),
+            app_error(T0 - 4 * H, "chrome.exe", "131.0", "C:\\Windows\\System32\\DriverStore\\nvoglv64.dll", "c0000005", T0 - 9 * H),
+            // A .NET app failing at startup: Application Error + .NET Runtime.
+            app_error(T0 - 5 * H, "Timesheet.exe", "2.1.0", "C:\\Windows\\System32\\KERNELBASE.dll", "e0434352", T0 - 5 * H - 4_000),
+            event(".NET Runtime", 1026, T0 - 5 * H - 1_000, "<Data>Application: Timesheet.exe\nFramework Version: v4.0.30319\nDescription: The process was terminated due to an unhandled exception.\nException Info: System.IO.FileNotFoundException\n   at C:\\Users\\jdoe\\secret.cfg</Data>"),
+            app_error(T0 - 6 * H, "Timesheet.exe", "2.1.0", "C:\\Windows\\System32\\KERNELBASE.dll", "e0434352", T0 - 6 * H - 2_000),
+            // An app that can't start: a Visual C++ runtime is missing.
+            event("SideBySide", 33, T0 - 7 * H, "<Data>C:\\Tools\\Legacy.exe</Data><Data>Dependent Assembly Microsoft.VC90.CRT,processorArchitecture=\"amd64\",type=\"win32\",version=\"9.0.21022.8\" could not be found.</Data>"),
+        ]
+        .concat(),
+        clues: event(
+            "Application Popup",
+            26,
+            T0 - 8 * H,
+            "<Data>ReportViewer.exe - System Error</Data><Data>The code execution cannot proceed because VCRUNTIME140.dll was not found. Reinstalling the program may fix this problem.</Data>",
+        ),
+        crashes: String::new(),
+        readable: true,
+    }
+}
+
+#[test]
+fn app_faults_are_read_with_their_details() {
+    let f = parse(&app_logs(), &|_| None);
+    let outlook = f.apps.iter().find(|a| a.app == "OUTLOOK.EXE").unwrap();
+    assert_eq!(outlook.crashes, 3);
+    assert_eq!(outlook.module.as_deref(), Some("SignatureAddin64.dll"));
+    let fault = &outlook.faults[0];
+    assert_eq!(fault.code, Some(0xC000_0005));
+    assert_eq!(fault.uptime_secs, Some(3600));
+    assert!(!fault.own_module, "an add-in in another folder");
+
+    let timesheet = f.apps.iter().find(|a| a.app == "Timesheet.exe").unwrap();
+    assert_eq!(timesheet.crashes, 2, "the .NET error joins its crash");
+    assert_eq!(
+        timesheet.faults[0].dotnet.as_deref(),
+        Some("System.IO.FileNotFoundException")
+    );
+
+    let legacy = f.apps.iter().find(|a| a.app == "Legacy.exe").unwrap();
+    assert_eq!(legacy.start_failures, 1);
+    assert_eq!(
+        legacy.faults[0].missing.as_deref(),
+        Some("Microsoft.VC90.CRT")
+    );
+    let viewer = f.apps.iter().find(|a| a.app == "ReportViewer.exe").unwrap();
+    assert_eq!(
+        viewer.faults[0].missing.as_deref(),
+        Some("VCRUNTIME140.dll")
+    );
+}
+
+#[test]
+fn apps_are_read_in_plain_language() {
+    let f = parse(&app_logs(), &|_| None);
+    let changes = |name: &str, _exe: &str| -> Vec<Change> {
+        if name.contains("Outlook") {
+            vec![(
+                T0 - 2 * 24 * H,
+                "Microsoft Outlook was updated to 16.0.1".into(),
+            )]
+        } else {
+            Vec::new()
+        }
+    };
+    let r = apps::assess(&f.apps, &|_| None, &changes, &|ms| format!("t{ms}"));
+    let outlook = r
+        .apps
+        .iter()
+        .find(|v| v.crash.app == "OUTLOOK.EXE")
+        .unwrap();
+    assert_eq!(outlook.causes[0], AppCause::AddIn);
+    assert!(outlook
+        .patterns
+        .iter()
+        .any(|p| p.contains("updated to 16.0.1")));
+    assert!(outlook.advice[0].contains("SignatureAddin64.dll"));
+
+    let timesheet = r
+        .apps
+        .iter()
+        .find(|v| v.crash.app == "Timesheet.exe")
+        .unwrap();
+    assert!(timesheet
+        .dotnet_line
+        .as_deref()
+        .unwrap()
+        .contains("FileNotFoundException"));
+    assert!(timesheet
+        .patterns
+        .iter()
+        .any(|p| p.contains("right at startup")));
+    assert!(timesheet
+        .module_line
+        .as_deref()
+        .unwrap()
+        .contains("only reported"));
+
+    let legacy = r.apps.iter().find(|v| v.crash.app == "Legacy.exe").unwrap();
+    assert_eq!(legacy.causes[0], AppCause::Missing);
+
+    // The graphics driver is behind two apps.
+    assert_eq!(r.shared.len(), 1);
+    assert_eq!(r.shared[0].module, "nvoglv64.dll");
+    assert_eq!(r.shared[0].kind, ModuleKind::Graphics);
+    assert_eq!(r.level, 2);
+
+    let text = apps::dossier_lines(&r, 30, &|ms| format!("t{}", ms / 1000)).join("\n");
+    assert!(text.contains("exception 0xC0000005 ACCESS_VIOLATION"));
+    assert!(text.contains(".NET System.IO.FileNotFoundException"));
+    assert!(text.contains("missing VCRUNTIME140.dll"));
+    assert!(text.contains("Shared module: nvoglv64.dll"));
+    for private in ["jdoe", "C:\\", "secret.cfg", "Contoso\\"] {
+        assert!(!text.contains(private), "{private} leaked:\n{text}");
+    }
 }

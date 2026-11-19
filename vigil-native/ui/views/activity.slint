@@ -127,7 +127,7 @@ component EventLine inherits Rectangle {
             alignment: start;
             Button { kind: ButtonKind.link; text: @tr("Open the report →"); clicked => { root.open-report(root.e.report); } }
         }
-        if root.e.page == "crashes": HorizontalLayout {
+        if root.e.page == "crashes" || root.e.page == "crashes-apps": HorizontalLayout {
             alignment: start;
             Button { kind: ButtonKind.link; text: @tr("See the crashes →"); clicked => { root.open-page(root.e.page); } }
         }

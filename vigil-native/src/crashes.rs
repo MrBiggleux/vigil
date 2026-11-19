@@ -9,12 +9,12 @@ use std::time::Duration;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use vigil_app::crashes as app_crashes;
 use vigil_app::Ctx;
-use vigil_core::crashes::{ClueKind, CrashReport, Facts, IncidentKind, Verdict};
+use vigil_core::crashes::{AppsReport, ClueKind, CrashReport, Facts, IncidentKind, Verdict};
 use vigil_core::tr;
 
 use crate::fmt::{bytes, relative, when};
 use crate::mock;
-use crate::{AppCrashRow, AppWindow, CrashClue, CrashPage, CrashRow, CrashSuspect};
+use crate::{AppCard, AppWindow, CrashClue, CrashPage, CrashRow, CrashSuspect};
 
 /// The logs are read again when the page opens after this long.
 const STALE_MS: u64 = 10 * 60_000;
@@ -47,6 +47,7 @@ struct Page {
     ui: slint::Weak<AppWindow>,
     facts: Option<Arc<Facts>>,
     report: Option<CrashReport>,
+    apps: Option<AppsReport>,
     /// The AI's dossier, built with the report.
     dossier: String,
     busy: bool,
@@ -61,6 +62,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
             ui: ui.as_weak(),
             facts: None,
             report: None,
+            apps: None,
             dossier: String::new(),
             busy: false,
             read_at: 0,
@@ -77,6 +79,20 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
             if let Some(ui) = ui.upgrade() {
                 with(|p| p.publish());
                 crate::assistant::ask(&ui, "crashes", "", "");
+            }
+        }
+    });
+    page.on_ask_app({
+        let ui = ui.as_weak();
+        move |i| {
+            let Some(ui) = ui.upgrade() else { return };
+            let question = with(|p| {
+                p.publish();
+                p.app_question(i as usize)
+            })
+            .flatten();
+            if let Some(q) = question {
+                crate::assistant::ask(&ui, "crashes", "", &q);
             }
         }
     });
@@ -191,13 +207,20 @@ impl Page {
         self.busy = true;
         if mock::enabled() {
             let report = vigil_core::crashes::assess(&facts, &mock::crash_load, now_ms());
+            let apps = vigil_core::crashes::apps_assess(
+                &facts.apps,
+                &mock::crash_load,
+                &mock::app_changes,
+                &|ms| when(ms),
+            );
             let dossier = vigil_core::crashes::dossier(
                 &report,
                 &facts,
+                Some(&apps),
                 &mock::crash_time,
                 &mock::crash_context(),
             );
-            self.done(report, dossier);
+            self.done(report, apps, dossier);
             return;
         }
         let ctx = self.ctx.clone();
@@ -207,16 +230,18 @@ impl Page {
             .name("vigil-crashes-assess".into())
             .spawn(move || {
                 let report = app_crashes::assess(&ctx, &facts, read_at);
-                let dossier = app_crashes::dossier(&ctx, &report, &facts);
+                let apps = app_crashes::assess_apps(&ctx, &facts);
+                let dossier = app_crashes::dossier(&ctx, &report, &facts, &apps);
                 let _ = ui.upgrade_in_event_loop(move |_| {
-                    with(|p| p.done(report, dossier));
+                    with(|p| p.done(report, apps, dossier));
                 });
             });
     }
 
-    fn done(&mut self, report: CrashReport, dossier: String) {
+    fn done(&mut self, report: CrashReport, apps: AppsReport, dossier: String) {
         self.busy = false;
         self.report = Some(report);
+        self.apps = Some(apps);
         self.dossier = dossier;
         self.publish();
         self.render();
@@ -229,6 +254,16 @@ impl Page {
         }
         let dossier = self.dossier.clone();
         crate::assistant::context("crashes", || serde_json::json!({ "dossier": dossier }));
+    }
+
+    /// The question behind "Ask AI about this app", in the user's language.
+    fn app_question(&self, i: usize) -> Option<String> {
+        let v = self.apps.as_ref()?.apps.get(i)?;
+        let figures = vigil_core::crashes::app_figures(&v.crash);
+        Some(tr!(
+            format!("Investigate why {} ({}) fails: {figures} in 30 days. What most likely causes it, judging by the faulting modules, error codes and patterns in the data? Is it a known problem of this version? What should I try first, and what should I tell IT?", v.name, v.crash.app),
+            format!("Enquête sur les problèmes de {} ({}) : {figures} en 30 jours. Quelle en est la cause la plus probable, d'après les modules fautifs, les codes d'erreur et les régularités des données ? Est-ce un problème connu de cette version ? Que dois-je essayer d'abord, et que dire au service informatique ?", v.name, v.crash.app)
+        ))
     }
 
     /// The question behind "Ask AI about this crash", in the user's language.
@@ -282,45 +317,9 @@ impl Page {
                 .collect(),
         ));
         page.set_incidents(list(r.incidents.iter().map(row).collect()));
-        page.set_apps(list(
-            r.apps
-                .iter()
-                .take(8)
-                .map(|a| {
-                    let mut parts = Vec::new();
-                    if a.crashes > 0 {
-                        parts.push(tr!(
-                            format!(
-                                "{} crash{}",
-                                a.crashes,
-                                if a.crashes > 1 { "es" } else { "" }
-                            ),
-                            format!(
-                                "{} plantage{}",
-                                a.crashes,
-                                if a.crashes > 1 { "s" } else { "" }
-                            )
-                        ));
-                    }
-                    if a.hangs > 0 {
-                        parts.push(tr!(
-                            format!("{} freeze{}", a.hangs, if a.hangs > 1 { "s" } else { "" }),
-                            format!("{} blocage{}", a.hangs, if a.hangs > 1 { "s" } else { "" })
-                        ));
-                    }
-                    AppCrashRow {
-                        app: ss(&a.app),
-                        figure: ss(parts.join(" · ")),
-                        module: ss(a
-                            .module
-                            .as_ref()
-                            .map(|m| tr!(format!("in {m}"), format!("dans {m}")))
-                            .unwrap_or_default()),
-                        when: ss(relative(a.last_ms)),
-                    }
-                })
-                .collect(),
-        ));
+        if let Some(apps) = &self.apps {
+            self.render_apps(&page, r, apps);
+        }
         page.set_signs(list(
             r.background
                 .iter()
@@ -334,6 +333,54 @@ impl Page {
                     } else {
                         k.text().to_owned()
                     })
+                })
+                .collect(),
+        ));
+    }
+}
+
+impl Page {
+    fn render_apps(&self, page: &CrashPage, r: &CrashReport, apps: &AppsReport) {
+        page.set_tab_system(ss(tr!(
+            format!("System · {}", r.incidents.len()),
+            format!("Système · {}", r.incidents.len())
+        )));
+        page.set_tab_apps(ss(tr!(
+            format!("Apps · {}", apps.apps.len()),
+            format!("Applications · {}", apps.apps.len())
+        )));
+        page.set_apps_level(apps.level as i32);
+        page.set_apps_headline(ss(&apps.headline));
+        page.set_apps_summary(ss(&apps.summary));
+        page.set_shared(list(apps.shared.iter().map(|s| ss(&s.text)).collect()));
+        page.set_app_cards(list(
+            apps.apps
+                .iter()
+                .map(|v| {
+                    let n = v.crash.faults.len();
+                    AppCard {
+                        name: ss(&v.name),
+                        exe: ss(&v.crash.app),
+                        figure: ss(vigil_core::crashes::app_figures(&v.crash)),
+                        when: ss(tr!(
+                            format!("last: {}", when(v.crash.last_ms)),
+                            format!("dernier : {}", when(v.crash.last_ms))
+                        )),
+                        tone: if n >= 3 {
+                            2
+                        } else if n == 2 {
+                            1
+                        } else {
+                            0
+                        },
+                        causes: list(v.causes.iter().map(|c| ss(c.label())).collect()),
+                        explanation: ss(&v.explanation),
+                        module_line: ss(v.module_line.clone().unwrap_or_default()),
+                        code_line: ss(v.code_line.clone().unwrap_or_default()),
+                        dotnet_line: ss(v.dotnet_line.clone().unwrap_or_default()),
+                        patterns: list(v.patterns.iter().map(ss).collect()),
+                        advice: list(v.advice.iter().map(ss).collect()),
+                    }
                 })
                 .collect(),
         ));

@@ -1225,3 +1225,27 @@ msgstr "Hors Vigil"
 
 msgid "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."
 msgstr "Fait sans Vigil : par l'application elle-même, Windows Update, le Microsoft Store, un administrateur, un programme d'installation ou un autre outil."
+
+msgid "APPS, LAST 30 DAYS"
+msgstr "APPLICATIONS, 30 DERNIERS JOURS"
+
+msgid "Ask AI about this app"
+msgstr "Demander à l'IA pour cette application"
+
+msgid "WHAT STANDS OUT"
+msgstr "CE QUI RESSORT"
+
+msgid "WHAT TO TRY"
+msgstr "CE QUE VOUS POUVEZ ESSAYER"
+
+msgid "SAME CULPRIT IN SEVERAL APPS"
+msgstr "MÊME COUPABLE DANS PLUSIEURS APPLICATIONS"
+
+msgid "MOST AFFECTED FIRST"
+msgstr "LES PLUS TOUCHÉES D'ABORD"
+
+msgid "When the PC or an app stopped without warning — blue screens, sudden stops, apps that crash or freeze — and what Windows wrote about it. The AI assistant can dig into it with you."
+msgstr "Quand le PC ou une application s'est arrêté sans prévenir — écrans bleus, arrêts brutaux, applications qui plantent ou se figent — et ce que Windows en a écrit. L'assistant IA peut creuser la question avec vous."
+
+msgid "Sent to the AI when you ask: dates, stop and error codes, event names, driver, update, app and module names, and Vigil's health checks. Never the computer's name, user names, file paths or serial numbers."
+msgstr "Envoyé à l'IA quand vous le demandez : dates, codes d'arrêt et d'erreur, noms d'événements, de pilotes, de mises à jour, d'applications et de modules, et le bilan de santé de Vigil. Jamais le nom de l'ordinateur, des utilisateurs, les chemins de fichiers ni les numéros de série."

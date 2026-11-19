@@ -10,13 +10,20 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::ctx::Ctx;
 use serde::{Deserialize, Serialize};
-use vigil_core::crashes::{self, CrashReport, Facts, IncidentKind, LoadBefore};
+use vigil_core::crashes::{
+    self, AppsReport, Change, CrashReport, Facts, FaultKind, IncidentKind, LoadBefore,
+};
 use vigil_core::health::Area;
 use vigil_core::journal::{Event, EventKind, EventLevel};
 use vigil_core::tr;
 
 const FILE: &str = "crashes.json";
 const FIRST_DELAY: Duration = Duration::from_secs(120);
+/// App crashes happen any time: the logs are read again this often.
+const EVERY: Duration = Duration::from_secs(3600);
+/// An app that fails this many times within a day is written to Activity.
+const APP_ALERT_COUNT: usize = 2;
+const DAY_MS: u64 = 86_400_000;
 /// On first use, crashes this recent are still news.
 const FIRST_RUN_NEWS_MS: u64 = 2 * 86_400_000;
 /// Vigil's measurements this long before a crash describe the load.
@@ -29,6 +36,8 @@ const ALIVE_WINDOW_MS: u64 = 6 * 3_600_000;
 struct Saved {
     /// The newest crash already written to Activity (its logged time).
     last_seen_ms: Option<u64>,
+    /// By app (executable, lower case): its newest problem already written to Activity.
+    app_seen: std::collections::HashMap<String, u64>,
 }
 
 #[derive(Default)]
@@ -133,8 +142,118 @@ fn run(app: &Ctx) -> Arc<Facts> {
     for i in new {
         crate::activity::record(app, event(i, now));
     }
+    app_events(app, &facts, now);
     let _ = app.emit("crashes", ());
     facts
+}
+
+/// Apps that failed several times within a day, not yet told: one Activity
+/// event each (it can be made quiet like any recurring alert).
+fn app_events(app: &Ctx, facts: &Facts, now: u64) {
+    let mut saved = load(app);
+    let mut changed = false;
+    let report = assess_apps(app, facts);
+    for v in &report.apps {
+        let key = v.crash.app.to_lowercase();
+        let recent: Vec<_> = v
+            .crash
+            .faults
+            .iter()
+            .filter(|f| now.saturating_sub(f.at_ms) <= DAY_MS)
+            .collect();
+        let newest = recent.iter().map(|f| f.at_ms).max().unwrap_or(0);
+        if recent.len() < APP_ALERT_COUNT || saved.app_seen.get(&key).is_some_and(|s| *s >= newest)
+        {
+            continue;
+        }
+        saved.app_seen.insert(key.clone(), newest);
+        changed = true;
+        let n = recent.len();
+        let only_hangs = recent.iter().all(|f| f.kind() == FaultKind::Hang);
+        let title = if only_hangs {
+            tr!(
+                format!("{} froze {n} times in 24 hours", v.name),
+                format!("{} s'est figée {n} fois en 24 heures", v.name)
+            )
+        } else {
+            tr!(
+                format!("{} crashed {n} times in 24 hours", v.name),
+                format!("{} a planté {n} fois en 24 heures", v.name)
+            )
+        };
+        let mut body = v.explanation.clone();
+        if let Some(advice) = v.advice.first() {
+            body.push_str("\n\n");
+            body.push_str(advice);
+        }
+        crate::activity::record(
+            app,
+            Event {
+                id: 0,
+                at_ms: now,
+                kind: EventKind::Problem,
+                level: EventLevel::Warning,
+                title,
+                body,
+                subject: Some("crashes:apps".into()),
+                read: false,
+                topic: Some(format!("app-crash:{key}")),
+                quiet: false,
+            },
+        );
+    }
+    // Forget apps that have been quiet for a month.
+    saved
+        .app_seen
+        .retain(|_, at| now.saturating_sub(*at) <= crashes::APP_DAYS * DAY_MS);
+    if changed {
+        save(app, &saved);
+    }
+}
+
+/// The software changes Vigil recorded for an app (updates, installs), from
+/// the Activity journal: matched by the app's display name.
+fn app_changes(app: &Ctx, name: &str) -> Vec<Change> {
+    let needle = name.to_lowercase();
+    crate::activity::events(app)
+        .into_iter()
+        .filter(|e| {
+            (e.kind == EventKind::Updates || e.subject.as_deref() == Some("updates"))
+                && (e.title.to_lowercase().contains(&needle)
+                    || e.body
+                        .to_lowercase()
+                        .lines()
+                        .any(|l| l.starts_with(&needle)))
+        })
+        .map(|e| (e.at_ms, e.title))
+        .collect()
+}
+
+/// The apps read in the current language (blocking: history files).
+pub fn assess_apps(app: &Ctx, facts: &Facts) -> AppsReport {
+    crashes::apps_assess(
+        &facts.apps,
+        &|t| load_before(app, t),
+        &|name, _exe| app_changes(app, name),
+        &|ms| when(ms),
+    )
+}
+
+/// "today 14:32", "yesterday 09:05", "Tue 4 Nov 14:32".
+fn when(ms: u64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let Some(d) = Local.timestamp_millis_opt(ms as i64).single() else {
+        return String::new();
+    };
+    let now = Local::now();
+    let time = d.format("%H:%M").to_string();
+    if d.date_naive() == now.date_naive() {
+        tr!(format!("today {time}"), format!("aujourd'hui {time}"))
+    } else if d.date_naive() == (now - chrono::Duration::days(1)).date_naive() {
+        tr!(format!("yesterday {time}"), format!("hier {time}"))
+    } else {
+        format!("{}/{:02} {time}", d.day(), d.month())
+    }
 }
 
 fn event(i: &crashes::Incident, now: u64) -> Event {
@@ -199,7 +318,10 @@ pub fn start_watcher(app: &Ctx) {
         .name("vigil-crashes".into())
         .spawn(move || {
             thread::sleep(FIRST_DELAY);
-            run(&app);
+            loop {
+                run(&app);
+                thread::sleep(EVERY);
+            }
         });
 }
 
@@ -297,7 +419,7 @@ pub fn context_lines(app: &Ctx) -> Vec<String> {
 }
 
 /// The text the AI assistant investigates from (English, nothing identifying).
-pub fn dossier(app: &Ctx, report: &CrashReport, facts: &Facts) -> String {
+pub fn dossier(app: &Ctx, report: &CrashReport, facts: &Facts, apps: &AppsReport) -> String {
     use chrono::TimeZone;
     let local = |ms: u64| {
         chrono::Local
@@ -306,5 +428,5 @@ pub fn dossier(app: &Ctx, report: &CrashReport, facts: &Facts) -> String {
             .map(|d| d.format("%a %Y-%m-%d %H:%M").to_string())
             .unwrap_or_default()
     };
-    crashes::dossier(report, facts, &local, &context_lines(app))
+    crashes::dossier(report, facts, Some(apps), &local, &context_lines(app))
 }

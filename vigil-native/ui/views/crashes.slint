@@ -1,7 +1,8 @@
 // Crashes: blue screens, sudden stops and forced shutdowns of the last 30
 // days, what Windows wrote just before each one, the likely causes, and the
-// AI assistant to investigate further.
-import { Button, ButtonKind, Icon, Icons, Spinner, StatusOrb, FillBar, AccentCallout, Pill, Notice, Theme } from "@bestiaire/kit.slint";
+// AI assistant to investigate further; in a second tab, the apps that
+// crashed, froze or couldn't start, read the same way.
+import { Button, ButtonKind, Icon, Icons, Spinner, StatusOrb, FillBar, AccentCallout, Pill, Notice, Segmented, Theme } from "@bestiaire/kit.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export struct CrashSuspect {
@@ -36,11 +37,23 @@ export struct CrashRow {
     load: string,
 }
 
-export struct AppCrashRow {
-    app: string,
+// An app that crashed, froze or couldn't start.
+export struct AppCard {
+    name: string,
+    exe: string,
+    // "3 crashes, 1 freeze".
     figure: string,
-    module: string,
+    // "last: yesterday 14:02".
     when: string,
+    // 0 once, 1 a few times, 2 keeps failing.
+    tone: int,
+    causes: [string],
+    explanation: string,
+    module-line: string,
+    code-line: string,
+    dotnet-line: string,
+    patterns: [string],
+    advice: [string],
 }
 
 export global CrashPage {
@@ -53,12 +66,23 @@ export global CrashPage {
     in property <string> checked;
     in property <[CrashSuspect]> suspects;
     in property <[CrashRow]> incidents;
-    in property <[AppCrashRow]> apps;
     in property <[string]> signs;
+    // 0 the system, 1 the apps.
+    in-out property <int> tab;
+    // "System · 3", "Apps · 5".
+    in property <string> tab-system;
+    in property <string> tab-apps;
+    in property <int> apps-level;
+    in property <string> apps-headline;
+    in property <string> apps-summary;
+    in property <[AppCard]> app-cards;
+    // A module behind several apps' crashes, in a sentence each.
+    in property <[string]> shared;
     callback refresh();
-    // The whole investigation, or one crash (its index).
+    // The whole investigation, one crash or one app (its index).
     callback investigate();
     callback ask(int);
+    callback ask-app(int);
 }
 
 component Surface inherits Rectangle {
@@ -234,20 +258,108 @@ component CrashCard inherits Surface {
     }
 }
 
-component AppLine inherits Rectangle {
-    in property <AppCrashRow> a;
-    in property <bool> odd;
-    height: 34px;
-    background: odd ? Theme.surface-2 : transparent;
-    border-radius: 6px;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 12px;
-        Text { horizontal-stretch: 3; text: root.a.app; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
-        Text { horizontal-stretch: 2; text: root.a.figure; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-        Text { horizontal-stretch: 3; text: root.a.module; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-        Text { horizontal-stretch: 2; text: root.a.when; color: Theme.text-3; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+// A line with a dot, its text wrapping (a component: see Para).
+component Bullet inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> dot: Theme.text-3;
+    in property <color> color: Theme.text;
+    spacing: 8px;
+    Rectangle {
+        width: 6px;
+        Rectangle { y: 7px; width: 6px; height: 6px; border-radius: 3px; background: root.dot; }
+    }
+    Text { horizontal-stretch: 1; text: root.text; color: root.color; font-size: 13px; wrap: word-wrap; }
+}
+
+// The apps' verdict.
+component AppsHero inherits Surface {
+    property <color> tone: Theme.tone(CrashPage.apps-level);
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 20px;
+        padding-left: 18px;
+        spacing: 22px;
+        StatusOrb {
+            y: (parent.height - self.height) / 2;
+            width: 64px;
+            height: 64px;
+            core: 40px;
+            ripples: false;
+            tone: root.tone;
+            glyph: CrashPage.apps-level == 0 ? "✓" : "!";
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+            Caps { text: @tr("APPS, LAST 30 DAYS"); }
+            Text { text: CrashPage.apps-headline; color: Theme.text; font-size: 21px; font-weight: 600; wrap: word-wrap; }
+            Text { text: CrashPage.apps-summary; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
+        }
+    }
+}
+
+component AppTile inherits Rectangle {
+    in property <color> tone;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: tone.with-alpha(0.15);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.35);
+    Icon { width: 22px; height: 22px; source: @image-url("../icons/apps.svg"); tint: root.tone; }
+}
+
+component AppCardView inherits Surface {
+    in property <AppCard> a;
+    callback ask();
+    property <color> tone: a.tone == 2 ? Theme.hot : a.tone == 1 ? Theme.busy : Theme.info;
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: start;
+            AppTile { tone: root.tone; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: root.a.name; color: Theme.text; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                Text { text: root.a.exe; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: root.a.when; color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+            }
+            Text { text: root.a.figure; color: root.tone; font-size: 13px; font-weight: 600; }
+            Text { text: root.a.explanation; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
+            if root.a.causes.length > 0: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text { text: @tr("Likely:"); color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                for c[i] in root.a.causes: Pill { text: c; tone: i == 0 ? Theme.hot : Theme.busy; }
+            }
+            if root.a.module-line != "": Para { text: root.a.module-line; size: 12.5px; }
+            if root.a.code-line != "": Para { text: root.a.code-line; size: 12.5px; }
+            if root.a.dotnet-line != "": Para { text: root.a.dotnet-line; size: 12.5px; }
+            if root.a.patterns.length > 0: VerticalLayout {
+                spacing: 6px;
+                padding-top: 4px;
+                Caps { text: @tr("WHAT STANDS OUT"); }
+                for p in root.a.patterns: Bullet { text: p; dot: Theme.busy; }
+            }
+            if root.a.advice.length > 0: AccentCallout {
+                tone: Theme.calm;
+                tint: 0.06;
+                Caps { text: @tr("WHAT TO TRY"); }
+                for t in root.a.advice: Bullet { text: t; dot: Theme.calm; color: Theme.text-2; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                padding-top: 4px;
+                Button { kind: ButtonKind.ai; small: true; has-icon: true; icon: Icons.sparkle; text: @tr("Ask AI about this app"); clicked => { root.ask(); } }
+            }
+        }
     }
 }
 
@@ -262,7 +374,7 @@ component Head inherits VerticalLayout {
             spacing: 6px;
             Text { text: @tr("Crashes"); color: Theme.text; font-size: 26px; font-weight: 600; }
             Text {
-                text: @tr("When the PC stopped without warning — blue screens, sudden stops, forced shutdowns — and what Windows wrote just before. The AI assistant can dig into it with you.");
+                text: @tr("When the PC or an app stopped without warning — blue screens, sudden stops, apps that crash or freeze — and what Windows wrote about it. The AI assistant can dig into it with you.");
                 color: Theme.text-2;
                 wrap: word-wrap;
                 max-width: 760px;
@@ -298,6 +410,13 @@ export component CrashesView inherits Rectangle {
             padding-right: root.side;
             spacing: 18px;
             Head { narrow: root.inner < 900px; investigate => { CrashPage.investigate(); } }
+            if CrashPage.state == 1: HorizontalLayout {
+                alignment: start;
+                Segmented {
+                    items: [CrashPage.tab-system, CrashPage.tab-apps];
+                    current <=> CrashPage.tab;
+                }
+            }
             if CrashPage.state == 0: Surface {
                 height: 110px;
                 VerticalLayout {
@@ -308,13 +427,13 @@ export component CrashesView inherits Rectangle {
                 }
             }
             if CrashPage.state == 2: Notice { text: CrashPage.summary; }
-            if CrashPage.state == 1: Hero { wide: root.inner >= 980px; }
-            if CrashPage.state == 1 && CrashPage.incidents.length > 0: Caps { text: @tr("WHAT HAPPENED, NEWEST FIRST"); }
-            if CrashPage.state == 1: VerticalLayout {
+            if CrashPage.state == 1 && CrashPage.tab == 0: Hero { wide: root.inner >= 980px; }
+            if CrashPage.state == 1 && CrashPage.tab == 0 && CrashPage.incidents.length > 0: Caps { text: @tr("WHAT HAPPENED, NEWEST FIRST"); }
+            if CrashPage.state == 1 && CrashPage.tab == 0: VerticalLayout {
                 spacing: 14px;
                 for r[i] in CrashPage.incidents: CrashCard { r: r; ask => { CrashPage.ask(i); } }
             }
-            if CrashPage.state == 1 && CrashPage.signs.length > 0: Surface {
+            if CrashPage.state == 1 && CrashPage.tab == 0 && CrashPage.signs.length > 0: Surface {
                 min-height: signs.preferred-height;
                 signs := VerticalLayout {
                     padding: 20px;
@@ -327,26 +446,25 @@ export component CrashesView inherits Rectangle {
                     }
                 }
             }
-            if CrashPage.state == 1 && CrashPage.apps.length > 0: Surface {
-                min-height: apps.preferred-height;
-                apps := VerticalLayout {
-                    padding: 20px;
-                    spacing: 6px;
-                    Caps { text: @tr("APPS THAT CRASHED OR FROZE THIS WEEK"); }
-                    Para {
-                        text: @tr("An app crashing doesn't bring Windows down, but the same module failing in several apps points to it (a plug-in, an antivirus, a graphics library).");
-                        color: Theme.text-3;
-                        size: 12px;
-                    }
-                    for a[i] in CrashPage.apps: AppLine { a: a; odd: Math.mod(i, 2) == 1; }
-                }
+            if CrashPage.state == 1 && CrashPage.tab == 1: AppsHero { }
+            if CrashPage.state == 1 && CrashPage.tab == 1 && CrashPage.shared.length > 0: AccentCallout {
+                tone: Theme.hot;
+                tint: 0.06;
+                pad: 16px;
+                Caps { text: @tr("SAME CULPRIT IN SEVERAL APPS"); }
+                for t in CrashPage.shared: Bullet { text: t; dot: Theme.hot; }
+            }
+            if CrashPage.state == 1 && CrashPage.tab == 1 && CrashPage.app-cards.length > 0: Caps { text: @tr("MOST AFFECTED FIRST"); }
+            if CrashPage.state == 1 && CrashPage.tab == 1: VerticalLayout {
+                spacing: 14px;
+                for a[i] in CrashPage.app-cards: AppCardView { a: a; ask => { CrashPage.ask-app(i); } }
             }
             if CrashPage.state == 1: HorizontalLayout {
                 spacing: 8px;
                 Icon { y: 2px; width: 14px; height: 14px; source: Icons.shield; tint: Theme.text-3; }
                 Para {
                     horizontal-stretch: 1;
-                    text: @tr("Sent to the AI when you ask: dates, stop codes, event names, driver, update and app names, and Vigil's health checks. Never the computer's name, user names, file paths or serial numbers.");
+                    text: @tr("Sent to the AI when you ask: dates, stop and error codes, event names, driver, update, app and module names, and Vigil's health checks. Never the computer's name, user names, file paths or serial numbers.");
                     color: Theme.text-3;
                     size: 12px;
                 }
