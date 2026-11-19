@@ -441,10 +441,7 @@ fn report_changes(app: &Ctx, before: &Scan, after: &Scan) {
         );
     }
 
-    let why = tr!(
-        "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.",
-        "Fait sans Vigil\u{202f}: par l'application elle-même, Windows Update, le Microsoft Store, un administrateur, un programme d'installation ou un autre outil."
-    );
+    let why = external_note();
     let version = |a: &changes::AppRef| {
         a.version
             .as_deref()
@@ -564,6 +561,29 @@ fn report_changes(app: &Ctx, before: &Scan, after: &Scan) {
             )
         };
         record_software(app, title, format!("{detail}\n\n{why}"));
+    }
+}
+
+/// The last paragraph of a change Vigil noticed but didn't make (an update,
+/// an install, an uninstall), in the current language.
+pub fn external_note() -> &'static str {
+    tr!(
+        "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool.",
+        "Fait sans Vigil\u{202f}: par l'application elle-même, Windows Update, le Microsoft Store, un administrateur, un programme d'installation ou un autre outil."
+    )
+}
+
+/// Splits an event's body into the text and whether it was done without
+/// Vigil (its last paragraph is [`external_note`], in either language: the
+/// journal keeps the language the event was written in).
+pub fn split_external(body: &str) -> (&str, bool) {
+    match body.rsplit_once("\n\n") {
+        Some((rest, last))
+            if last.starts_with("Done without Vigil") || last.starts_with("Fait sans Vigil") =>
+        {
+            (rest, true)
+        }
+        _ => (body, false),
     }
 }
 
@@ -1500,6 +1520,18 @@ mod tests {
         assert_eq!(base64(b"Man"), "TWFu");
         assert_eq!(base64(b"Ma"), "TWE=");
         assert_eq!(base64(b"M"), "TQ==");
+    }
+
+    #[test]
+    fn changes_made_without_vigil_are_recognised_in_both_languages() {
+        let en = "Was 1.0.\n\nDone without Vigil: by the app itself, Windows Update…";
+        assert_eq!(split_external(en), ("Was 1.0.", true));
+        let fr = "A, B\n\nA : 1 → 2\n\nFait sans Vigil\u{202f}: par l'application elle-même…";
+        assert_eq!(split_external(fr), ("A, B\n\nA : 1 → 2", true));
+        assert_eq!(
+            split_external("Updated by Vigil."),
+            ("Updated by Vigil.", false)
+        );
     }
 
     #[test]

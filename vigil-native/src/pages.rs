@@ -545,9 +545,15 @@ impl Pages {
                 });
                 day = heading;
             }
-            let (body, tip) = match e.body.split_once("\n\n") {
+            // A change made without Vigil: a badge says so, not a paragraph.
+            let (text, external) = if e.kind == EventKind::Updates {
+                vigil_app::software::split_external(&e.body)
+            } else {
+                (e.body.as_str(), false)
+            };
+            let (body, tip) = match text.split_once("\n\n") {
                 Some((a, b)) => (a, b),
-                None => (e.body.as_str(), ""),
+                None => (text, ""),
             };
             let first = rows.last().is_some_and(|r| r.heading);
             rows.push(EventRow {
@@ -589,6 +595,7 @@ impl Pages {
                 } else {
                     ""
                 }),
+                external,
             });
         }
         if let Some(last) = rows.last_mut() {

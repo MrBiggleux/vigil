@@ -1219,3 +1219,9 @@ msgstr "Quand le PC s'est arrêté sans prévenir — écrans bleus, arrêts bru
 
 msgid "See the crashes →"
 msgstr "Voir les plantages →"
+
+msgid "Outside Vigil"
+msgstr "Hors Vigil"
+
+msgid "Done without Vigil: by the app itself, Windows Update, the Microsoft Store, an administrator, an installer or another tool."
+msgstr "Fait sans Vigil : par l'application elle-même, Windows Update, le Microsoft Store, un administrateur, un programme d'installation ou un autre outil."

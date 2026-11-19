@@ -136,6 +136,8 @@ export struct EventRow {
     quieted: bool,
     // A page that tells more ("crashes"; "" otherwise).
     page: string,
+    // A software change Vigil noticed but didn't make (badge "Outside Vigil").
+    external: bool,
 }
 
 // An alert made quiet, in Activity's notification card.
