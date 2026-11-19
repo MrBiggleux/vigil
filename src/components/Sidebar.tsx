@@ -3,7 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import { useT } from "../i18n";
 import { SettingsIcon, AppsIcon, BellIcon, ChipIcon, GearIcon, UpdateIcon, DiskIcon, InsightIcon, LearnIcon, MemoryIcon, OverviewIcon, ReportIcon, SparkleIcon, TimelineIcon } from "./Icons";
 
-export type View = "overview" | "apps" | "memory" | "storage" | "updates" | "services" | "system" | "insights" | "activity" | "timeline" | "weekly" | "learn";
+export type View = "overview" | "apps" | "memory" | "storage" | "updates" | "services" | "system" | "crashes" | "insights" | "activity" | "timeline" | "weekly" | "learn";
 
 const NAV: { id: View; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "overview", icon: OverviewIcon },

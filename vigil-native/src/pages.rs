@@ -18,17 +18,17 @@ use vigil_app::Ctx;
 use vigil_core::background::Activity as BgActivity;
 use vigil_core::health::Status;
 use vigil_core::history::{Moment, Strain, Timeline};
-use vigil_core::journal::{Event, EventKind, EventLevel};
+use vigil_core::journal::{Event, EventKind, EventLevel, QuietTopic};
 use vigil_core::tr;
 use vigil_core::weekly::{WeekStats, WeeklyReport};
 
 use crate::chart;
 use crate::controller::{set_chart, ChartData};
-use crate::fmt::{bytes, capitalize, clock, day_heading, hours, pct, rate, when};
+use crate::fmt::{bytes, capitalize, clock, date, day_heading, hours, pct, rate, when};
 use crate::mock;
 use crate::{
-    AppWindow, ChartBand, ChartSeries, EpisodeRow, EventRow, MomentApp, MomentEvent, VigilTheme,
-    WeekApp, WeekDayBar, WeekFigure, WeekLine, WeekRec, XTick,
+    AppWindow, ChartBand, ChartSeries, EpisodeRow, EventRow, MomentApp, MomentEvent, QuietRow,
+    VigilTheme, WeekApp, WeekDayBar, WeekFigure, WeekLine, WeekRec, XTick,
 };
 
 const MIN: u64 = 60_000;
@@ -92,6 +92,22 @@ pub fn unread(ctx: &Ctx) -> usize {
     }
 }
 
+fn quiet_list(ctx: &Ctx) -> Vec<QuietTopic> {
+    if mock::enabled() {
+        mock::quiet_list()
+    } else {
+        activity::quiet_list(ctx.state::<ActivityState>())
+    }
+}
+
+fn set_quiet(ctx: &Ctx, topic: &str, label: &str, on: bool) {
+    if mock::enabled() {
+        mock::set_quiet(topic, label, on);
+    } else {
+        activity::set_quiet(ctx, topic, label, on);
+    }
+}
+
 fn weekly_entries(ctx: &Ctx) -> Vec<ReportEntry> {
     if mock::enabled() {
         mock::weekly_list()
@@ -144,6 +160,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     crate::updates::install(ctx.clone(), ui);
     crate::storage::install(ctx.clone(), ui);
     crate::sysinfo::install(ctx.clone(), ui);
+    crate::crashes::install(ctx.clone(), ui);
     let events = Rc::new(VecModel::default());
     ui.set_events(ModelRc::from(events.clone()));
     let notify = if mock::enabled() {
@@ -225,6 +242,16 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
                         p.ctx.state::<ActivityState>(),
                     );
                 }
+            });
+        }
+    });
+    ui.on_activity_quiet({
+        let ui = ui.as_weak();
+        move |topic, label, on| {
+            let Some(ui) = ui.upgrade() else { return };
+            with(|p| {
+                set_quiet(&p.ctx, &topic, &label, on);
+                p.activity(&ui);
             });
         }
     });
@@ -393,6 +420,7 @@ pub fn open(ui: &AppWindow, view: &str) {
         "updates" => crate::updates::open(),
         "storage" => crate::storage::open(),
         "system" => crate::sysinfo::open(),
+        "crashes" => crate::crashes::open(),
         _ => {}
     }
 }
@@ -441,6 +469,7 @@ pub fn relabel(ui: &AppWindow) {
     crate::updates::relabel(ui);
     crate::storage::relabel(ui);
     crate::sysinfo::relabel(ui);
+    crate::crashes::relabel(ui);
 }
 
 impl Pages {
@@ -485,6 +514,20 @@ impl Pages {
 
     fn activity(&self, ui: &AppWindow) {
         let all = events(&self.ctx);
+        let quiet = quiet_list(&self.ctx);
+        ui.set_quiet_rows(list(
+            quiet
+                .iter()
+                .map(|q| QuietRow {
+                    topic: ss(&q.topic),
+                    label: ss(&q.label),
+                    since: ss(tr!(
+                        format!("Quiet since {}", date(q.since_ms)),
+                        format!("Silencieuse depuis le {}", date(q.since_ms))
+                    )),
+                })
+                .collect(),
+        ));
         ui.set_has_events(!all.is_empty());
         let filter = ui.get_activity_filter();
         let mut rows: Vec<EventRow> = Vec::new();
@@ -531,6 +574,21 @@ impl Pages {
                 }),
                 first,
                 last: false,
+                // Problems that come back can be made quiet.
+                topic: ss(match (&e.topic, e.kind) {
+                    (Some(t), EventKind::Problem) => t.as_str(),
+                    _ => "",
+                }),
+                quiet: e.quiet,
+                quieted: e
+                    .topic
+                    .as_deref()
+                    .is_some_and(|t| quiet.iter().any(|q| q.topic == t)),
+                page: ss(if e.subject.as_deref() == Some("crashes") {
+                    "crashes"
+                } else {
+                    ""
+                }),
             });
         }
         if let Some(last) = rows.last_mut() {
@@ -1686,6 +1744,8 @@ mod tests {
             body: String::new(),
             subject: subject.map(Into::into),
             read: false,
+            topic: None,
+            quiet: false,
         };
         assert!(keep(&e(EventKind::Problem, None, ""), 1));
         assert!(keep(&e(EventKind::Report, None, ""), 2));

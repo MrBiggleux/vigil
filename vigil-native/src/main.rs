@@ -7,6 +7,7 @@
 mod assistant;
 use bestiaire_slint::chart;
 mod controller;
+mod crashes;
 mod fmt;
 mod host;
 mod icon;

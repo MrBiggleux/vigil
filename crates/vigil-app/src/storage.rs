@@ -224,7 +224,7 @@ pub async fn cleanup_run(
 
 /// Hardware & software inventory. Cached: collecting takes a few seconds.
 #[derive(Default)]
-pub struct InventoryState(Mutex<Option<Arc<vigil_core::inventory::Inventory>>>);
+pub struct InventoryState(pub(crate) Mutex<Option<Arc<vigil_core::inventory::Inventory>>>);
 
 pub async fn system_inventory(
     refresh: bool,

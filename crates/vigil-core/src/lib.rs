@@ -6,6 +6,7 @@ pub mod background;
 pub mod catalog;
 pub mod cleanup;
 pub mod control;
+pub mod crashes;
 pub mod disk;
 pub mod format;
 pub mod health;

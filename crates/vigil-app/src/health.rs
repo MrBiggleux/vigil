@@ -142,6 +142,8 @@ fn event(check: &health::Check, status: Status, at_ms: u64) -> Event {
         body,
         subject: Some("health".into()),
         read: false,
+        topic: Some(format!("health:{}", check.id)),
+        quiet: false,
     }
 }
 

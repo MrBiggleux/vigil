@@ -11,8 +11,9 @@
 //! - `{"type":"context","section":"services","data":…}`: a page's data for the
 //!   AI context, in the JSON the Tauri commands return (sections: `services`,
 //!   `software`, `storage`, `system`, `timeline`, `weekly`, `activity`,
-//!   `optimizer`); sent while open, only when changed. Added in version 1
-//!   without a bump: an older assistant ignores it;
+//!   `optimizer`, `crashes` — `{"dossier": "…"}`, the crash investigation's
+//!   text); sent while open, only when changed. Added in version 1 without a
+//!   bump: an older assistant ignores it;
 //! - `{"type":"quit"}`, or the end of stdin: close.
 //!
 //! Assistant → native (stdout): `{"type":"ready"}` once the window exists,

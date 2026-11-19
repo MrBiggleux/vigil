@@ -258,6 +258,33 @@ thread_local! {
     static EVENTS_CLEARED: Cell<bool> = const { Cell::new(false) };
 }
 
+thread_local! {
+    /// The preview's quiet alerts (in memory only).
+    static QUIET: RefCell<Vec<vigil_core::journal::QuietTopic>> = RefCell::new(vec![vigil_core::journal::QuietTopic {
+        topic: "disk-space:C:\\".into(),
+        label: tr!("Drive C: is almost full", "Le disque C: est presque plein").into(),
+        since_ms: now_ms().saturating_sub(3 * 86_400_000),
+    }]);
+}
+
+pub fn quiet_list() -> Vec<vigil_core::journal::QuietTopic> {
+    QUIET.with(|q| q.borrow().clone())
+}
+
+pub fn set_quiet(topic: &str, label: &str, on: bool) {
+    QUIET.with(|q| {
+        let mut q = q.borrow_mut();
+        q.retain(|t| t.topic != topic);
+        if on {
+            q.push(vigil_core::journal::QuietTopic {
+                topic: topic.to_owned(),
+                label: label.to_owned(),
+                since_ms: now_ms(),
+            });
+        }
+    });
+}
+
 pub fn clear() {
     EVENTS_CLEARED.with(|c| c.set(true));
 }
@@ -295,15 +322,17 @@ pub fn events() -> Vec<Event> {
             body,
             subject: None,
             read,
+            topic: None,
+            quiet: false,
         };
     use EventKind as K;
     use EventLevel as L;
     let mut list = vec![
         ev(1, 26 * HOUR, K::Action, L::Success, tr!("Cleaned up 3.6 GB", "3,6 Go libérés"), tr!("16,014 files deleted. 30 were in use or protected and were left alone.", "16 014 fichiers supprimés. 30 étaient en cours d'utilisation ou protégés et ont été laissés en place.").into()),
-        ev(2, 25 * HOUR, K::Problem, L::Warning, tr!("Drive C: is almost full", "Le disque C: est presque plein"), tr!("Getting full — 21.4 GB free. Keep at least 10–15% free so Windows can update and stay fast.", "Il se remplit : 21,4 Go libres. Gardez au moins 10 à 15 % d'espace libre pour que Windows puisse se mettre à jour et rester rapide.").into()),
-        ev(3, 3 * HOUR, K::Problem, L::Warning, tr!("Microsoft Defender Antivirus keeps the processor busy", "Microsoft Defender Antivirus occupe le processeur"), tr!("It has used 41% of the processor on average for the last 60 seconds.\n\nIf it is busy during builds, ask IT whether your source and package folders can be excluded from real-time scanning.", "Il a utilisé en moyenne 41 % du processeur ces 60 dernières secondes.\n\nS'il est très actif pendant les compilations, demandez au service informatique si vos dossiers de sources et de paquets peuvent être exclus de l'analyse en temps réel.").into()),
+        Event { topic: Some("disk-space:C:\\".into()), quiet: quiet_list().iter().any(|q| q.topic == "disk-space:C:\\"), ..ev(2, 25 * HOUR, K::Problem, L::Warning, tr!("Drive C: is almost full", "Le disque C: est presque plein"), tr!("Getting full — 21.4 GB free. Keep at least 10–15% free so Windows can update and stay fast.", "Il se remplit : 21,4 Go libres. Gardez au moins 10 à 15 % d'espace libre pour que Windows puisse se mettre à jour et rester rapide.").into()) },
+        Event { topic: Some("app-cpu:msmpeng".into()), ..ev(3, 3 * HOUR, K::Problem, L::Warning, tr!("Microsoft Defender Antivirus keeps the processor busy", "Microsoft Defender Antivirus occupe le processeur"), tr!("It has used 41% of the processor on average for the last 60 seconds.\n\nIf it is busy during builds, ask IT whether your source and package folders can be excluded from real-time scanning.", "Il a utilisé en moyenne 41 % du processeur ces 60 dernières secondes.\n\nS'il est très actif pendant les compilations, demandez au service informatique si vos dossiers de sources et de paquets peuvent être exclus de l'analyse en temps réel.").into()) },
         ev(4, 2 * HOUR + 40 * MIN, K::Resolved, L::Success, tr!("Resolved: Microsoft Defender Antivirus keeps the processor busy", "Résolu : Microsoft Defender Antivirus occupe le processeur"), tr!("This is no longer happening.", "Ce n'est plus le cas.").into()),
-        ev(5, 38 * MIN, K::Problem, L::Critical, tr!("Memory is almost full", "La mémoire est presque pleine"), tr!("15.1 GB of your 16.0 GB of memory is in use (94%).\n\nClose what you are not using. The biggest right now: Virtual machines (WSL / Docker) (3.1 GB) and Google Chrome (2.6 GB).", "15,1 Go de vos 16,0 Go de mémoire sont utilisés (94 %).\n\nFermez ce que vous n'utilisez pas. Les plus gourmands en ce moment : Machines virtuelles (WSL / Docker) (3,1 Go) et Google Chrome (2,6 Go).").into()),
+        Event { topic: Some("memory-pressure".into()), ..ev(5, 38 * MIN, K::Problem, L::Critical, tr!("Memory is almost full", "La mémoire est presque pleine"), tr!("15.1 GB of your 16.0 GB of memory is in use (94%).\n\nClose what you are not using. The biggest right now: Virtual machines (WSL / Docker) (3.1 GB) and Google Chrome (2.6 GB).", "15,1 Go de vos 16,0 Go de mémoire sont utilisés (94 %).\n\nFermez ce que vous n'utilisez pas. Les plus gourmands en ce moment : Machines virtuelles (WSL / Docker) (3,1 Go) et Google Chrome (2,6 Go).").into()) },
         ev(6, 31 * MIN, K::Action, L::Success, tr!("Ended Docker Desktop.exe (8120)", "Docker Desktop.exe (8120) arrêté"), tr!("4 process(es) ended.", "4 processus arrêtés.").into()),
         ev(7, 30 * MIN, K::Ai, L::Info, tr!("AI analysis ready", "Analyse de l'IA prête"), tr!("Memory is the bottleneck: WSL/Docker and Chrome hold more than a third of your RAM…", "La mémoire est le point faible : WSL/Docker et Chrome occupent plus d'un tiers de votre mémoire vive…").into()),
         ev(8, 24 * MIN, K::Status, L::Success, tr!("Your PC is back to normal", "Votre PC est revenu à la normale"), tr!("2.7 GB of memory is free and the processor is lightly loaded.", "2,7 Go de mémoire sont libres et le processeur est peu chargé.").into()),
@@ -320,6 +349,23 @@ pub fn events() -> Vec<Event> {
             ..ev(14, 5 * HOUR, K::Problem, L::Info, tr!("Group Policy applied: 3 min", "Application des stratégies de groupe\u{a0}: 3\u{a0}min"), tr!("Windows spent 3 min applying the computer policies set by IT. Windows applies the rules set by your IT department: security settings, scripts, network drives.", "Windows a passé 3\u{a0}min à appliquer les stratégies de l'ordinateur définies par le service informatique. Windows applique les règles définies par le service informatique : réglages de sécurité, scripts, lecteurs réseau.").into())
         },
     ];
+    // Yesterday's blue screen, found when Vigil started.
+    list.push(Event {
+        subject: Some("crashes".into()),
+        topic: Some("crashes".into()),
+        ..ev(
+            16,
+            now.saturating_sub(local_at(1, 16, 47)),
+            K::Problem,
+            L::Critical,
+            tr!("Your PC stopped unexpectedly", "Votre PC s'est arrêté de façon inattendue"),
+            tr!(
+                "Blue screen VIDEO_TDR_FAILURE (0x00000116). The graphics card stopped answering and could not be restarted: graphics driver, or the card itself (heat, power).\n\nOpen Crashes to see what happened just before, or ask the AI assistant to investigate.",
+                "Écran bleu VIDEO_TDR_FAILURE (0x00000116). La carte graphique a cessé de répondre et n'a pas pu être relancée : pilote graphique, ou la carte elle-même (chaleur, alimentation).\n\nOuvrez Plantages pour voir ce qui s'est passé juste avant, ou demandez à l'assistant IA d'enquêter."
+            )
+            .into(),
+        )
+    });
     // The latest weekly report, announced like the real one.
     let latest = weekly_list().into_iter().next();
     if let Some(r) = latest {
@@ -884,4 +930,109 @@ pub fn weekly_report(id: Option<&str>) -> WeeklyReport {
         ],
         days,
     }
+}
+
+// ---------- Crashes (the simulated laptop's last 30 days) ----------
+
+/// Today at a given local hour, `days` ago.
+fn local_at(days: u64, h: u32, m: u32) -> u64 {
+    let d = Local::now() - chrono::Duration::days(days as i64);
+    Local
+        .with_ymd_and_hms(d.year(), d.month(), d.day(), h, m, 0)
+        .single()
+        .map(|t| t.timestamp_millis() as u64)
+        .unwrap_or_else(|| now_ms().saturating_sub(days * DAY))
+}
+
+pub fn crash_facts() -> vigil_core::crashes::Facts {
+    use vigil_core::crashes::{AppCrash, Clue, ClueKind as C, Facts, Incident, IncidentKind as K};
+    let clue = |at: u64, kind: C, count: u32, what: Option<&str>| Clue {
+        at_ms: at,
+        kind,
+        count,
+        what: what.map(str::to_owned),
+    };
+    let blue = local_at(1, 16, 42);
+    let stop = local_at(9, 13, 5);
+    let sleep = local_at(20, 8, 31);
+    let driver = local_at(3, 10, 12);
+    Facts {
+        available: true,
+        incidents: vec![
+            Incident {
+                logged_ms: blue + 3 * MIN,
+                last_alive_ms: Some(blue),
+                kind: K::BlueScreen,
+                stop_code: Some(0x116),
+                params: vec!["0xffffc50d3a7e3010".into(), "0xfffff8065e1b6d40".into(), "0xffffffffc000009a".into(), "0x4".into()],
+                during_sleep: false,
+                dump: true,
+            },
+            Incident {
+                logged_ms: stop + 4 * MIN,
+                last_alive_ms: Some(stop),
+                kind: K::SuddenStop,
+                stop_code: None,
+                params: vec![],
+                during_sleep: false,
+                dump: false,
+            },
+            Incident {
+                logged_ms: sleep + 2 * MIN,
+                last_alive_ms: None,
+                kind: K::BlueScreen,
+                stop_code: Some(0x9F),
+                params: vec!["0x3".into(), "0xffffa50f2c1e8060".into(), "0xfffff8034d2a7850".into(), "0xffffa50f39b6a010".into()],
+                during_sleep: true,
+                dump: true,
+            },
+        ],
+        clues: vec![
+            clue(blue - 6 * MIN, C::GraphicsReset, 3, Some("nvlddmkm")),
+            clue(blue - 25 * MIN, C::Throttled, 1, None),
+            clue(driver, C::DriverInstalled, 1, Some("NVIDIA GeForce RTX 4060 Laptop GPU NVIDIA 32.0.15.6094")),
+            clue(stop - 8 * MIN, C::Throttled, 4, None),
+            clue(local_at(15, 11, 20), C::HardwareCorrected, 2, None),
+            clue(local_at(21, 9, 2), C::UpdateInstalled, 1, Some("2026-10 Cumulative Update for Windows 11 Version 24H2 for x64-based Systems (KB5066835)")),
+        ],
+        apps: vec![
+            AppCrash { app: "ms-teams.exe".into(), crashes: 3, hangs: 0, module: Some("KERNELBASE.dll".into()), last_ms: now_ms() - 5 * HOUR },
+            AppCrash { app: "OUTLOOK.EXE".into(), crashes: 0, hangs: 1, module: None, last_ms: now_ms() - 2 * DAY },
+            AppCrash { app: "Code.exe".into(), crashes: 1, hangs: 0, module: Some("nvoglv64.dll".into()), last_ms: now_ms() - DAY - 2 * HOUR },
+        ],
+    }
+}
+
+/// What the simulated laptop measured before its crashes (only the latest:
+/// Vigil wasn't running before the others).
+pub fn crash_load(at: u64) -> Option<vigil_core::crashes::LoadBefore> {
+    (now_ms().saturating_sub(at) < 3 * DAY).then(|| vigil_core::crashes::LoadBefore {
+        last_ms: at,
+        cpu_max: 96.0,
+        memory_max: 78.0,
+        commit_max: Some(64.0),
+        apps: vec![
+            ("Microsoft Teams".into(), 1730, 31.0),
+            ("Google Chrome".into(), 2650, 12.0),
+            ("Visual Studio Code".into(), 940, 18.0),
+        ],
+    })
+}
+
+pub fn crash_time(ms: u64) -> String {
+    Local
+        .timestamp_millis_opt(ms as i64)
+        .single()
+        .map(|d| d.format("%a %Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+pub fn crash_context() -> Vec<String> {
+    vec![
+        "Graphics: NVIDIA GeForce RTX 4060 Laptop GPU, 8.0 GB, 32.0.15.6094, 2024-09-12".into(),
+        "Graphics: Intel(R) UHD Graphics, 128 MB, 31.0.101.5186, 2024-01-18".into(),
+        "Health check, Disk [Good]: Healthy — The SSD is in good health.".into(),
+        "Health check, Battery [Watch]: 74% — The battery holds 74% of its original capacity."
+            .into(),
+    ]
 }

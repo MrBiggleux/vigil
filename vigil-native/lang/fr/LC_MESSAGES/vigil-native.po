@@ -1147,3 +1147,75 @@ msgstr "Le fournisseur qui explique ce que Vigil observe. Posez-lui une question
 
 msgid "The assistant opens in its own window, only when you ask for it: its provider, model and keys are set there. Keys are kept in the system's secure storage."
 msgstr "L'assistant s'ouvre dans sa propre fenêtre, seulement quand vous le demandez : son fournisseur, son modèle et ses clés se règlent là. Les clés sont gardées dans le stockage sécurisé du système."
+
+msgid "Quiet"
+msgstr "Silencieuse"
+
+msgid "Notify me again"
+msgstr "Me prévenir à nouveau"
+
+msgid "Make this alert quiet"
+msgstr "Rendre cette alerte silencieuse"
+
+msgid "Notify again"
+msgstr "Réactiver"
+
+msgid "QUIET ALERTS"
+msgstr "ALERTES SILENCIEUSES"
+
+msgid "An alert you can't do anything about? Make it quiet from its line in the journal: it is written here once a day, and again only if it changes — never as a notification."
+msgstr "Une alerte sur laquelle vous ne pouvez rien faire ? Rendez-la silencieuse depuis sa ligne dans le journal : elle y sera notée une fois par jour, puis seulement si elle change — jamais en notification."
+
+msgid "Written in the journal once a day, and again only if they change — never as a notification."
+msgstr "Notées dans le journal une fois par jour, puis seulement si elles changent — jamais en notification."
+
+msgid "Crashes"
+msgstr "Plantages"
+
+msgid "APPS THAT CRASHED OR FROZE THIS WEEK"
+msgstr "APPLICATIONS PLANTÉES OU FIGÉES CETTE SEMAINE"
+
+msgid "An app crashing doesn't bring Windows down, but the same module failing in several apps points to it (a plug-in, an antivirus, a graphics library)."
+msgstr "Une application qui plante ne fait pas tomber Windows, mais un même module en échec dans plusieurs applications le désigne (un module complémentaire, un antivirus, une bibliothèque graphique)."
+
+msgid "Ask AI about this crash"
+msgstr "Demander à l'IA pour ce plantage"
+
+msgid "Investigate with AI"
+msgstr "Enquêter avec l'IA"
+
+msgid "LAST 30 DAYS"
+msgstr "30 DERNIERS JOURS"
+
+msgid "Likely:"
+msgstr "Probable :"
+
+msgid "MAIN SUSPECTS"
+msgstr "PRINCIPAUX SUSPECTS"
+
+msgid "Nothing unusual in the logs just before: no hardware, disk or graphics error, and no driver or update in the days before."
+msgstr "Rien d'inhabituel dans les journaux juste avant : aucune erreur matérielle, disque ou graphique, et aucun pilote ni mise à jour les jours précédents."
+
+msgid "OTHER SIGNS OVER 30 DAYS"
+msgstr "AUTRES SIGNES SUR 30 JOURS"
+
+msgid "Reading Windows' event logs…"
+msgstr "Lecture des journaux d'événements de Windows…"
+
+msgid "Reading the logs…"
+msgstr "Lecture des journaux…"
+
+msgid "Sent to the AI when you ask: dates, stop codes, event names, driver, update and app names, and Vigil's health checks. Never the computer's name, user names, file paths or serial numbers."
+msgstr "Envoyé à l'IA quand vous le demandez : dates, codes d'arrêt, noms d'événements, de pilotes, de mises à jour et d'applications, et le bilan de santé de Vigil. Jamais le nom de l'ordinateur, des utilisateurs, les chemins de fichiers ni les numéros de série."
+
+msgid "WHAT HAPPENED, NEWEST FIRST"
+msgstr "CE QUI S'EST PASSÉ, DU PLUS RÉCENT AU PLUS ANCIEN"
+
+msgid "WHAT WINDOWS WROTE BEFORE"
+msgstr "CE QUE WINDOWS A ÉCRIT AVANT"
+
+msgid "When the PC stopped without warning — blue screens, sudden stops, forced shutdowns — and what Windows wrote just before. The AI assistant can dig into it with you."
+msgstr "Quand le PC s'est arrêté sans prévenir — écrans bleus, arrêts brutaux, arrêts forcés — et ce que Windows a écrit juste avant. L'assistant IA peut creuser la question avec vous."
+
+msgid "See the crashes →"
+msgstr "Voir les plantages →"

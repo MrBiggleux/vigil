@@ -50,6 +50,8 @@ fn episode_event(ep: &BgEpisode) -> Event {
         body,
         subject: Some(subject),
         read: false,
+        topic: None,
+        quiet: false,
     }
 }
 
@@ -100,6 +102,8 @@ fn check_group_policy(app: &Ctx) {
                         run.seconds * 1000
                     )),
                     read: false,
+                    topic: None,
+                    quiet: false,
                 },
             );
         }

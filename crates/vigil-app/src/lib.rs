@@ -17,6 +17,7 @@ use vigil_core::{Monitor, Report};
 
 pub mod activity;
 pub mod background;
+pub mod crashes;
 pub mod ctx;
 pub mod health;
 pub mod history;
@@ -64,6 +65,7 @@ pub fn start(app: &Ctx) {
     app.manage(Arc::new(storage::StorageState::default()));
     app.manage(storage::InventoryState::default());
     app.manage(health::HealthState::default());
+    app.manage(crashes::CrashState::default());
     app.manage(activity::ActivityState::load(app));
     app.manage(history::HistoryState::load(app));
     app.manage(weekly::WeeklyState::load(app));
@@ -72,6 +74,7 @@ pub fn start(app: &Ctx) {
     app.manage(identity::IdentityState::load(app));
     software::start_watcher(app);
     health::start_watcher(app);
+    crashes::start_watcher(app);
     background::start_watcher(app);
     shell::start_watcher(app);
     identity::start_watcher(app);

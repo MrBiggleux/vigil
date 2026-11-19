@@ -1,33 +1,53 @@
 // Activity: the journal of what happened, by day, and the notification
 // settings. The journal can hold 500 events: a ListView only builds the rows
 // on screen.
-import { Card, CardTitle, FilterChip, Button, ButtonKind, Segmented, ToggleRow, Theme } from "@bestiaire/kit.slint";
+import { Card, CardTitle, FilterChip, Button, ButtonKind, Segmented, ToggleRow, Icon, Theme } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { EventRow } from "../types.slint";
+import { EventRow, QuietRow } from "../types.slint";
+
+// "Quiet" beside an event's time: recorded without a notification.
+component QuietMark inherits Rectangle {
+    height: 18px;
+    width: row.preferred-width + 12px;
+    border-radius: 9px;
+    background: Theme.text-3.with-alpha(0.12);
+    row := HorizontalLayout {
+        x: 6px;
+        spacing: 4px;
+        alignment: center;
+        Icon { width: 12px; height: 12px; y: 3px; source: @image-url("../icons/bell-off.svg"); tint: Theme.text-3; }
+        Text { text: @tr("Quiet"); color: Theme.text-3; font-size: 10.5px; font-weight: 600; vertical-alignment: center; }
+    }
+}
 
 // One line of the journal: a dot on the day's thread, the title and the time,
 // then the text.
 component EventLine inherits Rectangle {
     in property <EventRow> e;
     callback open-report(string);
+    callback quiet(string, string, bool);
+    callback open-page(string);
     property <color> lvl: e.level == 3 ? Theme.hot : e.level == 2 ? Theme.busy : e.level == 1 ? Theme.calm : Theme.info;
-    // A ListView row needs its height up front: the text's, at the row's width.
-    height: body.preferred-height + 18px;
+    // A ListView row needs its height up front: the text's, at the row's width,
+    // plus some air so two events (and their highlights) never touch.
+    height: body.preferred-height + 26px;
     // The thread joining the day's dots.
     Rectangle {
         x: 13px;
-        y: root.e.first ? 14px : 0;
+        y: root.e.first ? 18px : 0;
         width: 2px;
-        height: root.height - (root.e.first ? 14px : 0) - (root.e.last ? root.height - 14px : 0);
+        height: root.height - (root.e.first ? 18px : 0) - (root.e.last ? root.height - 18px : 0);
         background: Theme.border;
     }
     if root.e.fresh: Rectangle {
+        y: 3px;
+        height: parent.height - 6px;
         border-radius: 10px;
         background: Theme.accent.with-alpha(0.06);
     }
     Rectangle {
         x: 0;
-        y: 8px;
+        y: 12px;
         width: 28px;
         height: 28px;
         border-radius: 14px;
@@ -38,7 +58,7 @@ component EventLine inherits Rectangle {
     }
     body := VerticalLayout {
         x: 42px;
-        y: 8px;
+        y: 12px;
         width: root.width - 52px;
         height: self.preferred-height;
         spacing: 4px;
@@ -47,6 +67,7 @@ component EventLine inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
             Text { text: root.e.title; color: Theme.text; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+            if root.e.quiet: QuietMark { horizontal-stretch: 0; }
             Text { text: root.e.time; color: Theme.text-3; font-size: 12px; horizontal-stretch: 0; }
         }
         if root.e.body != "": Text { text: root.e.body; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
@@ -64,6 +85,22 @@ component EventLine inherits Rectangle {
         if root.e.report != "": HorizontalLayout {
             alignment: start;
             Button { kind: ButtonKind.link; text: @tr("Open the report →"); clicked => { root.open-report(root.e.report); } }
+        }
+        if root.e.page == "crashes": HorizontalLayout {
+            alignment: start;
+            Button { kind: ButtonKind.link; text: @tr("See the crashes →"); clicked => { root.open-page(root.e.page); } }
+        }
+        // A recurring alert can be made quiet: once a day here, no notification.
+        if root.e.topic != "": HorizontalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Button {
+                kind: ButtonKind.mini;
+                has-icon: true;
+                icon: @image-url("../icons/bell-off.svg");
+                text: root.e.quieted ? @tr("Notify me again") : @tr("Make this alert quiet");
+                clicked => { root.quiet(root.e.topic, root.e.title, !root.e.quieted); }
+            }
         }
     }
 }
@@ -87,6 +124,8 @@ component DayHeading inherits Rectangle {
 component JournalRow inherits Rectangle {
     in property <EventRow> item;
     callback open-report(string);
+    callback quiet(string, string, bool);
+    callback open-page(string);
     height: item.heading ? 34px : line.height;
     if root.item.heading: DayHeading { width: root.width; text: root.item.title; }
     line := EventLine {
@@ -94,6 +133,29 @@ component JournalRow inherits Rectangle {
         width: root.width;
         e: root.item;
         open-report(id) => { root.open-report(id); }
+        quiet(t, l, on) => { root.quiet(t, l, on); }
+        open-page(p) => { root.open-page(p); }
+    }
+}
+
+// One alert in the "Quiet alerts" list (a component, so its text wraps).
+component QuietLine inherits HorizontalLayout {
+    in property <QuietRow> q;
+    callback unquiet(string);
+    spacing: 10px;
+    Icon { width: 16px; height: 16px; y: 2px; source: @image-url("../icons/bell-off.svg"); tint: Theme.text-3; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        // Shrinks before the button does: its text wraps instead.
+        min-width: 0px;
+        preferred-width: 0px;
+        spacing: 2px;
+        Text { text: root.q.label; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        Text { text: root.q.since; color: Theme.text-3; font-size: 11.5px; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: start;
+        Button { kind: ButtonKind.mini; text: @tr("Notify again"); clicked => { root.unquiet(root.q.topic); } }
     }
 }
 
@@ -103,8 +165,10 @@ component NotifyCard inherits Card {
     in-out property <int> level;
     in-out property <bool> resolved;
     in-out property <bool> in-background;
+    in property <[QuietRow]> quiet-rows;
     callback changed-settings();
     callback test();
+    callback unquiet(string);
     gap: 16px;
     CardTitle { text: @tr("Notifications"); }
     ToggleRow {
@@ -147,6 +211,20 @@ component NotifyCard inherits Card {
         font-size: 12.5px;
         wrap: word-wrap;
     }
+    Rectangle { height: 1px; background: Theme.border; }
+    VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("QUIET ALERTS"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
+        Text {
+            text: root.quiet-rows.length == 0
+                ? @tr("An alert you can't do anything about? Make it quiet from its line in the journal: it is written here once a day, and again only if it changes — never as a notification.")
+                : @tr("Written in the journal once a day, and again only if they change — never as a notification.");
+            color: Theme.text-2;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        for q in root.quiet-rows: QuietLine { q: q; unquiet(t) => { root.unquiet(t); } }
+    }
 }
 
 component ActivityHead inherits HorizontalLayout {
@@ -176,6 +254,8 @@ component Journal inherits Card {
     in-out property <int> filter;
     callback filter-changed(int);
     callback open-report(string);
+    callback quiet(string, string, bool);
+    callback open-page(string);
     gap: 10px;
     align: stretch;
     // The chips wrap onto a second row when the card is narrow (the parent
@@ -211,6 +291,8 @@ component Journal inherits Card {
         for r in root.rows: JournalRow {
             item: r;
             open-report(id) => { root.open-report(id); }
+            quiet(t, l, on) => { root.quiet(t, l, on); }
+            open-page(p) => { root.open-page(p); }
         }
     }
 }
@@ -224,8 +306,11 @@ export component ActivityView inherits Rectangle {
     in-out property <int> notify-level;
     in-out property <bool> notify-resolved;
     in-out property <bool> notify-background;
+    in property <[QuietRow]> quiet-rows;
     callback filter-changed(int);
     callback clear();
+    callback quiet(string, string, bool);
+    callback open-page(string);
     callback notify-changed();
     callback test-notification();
     callback open-report(string);
@@ -257,6 +342,8 @@ export component ActivityView inherits Rectangle {
                 filter <=> root.filter;
                 filter-changed(i) => { root.filter-changed(i); }
                 open-report(id) => { root.open-report(id); }
+                quiet(t, l, on) => { root.quiet(t, l, on); }
+                open-page(p) => { root.open-page(p); }
             }
             VerticalLayout {
                 width: 320px;
@@ -269,6 +356,8 @@ export component ActivityView inherits Rectangle {
                     in-background <=> root.notify-background;
                     changed-settings => { root.notify-changed(); }
                     test => { root.test-notification(); }
+                    quiet-rows: root.quiet-rows;
+                    unquiet(t) => { root.quiet(t, "", false); }
                 }
             }
         }
@@ -290,6 +379,8 @@ export component ActivityView inherits Rectangle {
                 filter <=> root.filter;
                 filter-changed(i) => { root.filter-changed(i); }
                 open-report(id) => { root.open-report(id); }
+                quiet(t, l, on) => { root.quiet(t, l, on); }
+                open-page(p) => { root.open-page(p); }
             }
             NotifyCard {
                 system-name: root.system-name;
@@ -299,6 +390,8 @@ export component ActivityView inherits Rectangle {
                 in-background <=> root.notify-background;
                 changed-settings => { root.notify-changed(); }
                 test => { root.test-notification(); }
+                quiet-rows: root.quiet-rows;
+                unquiet(t) => { root.quiet(t, "", false); }
             }
         }
     }

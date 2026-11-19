@@ -254,6 +254,8 @@ fn announce(app: &Ctx, report: &WeeklyReport) {
             ),
             subject: Some(format!("weekly:{}", report.id)),
             read: false,
+            topic: None,
+            quiet: false,
         },
     );
 }
