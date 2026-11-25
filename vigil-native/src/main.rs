@@ -19,6 +19,7 @@ mod prefs;
 mod services;
 mod storage;
 mod sysinfo;
+mod thermal;
 mod updates;
 
 use std::cell::RefCell;
@@ -61,7 +62,35 @@ pub(crate) fn show_window() {
             let _ = ui.show();
             ui.window().set_minimized(false);
             set_visible(true);
+            repaint_all(ui);
         }
+    });
+}
+
+/// Repaints the whole window at the next frame (see `repaint-nudge` in app.slint).
+fn repaint_all(ui: &AppWindow) {
+    ui.set_repaint_nudge(!ui.get_repaint_nudge());
+}
+
+/// The window comes back on screen (restored from the taskbar, shown from the
+/// tray, focused again): repaint all of it, since Windows may have dropped
+/// its pixels meanwhile.
+fn repaint_when_back(ui: &AppWindow) {
+    use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+    let weak = ui.as_weak();
+    ui.window().on_winit_window_event(move |_, event| {
+        let back = match event {
+            WindowEvent::Resized(size) => size.width > 0 && size.height > 0,
+            WindowEvent::Occluded(occluded) => !occluded,
+            WindowEvent::Focused(focused) => *focused,
+            _ => false,
+        };
+        if back {
+            if let Some(ui) = weak.upgrade() {
+                repaint_all(&ui);
+            }
+        }
+        EventResult::Propagate
     });
 }
 
@@ -142,6 +171,7 @@ fn main() -> Result<(), slint::PlatformError> {
     vigil_app::start(&ctx);
     controller::install(ctx, &ui);
 
+    repaint_when_back(&ui);
     let has_tray = setup_tray();
     // Closing the window keeps Vigil watching from the tray (where there is one).
     ui.window().on_close_requested(move || {

@@ -298,25 +298,32 @@ pub(crate) fn network_group() -> Group {
 }
 
 pub(crate) fn sensors_group() -> Group {
-    let Ok(components) = sysinfo::Components::new_with_refreshed_list() else {
-        return Group::new("sensors", tr!("Temperatures", "Températures"));
-    };
-    let rows: Vec<Vec<String>> = components
+    // The same sensors as the Overview's temperatures (crate::thermal: on
+    // Windows without administrator rights too).
+    let reading = crate::thermal::read(0);
+    let rows: Vec<Vec<String>> = reading
+        .sensors
         .iter()
-        .filter_map(|c| {
-            let t = c.temperature()?;
-            Some(vec![
-                c.label().to_owned(),
-                format!("{t:.0} °C"),
-                c.critical()
-                    .map(|x| format!("{x:.0} °C"))
-                    .unwrap_or_default(),
-            ])
+        .map(|s| {
+            vec![
+                format!("{} — {}", s.kind.label(), s.label),
+                format!("{:.0} °C", s.celsius),
+                s.critical.map(|x| format!("{x:.0} °C")).unwrap_or_default(),
+            ]
         })
         .collect();
-    let hottest = components
+    let hottest = reading
+        .sensors
         .iter()
-        .filter_map(|c| c.temperature())
+        .filter(|s| {
+            matches!(
+                s.kind,
+                crate::thermal::Kind::Cpu
+                    | crate::thermal::Kind::Gpu
+                    | crate::thermal::Kind::Machine
+            )
+        })
+        .map(|s| s.celsius)
         .fold(f32::MIN, f32::max);
     let mut group = Group::new("sensors", tr!("Temperatures", "Températures")).table(
         &[

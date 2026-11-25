@@ -2,6 +2,7 @@ import { CornerMask, AccentBar, StatusOrb, Card, CardTitle, StatusChip, FillBar,
 import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Metric, Consumer, InsightRow } from "../types.slint";
+import { TemperatureCard } from "thermal.slint";
 
 // A ring gauge: the track, then the value from 12 o'clock, clockwise.
 //
@@ -447,6 +448,11 @@ export component OverviewView inherits Rectangle {
                     if root.metrics-a.length <= 2 && root.metrics-b.length > 1: MetricCard { m: root.metrics-b[1]; width: root.half; }
                 }
                 if root.metrics-a.length > 2 && root.metrics-b.length > 1: MetricCard { m: root.metrics-b[1]; }
+            }
+
+            // Temperatures: the machine, then a tile per part.
+            TemperatureCard {
+                per-row: root.inner >= 1100px ? 5 : root.inner >= 820px ? 4 : root.inner >= 560px ? 3 : 2;
             }
 
             // Who is using what, and what Vigil noticed. One column when narrow.

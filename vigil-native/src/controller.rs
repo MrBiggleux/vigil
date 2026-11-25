@@ -1430,6 +1430,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     CONTROLLER.with(|c| *c.borrow_mut() = Some(Controller::new(ctx.clone(), ui)));
     sync_settings(&ctx, ui);
     crate::pages::install(ctx.clone(), ui);
+    crate::thermal::on_reading(&ctx, ui);
 
     ui.on_navigate({
         let ui = ui.as_weak();
@@ -1799,6 +1800,7 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             }
             crate::relabel_tray();
             with(|c| c.refresh(ui));
+            with(|c| crate::thermal::on_reading(&c.ctx, ui));
             crate::pages::relabel(ui);
         }
         "weekly" => crate::pages::on_weekly(ui),
@@ -1807,6 +1809,9 @@ pub fn on_event(ui: &AppWindow, name: &str) {
         "disk-scan-done" => crate::storage::on_done(),
         "health" => crate::sysinfo::on_health(),
         "crashes" => crate::crashes::on_crashes(),
+        "thermal" => {
+            with(|c| crate::thermal::on_reading(&c.ctx, ui));
+        }
         "identity-flags" => {
             with(|c| {
                 c.flags = identity::identity_flags(c.ctx.state::<identity::IdentityState>())

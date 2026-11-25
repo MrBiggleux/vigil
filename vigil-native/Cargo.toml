@@ -26,7 +26,7 @@ bestiaire-slint.workspace = true
 # Only what Vigil uses: the winit backend with the software renderer (default)
 # and OpenGL (VIGIL_RENDERER=femtovg). Not Slint's own system tray (the
 # tray-icon crate does it) nor the Qt backend.
-slint = { version = "1.18", default-features = false, features = ["std", "backend-winit", "renderer-software", "renderer-femtovg", "accessibility", "compat-1-2"] }
+slint = { version = "1.18", default-features = false, features = ["std", "backend-winit", "renderer-software", "renderer-femtovg", "accessibility", "compat-1-2", "unstable-winit-030"] }
 notify-rust = "4"
 open = "5"
 serde_json = "1"

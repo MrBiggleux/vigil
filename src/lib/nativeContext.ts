@@ -5,6 +5,7 @@
 
 import { activity, type ActivityEvent } from "./activity";
 import { setCrashDossier } from "./crashes";
+import { setThermalLines } from "./thermal";
 import { primeHealth, type HealthReport } from "./health";
 import { primeTimeline, type Timeline } from "./history";
 import { primeInventory, type Inventory } from "./inventory";
@@ -16,7 +17,7 @@ import type { ServiceRow } from "./services";
 import type { Policy, SoftwareApp } from "./software";
 import { setShownReport, type WeeklyReport } from "./weekly";
 
-export type ContextSection = "services" | "software" | "storage" | "system" | "timeline" | "weekly" | "activity" | "optimizer" | "crashes";
+export type ContextSection = "services" | "software" | "storage" | "system" | "timeline" | "weekly" | "activity" | "optimizer" | "crashes" | "thermal";
 
 /** Applies one section; unknown sections (a newer native app) are ignored. */
 export function applyNativeContext(section: string, data: unknown) {
@@ -49,6 +50,9 @@ export function applyNativeContext(section: string, data: unknown) {
       break;
     case "optimizer":
       if (data) primeOptimizer(data as OptimizerView);
+      break;
+    case "thermal":
+      setThermalLines((data as { lines?: string[] } | null)?.lines);
       break;
     case "crashes":
       setCrashDossier((data as { dossier?: string } | null)?.dossier ?? null);

@@ -1,0 +1,108 @@
+// Temperatures: the machine's own (its thermal zones), then a tile per part
+// (processor, graphics card, disks, battery…), each judged against what that
+// kind of part is built for: 70 °C is fine for a processor, hot for a disk.
+import { Card, FillBar, Icon, Theme } from "@bestiaire/kit.slint";
+
+export struct TempRow {
+    // "Processor", "Disk"…
+    kind: string,
+    // What the hardware calls it ("Samsung SSD 980 PRO").
+    device: string,
+    figure: string,
+    // 0–1, from 20 °C to the "hot" threshold of this kind of part.
+    fill: float,
+    // 0 cool, 1 warm, 2 hot.
+    level: int,
+    // "Fan 2,100 rpm", "".
+    extra: string,
+    note: string,
+}
+
+export global Thermal {
+    in property <bool> ready;
+    in property <int> level;
+    // The machine's temperature ("52 °C"), "" when unknown.
+    in property <string> machine;
+    in property <int> machine-level;
+    in property <string> headline;
+    in property <string> summary;
+    in property <string> advice;
+    // Why some parts are missing, and what would show them.
+    in property <string> missing;
+    in property <[TempRow]> rows;
+}
+
+component Tile inherits Rectangle {
+    in property <TempRow> t;
+    property <color> tone: t.level == 2 ? Theme.hot : t.level == 1 ? Theme.busy : Theme.calm;
+    border-radius: 12px;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: t.level == 2 ? Theme.hot.with-alpha(0.45) : Theme.border;
+    height: 112px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Text { text: root.t.kind; color: Theme.text-2; font-size: 12px; font-weight: 600; overflow: elide; }
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.t.figure; color: root.tone; font-size: 24px; font-weight: 600; }
+            Text { text: root.t.extra; color: Theme.text-3; font-size: 11px; vertical-alignment: bottom; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+        }
+        FillBar { fill: root.t.fill; tint: root.tone; }
+        Text { text: root.t.device; color: Theme.text-3; font-size: 11.5px; overflow: elide; }
+    }
+}
+
+export component TemperatureCard inherits Card {
+    // Tiles per row (computed by the page from its width).
+    in property <int> per-row: 4;
+    property <color> tone: Thermal.level == 2 ? Theme.hot : Thermal.level == 1 ? Theme.busy : Theme.calm;
+    gap: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        Rectangle {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: root.tone.with-alpha(0.14);
+            Icon { width: 26px; height: 26px; source: @image-url("../icons/h-temperature.svg"); tint: root.tone; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: @tr("TEMPERATURES"); color: Theme.text-3; font-size: 11px; font-weight: 600; letter-spacing: 0.9px; }
+            Text { text: Thermal.headline; color: Theme.text; font-size: 17px; font-weight: 600; wrap: word-wrap; }
+            Text { text: Thermal.summary; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        }
+        if Thermal.machine != "": VerticalLayout {
+            alignment: center;
+            spacing: 0;
+            Text {
+                text: Thermal.machine;
+                color: Thermal.machine-level == 2 ? Theme.hot : Thermal.machine-level == 1 ? Theme.busy : Theme.calm;
+                font-size: 30px;
+                font-weight: 600;
+                horizontal-alignment: right;
+            }
+            Text { text: @tr("the machine"); color: Theme.text-3; font-size: 11.5px; horizontal-alignment: right; }
+        }
+    }
+    // Tiles in rows of `per-row`, every tile the same width.
+    for row[r] in Math.ceil(Thermal.rows.length / root.per-row): HorizontalLayout {
+        spacing: 12px;
+        for i in root.per-row: Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+            preferred-width: 0;
+            height: 112px;
+            if r * root.per-row + i < Thermal.rows.length: Tile {
+                width: parent.width;
+                t: Thermal.rows[r * root.per-row + i];
+            }
+        }
+    }
+    if Thermal.advice != "": Text { text: Thermal.advice; color: Theme.text; font-size: 12.5px; wrap: word-wrap; }
+    if Thermal.missing != "": Text { text: Thermal.missing; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+}

@@ -30,6 +30,7 @@ pub mod services;
 pub mod shell;
 pub mod software;
 pub mod storage;
+pub mod thermal;
 pub mod weekly;
 
 pub use ctx::{Channel, Ctx, Host, WindowState};
@@ -66,6 +67,7 @@ pub fn start(app: &Ctx) {
     app.manage(storage::InventoryState::default());
     app.manage(health::HealthState::default());
     app.manage(crashes::CrashState::default());
+    app.manage(thermal::ThermalState::default());
     app.manage(activity::ActivityState::load(app));
     app.manage(history::HistoryState::load(app));
     app.manage(weekly::WeeklyState::load(app));
@@ -75,6 +77,7 @@ pub fn start(app: &Ctx) {
     software::start_watcher(app);
     health::start_watcher(app);
     crashes::start_watcher(app);
+    thermal::start_watcher(app);
     background::start_watcher(app);
     shell::start_watcher(app);
     identity::start_watcher(app);

@@ -20,6 +20,7 @@ import { timelineSnapshot } from "./history";
 import { shownReport } from "./weekly";
 import { optimizerLines, optimizerSnapshot } from "./optimizer";
 import { crashDossier } from "./crashes";
+import { thermalLines } from "./thermal";
 import { getT } from "../i18n";
 
 export interface AiFocus {
@@ -168,6 +169,12 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
   if (focus.view === "system" || focus.view === "overview") {
     push();
     lines.push(...systemLines(focus.view === "system"));
+  }
+  const temps = thermalLines();
+  if (temps.length && (focus.view === "overview" || focus.view === "system" || focus.view === "crashes")) {
+    push();
+    push("Temperatures now (thresholds depend on the part):");
+    temps.forEach((l) => push(`- ${l}`));
   }
   if (focus.view === "crashes") {
     push();

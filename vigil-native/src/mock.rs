@@ -1197,3 +1197,72 @@ pub fn crash_context() -> Vec<String> {
             .into(),
     ]
 }
+
+// ---------- Temperatures ----------
+
+/// The simulated laptop's sensors: a busy processor, a graphics card with its
+/// fan, an NVMe drive, the board's thermal zone and the battery. They drift a
+/// little from one reading to the next, like real ones.
+pub fn thermal_reading() -> vigil_core::thermal::Reading {
+    use vigil_core::thermal::{Kind as K, Reading, Sensor, Source as S};
+    let now = now_ms();
+    let wobble = |base: f32, phase: u64| base + (((now / 15_000 + phase) % 7) as f32 - 3.0) * 0.6;
+    let sensor = |id: &str, kind: K, label: &str, t: f32, source: S| Sensor {
+        id: id.into(),
+        kind,
+        label: label.into(),
+        celsius: t,
+        warning: None,
+        critical: None,
+        fan_rpm: None,
+        source,
+    };
+    Reading {
+        at_ms: now,
+        sensors: vec![
+            sensor(
+                "zone:TZ00",
+                K::Machine,
+                tr!("Thermal zone TZ00", "Zone thermique TZ00"),
+                wobble(54.0, 0),
+                S::ThermalZone,
+            ),
+            sensor(
+                "lhm:/intelcpu/0/temperature/0",
+                K::Cpu,
+                "Intel Core i7-1365U (CPU Package)",
+                wobble(81.0, 2),
+                S::HardwareMonitor,
+            ),
+            Sensor {
+                fan_rpm: Some(2150),
+                ..sensor(
+                    "gpu:NVIDIA RTX A500 Laptop GPU",
+                    K::Gpu,
+                    "NVIDIA RTX A500 Laptop GPU",
+                    wobble(63.0, 4),
+                    S::GraphicsDriver,
+                )
+            },
+            Sensor {
+                warning: Some(80.0),
+                critical: Some(85.0),
+                ..sensor(
+                    "disk:0:SAMSUNG MZVL2512HCJQ",
+                    K::Disk,
+                    "SAMSUNG MZVL2512HCJQ-00BL7",
+                    wobble(47.0, 1),
+                    S::Disk,
+                )
+            },
+            sensor(
+                "lhm:/battery/0/temperature/0",
+                K::Battery,
+                "Battery (5B10W51876)",
+                wobble(33.0, 3),
+                S::HardwareMonitor,
+            ),
+        ],
+        hardware_monitor: true,
+    }
+}

@@ -1249,3 +1249,9 @@ msgstr "Quand le PC ou une application s'est arrêté sans prévenir — écrans
 
 msgid "Sent to the AI when you ask: dates, stop and error codes, event names, driver, update, app and module names, and Vigil's health checks. Never the computer's name, user names, file paths or serial numbers."
 msgstr "Envoyé à l'IA quand vous le demandez : dates, codes d'arrêt et d'erreur, noms d'événements, de pilotes, de mises à jour, d'applications et de modules, et le bilan de santé de Vigil. Jamais le nom de l'ordinateur, des utilisateurs, les chemins de fichiers ni les numéros de série."
+
+msgid "TEMPERATURES"
+msgstr "TEMPÉRATURES"
+
+msgid "the machine"
+msgstr "la machine"

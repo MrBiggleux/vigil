@@ -25,6 +25,7 @@ import { LearnView } from "views/learn.slint";
 export { SystemPage, HCard, HCardRow, Anticipate, NavRow, FieldPair, TableRow, GroupView } from "views/system.slint";
 import { CrashesView, CrashPage } from "views/crashes.slint";
 export { CrashPage, CrashSuspect, CrashClue, CrashRow, AppCard } from "views/crashes.slint";
+export { Thermal, TempRow } from "views/thermal.slint";
 
 // Read and set from Rust (theme choice, chart and measure colours).
 export { Theme, VigilTheme }
@@ -230,6 +231,8 @@ export component AppWindow inherits Window {
     in property <bool> awake: true;
     // No continuous animation at all (VIGIL_STILL=1): for slow virtual machines.
     in property <bool> still: false;
+    // Flipped by Rust to repaint the whole window (see `repaint_all` in main.rs).
+    in property <bool> repaint-nudge;
     // "While you were away": unread events, problems among them, the latest one.
     in property <int> away-count;
     in property <string> away-title;
@@ -969,5 +972,18 @@ export component AppWindow inherits Window {
     }
     // Tooltips, above everything (dialogs included).
     TipLayer { }
+    }
+    // Repaints the whole window when it comes back (restored, shown again,
+    // focused). The software renderer only redraws what it believes changed,
+    // but Windows may have thrown the window's pixels away while it was
+    // minimized or hidden: the content then stayed transparent until the mouse
+    // passed over it. Flipping this invisible layer (alpha 0 or 1/255, no
+    // input) marks every pixel as changed. Last, so it covers everything.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: root.repaint-nudge ? #00000001 : #00000000;
     }
 }
