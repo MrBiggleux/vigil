@@ -510,7 +510,12 @@ mod tests {
     fn collects_something_everywhere() {
         let inv = collect();
         assert!(!inv.sections.is_empty());
-        let hw = &inv.sections[0];
+        // The first section on Windows is the summary: look the hardware up.
+        let hw = inv
+            .sections
+            .iter()
+            .find(|s| s.id == "hardware")
+            .expect("a hardware section");
         assert!(hw.groups.iter().any(|g| g.id == "cpu"));
         // Empty groups are dropped.
         assert!(inv
