@@ -19,6 +19,7 @@ mod prefs;
 mod services;
 mod storage;
 mod sysinfo;
+mod thermal;
 mod updates;
 
 use std::cell::RefCell;

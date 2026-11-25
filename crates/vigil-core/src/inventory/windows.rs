@@ -68,6 +68,16 @@ fn n_of(v: &Variant) -> Option<u64> {
     }
 }
 
+/// A number, floating point included (sensor values are `R4`).
+pub(crate) fn f(row: &Row, key: &str) -> Option<f64> {
+    match row.get(key)? {
+        Variant::R4(x) => Some(*x as f64),
+        Variant::R8(x) => Some(*x),
+        Variant::String(x) => x.trim().parse().ok(),
+        other => n_of(other).map(|v| v as f64),
+    }
+}
+
 pub(crate) fn b(row: &Row, key: &str) -> Option<bool> {
     match row.get(key) {
         Some(Variant::Bool(v)) => Some(*v),

@@ -188,7 +188,7 @@ pub fn gather() -> Facts {
 
 /// What `sysinfo` knows on every platform: drives, memory, sensors, uptime.
 fn common(facts: &mut Facts) {
-    use sysinfo::{Components, Disks, System};
+    use sysinfo::{Disks, System};
     if facts.volumes.is_empty() {
         let system_mount = if cfg!(windows) {
             std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())
@@ -223,12 +223,21 @@ fn common(facts: &mut Facts) {
         facts.memory.commit_peak = Some(c.peak);
     }
     if facts.temperatures.is_empty() {
-        let components = Components::new_with_refreshed_list().ok();
-        facts.temperatures = components
-            .iter()
-            .flat_map(|c| c.iter())
-            .filter_map(|c| c.temperature().map(|t| (c.label().to_owned(), t)))
-            .filter(|(_, t)| t.is_finite() && *t > 0.0 && *t < 150.0)
+        // The processor, graphics card and board (crate::thermal reads them
+        // without administrator rights on Windows too); the check's limits
+        // (85 / 95 °C) are theirs, not a disk's or a battery's.
+        facts.temperatures = crate::thermal::read(0)
+            .sensors
+            .into_iter()
+            .filter(|s| {
+                matches!(
+                    s.kind,
+                    crate::thermal::Kind::Cpu
+                        | crate::thermal::Kind::Gpu
+                        | crate::thermal::Kind::Machine
+                )
+            })
+            .map(|s| (s.label, s.celsius))
             .collect();
     }
 }

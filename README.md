@@ -19,6 +19,7 @@ apply optimizations automatically.
 | --- | --- |
 | **Overview** | An overall health verdict, processor / physical memory / virtual memory gauges with live history, the apps using the most, and the latest insights. |
 | **Apps** | Processes grouped by app (40 `chrome.exe` become one "Google Chrome" row), sortable by processor, memory, virtual memory or disk. Expanding a row explains what the app is, offers a tip, and lists its processes. |
+| **Temperatures** | On the Overview: the machine's temperature (its thermal zones) and a tile per part — processor, graphics card (with its fan), disks, battery — each judged against what that kind of part is built for (70 °C is fine for a processor, hot for a disk). Read without administrator rights: thermal zones, the graphics card's own sensor (Task Manager's source), NVMe/SATA disks; the processor's cores and the motherboard when LibreHardwareMonitor runs. A part that stays hot for 2 minutes is written to Activity. Native version. |
 | **Memory** | A simplified RAMMap: where RAM goes (apps, Windows & drivers, other, available), how close you are to the commit limit, and the biggest memory users (physical vs. reserved). |
 | **Insights** | Plain-English observations. Processor observations use a 60-second rolling window, so a short spike does not raise an alarm. |
 | **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |

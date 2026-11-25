@@ -26,6 +26,7 @@ pub mod service_removal;
 pub mod services;
 pub mod shell;
 pub mod software;
+pub mod thermal;
 pub mod weekly;
 
 pub use insights::InsightEngine;

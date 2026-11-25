@@ -362,6 +362,13 @@ pub fn assess(app: &Ctx, facts: &Facts, checked_at_ms: u64) -> CrashReport {
 /// detail (serial numbers, names) is included.
 pub fn context_lines(app: &Ctx) -> Vec<String> {
     let mut out = Vec::new();
+    if let Some(r) = crate::thermal::latest(app) {
+        out.extend(
+            vigil_core::thermal::lines(&r)
+                .into_iter()
+                .map(|l| format!("Temperature now: {l}")),
+        );
+    }
     if let Some(health) = crate::health::current(app) {
         for c in health.checks.iter().filter(|c| {
             matches!(
