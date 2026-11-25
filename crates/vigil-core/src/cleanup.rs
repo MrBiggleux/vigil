@@ -420,8 +420,18 @@ mod tests {
         assert!(!is_safe_root(Path::new("/")));
         assert!(!is_safe_root(Path::new("relative/path/here")));
         assert!(!is_safe_root(Path::new("/home")));
+        // An absolute path needs a drive on Windows: each system its own.
+        #[cfg(not(windows))]
         assert!(is_safe_root(Path::new("/tmp")));
-        if let Some(home) = std::env::var_os("HOME") {
+        #[cfg(windows)]
+        {
+            assert!(is_safe_root(Path::new(r"C:\Windows\Temp")));
+            assert!(!is_safe_root(Path::new(r"C:\")));
+            assert!(!is_safe_root(Path::new(r"C:\Windows")));
+            assert!(!is_safe_root(Path::new(r"C:\Windows\System32")));
+        }
+        // The profile folder is refused (the one `is_safe_root` reads).
+        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
             assert!(!is_safe_root(Path::new(&home)));
         }
     }
