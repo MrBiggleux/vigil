@@ -72,6 +72,7 @@ fn logs() -> Logs {
         ]
         .concat(),
         readable: true,
+        ..Default::default()
     }
 }
 
@@ -254,6 +255,7 @@ fn app_logs() -> Logs {
         ),
         crashes: String::new(),
         readable: true,
+        ..Default::default()
     }
 }
 
@@ -351,4 +353,50 @@ fn apps_are_read_in_plain_language() {
     for private in ["jdoe", "C:\\", "secret.cfg", "Contoso\\"] {
         assert!(!text.contains(private), "{private} leaked:\n{text}");
     }
+}
+
+/// Start > Shut down, and Windows still logs Kernel-Power 41 at the next start
+/// (Fast Startup, a driver blocking the shutdown): not a crash.
+#[test]
+fn a_shutdown_that_was_asked_for_is_not_a_crash() {
+    let start = |at| event("Microsoft-Windows-Kernel-General", 12, at, "");
+    let d = 24 * H;
+    let mut l = logs();
+    // Session 1: started 4 days ago, shut down from the Start menu 3.5 days
+    // ago; the next start (3 days ago) logs the 41 of crash2.
+    let crash2 = T0 - 3 * d;
+    l.power = [
+        start(T0 - 4 * d),
+        event("User32", 1074, T0 - 3 * d - 12 * H, "<Data>explorer.exe</Data><Data>power off</Data>"),
+        event("Microsoft-Windows-Kernel-General", 13, T0 - 3 * d - 12 * H + 5_000, ""),
+        start(crash2 - 60_000),
+        // Session 2 ends with the blue screen: no request, it stays a crash.
+        start(T0 - 2 * H - 60_000),
+    ]
+    .concat();
+    let f = parse(&l, &|_| None);
+    assert_eq!(f.incidents.len(), 1);
+    assert_eq!(f.incidents[0].kind, IncidentKind::BlueScreen);
+    assert_eq!(f.unfinished_shutdowns, vec![crash2]);
+    let r = assess(&f, &|_| None, T0);
+    assert_eq!(r.unfinished_shutdowns, 1);
+    assert!(r.summary.contains("didn't finish cleanly") || r.summary.contains("proprement"));
+}
+
+/// A request in an older session doesn't excuse a later sudden stop.
+#[test]
+fn an_older_request_does_not_excuse_a_crash() {
+    let start = |at| event("Microsoft-Windows-Kernel-General", 12, at, "");
+    let d = 24 * H;
+    let mut l = logs();
+    let crash2 = T0 - 3 * d;
+    l.power = [
+        event("User32", 1074, T0 - 6 * d, "<Data>explorer.exe</Data>"),
+        start(T0 - 5 * d),
+        start(crash2 - 60_000),
+    ]
+    .concat();
+    let f = parse(&l, &|_| None);
+    assert_eq!(f.incidents.len(), 2);
+    assert!(f.unfinished_shutdowns.is_empty());
 }

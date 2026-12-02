@@ -5,6 +5,7 @@ export const services = {
   counts: (total: number, running: number, third: number) =>
     ` ${total} services, ${running} running, ${third} not from Microsoft.`,
   askAi: "Which can I turn off?",
+  askAbout: (name: string) => `Ask AI about ${name}`,
 
   filters: {
     all: "All",

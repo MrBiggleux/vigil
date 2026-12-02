@@ -130,20 +130,26 @@ component Card inherits Rectangle {
 component VolumeCard inherits Card {
     in property <VolumeRow> v;
     in property <bool> busy;
+    // An analysis is on screen: the card shrinks to the drive, its bar and
+    // the button (the verdict goes), so that the analysis stays near the top.
+    in property <bool> compact;
     property <color> tone: v.tone == 2 ? Theme.hot : v.tone == 1 ? Theme.busy : Theme.accent;
     // The bar grows from empty when the card appears.
     property <float> shown;
     init => { self.shown = root.v.fill; }
     min-height: lay.preferred-height;
     lay := VerticalLayout {
-        padding: 20px;
-        spacing: 12px;
+        padding: root.compact ? 14px : 20px;
+        padding-left: root.compact ? 16px : 20px;
+        padding-right: root.compact ? 16px : 20px;
+        spacing: root.compact ? 10px : 12px;
         alignment: start;
         HorizontalLayout {
             spacing: 10px;
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
+                alignment: center;
                 // A long mount point is elided instead of pushing the button out of the card.
                 HorizontalLayout {
                     spacing: 8px;
@@ -151,7 +157,7 @@ component VolumeCard inherits Card {
                     Text { text: root.v.mount; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; min-width: min(self.preferred-width, 24px); max-width: self.preferred-width; horizontal-stretch: 1; }
                     Text { text: root.v.name; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; min-width: 0; max-width: self.preferred-width; horizontal-stretch: 1; }
                 }
-                Text { text: root.v.meta; color: Theme.text-2; font-size: 12.5px; overflow: elide; min-width: 0; }
+                if !root.compact: Text { text: root.v.meta; color: Theme.text-2; font-size: 12.5px; overflow: elide; min-width: 0; }
             }
             VerticalLayout {
                 alignment: start;
@@ -160,7 +166,7 @@ component VolumeCard inherits Card {
             }
         }
         Rectangle {
-            height: 10px;
+            height: root.compact ? 6px : 10px;
             border-radius: 5px;
             background: Theme.border;
             RoundedFill {
@@ -172,13 +178,12 @@ component VolumeCard inherits Card {
                 animate width { duration: 700ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
             }
         }
-        Text { text: root.v.verdict; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        if !root.compact: Text { text: root.v.verdict; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
     }
 }
 
 component PickCard inherits Rectangle {
     in property <bool> busy;
-    min-height: 120px;
     border-radius: Theme.radius;
     border-width: 1.5px;
     border-color: ta.has-hover && !root.busy ? Theme.accent : Theme.border-strong;
@@ -509,26 +514,36 @@ component CleanCard inherits Card {
 component Usage inherits VerticalLayout {
     in property <length> inner;
     spacing: 20px;
-    property <int> cols: inner >= 3 * 280px + 32px ? 3 : inner >= 2 * 280px + 16px ? 2 : 1;
     property <bool> busy: StoragePage.phase == 1;
+    // Once an analysis runs or is shown, the drives shrink (and fit more per
+    // row): with many drives, full cards pushed the analysis far down.
+    property <bool> compact: StoragePage.phase != 0;
+    property <length> min-w: compact ? 230px : 280px;
+    property <int> max-cols: compact ? 4 : 3;
+    property <int> cols: max(1, min(root.max-cols, Math.floor((root.inner + 16px) / (root.min-w + 16px))));
+    property <length> card-h: compact ? 80px : 170px;
     // The drives and the "Analyze a folder" card, in a grid.
     property <length> card-w: (root.inner - (root.cols - 1) * 16px) / root.cols;
     property <int> cells: StoragePage.volumes.length + 1;
     Rectangle {
-        height: Math.ceil(root.cells / root.cols) * (170px + 16px) - 16px;
+        height: Math.ceil(root.cells / root.cols) * (root.card-h + 16px) - 16px;
+        animate height { duration: 260ms; easing: ease-out; }
         for v[i] in StoragePage.volumes: VolumeCard {
             x: Math.mod(i, root.cols) * (root.card-w + 16px);
-            y: Math.floor(i / root.cols) * (170px + 16px);
+            y: Math.floor(i / root.cols) * (root.card-h + 16px);
             width: root.card-w;
-            height: 170px;
+            height: root.card-h;
+            animate x, y, width, height { duration: 260ms; easing: ease-out; }
             v: v;
             busy: root.busy;
+            compact: root.compact;
         }
         PickCard {
             x: Math.mod(StoragePage.volumes.length, root.cols) * (root.card-w + 16px);
-            y: Math.floor(StoragePage.volumes.length / root.cols) * (170px + 16px);
+            y: Math.floor(StoragePage.volumes.length / root.cols) * (root.card-h + 16px);
             width: root.card-w;
-            height: 170px;
+            height: root.card-h;
+            animate x, y, width, height { duration: 260ms; easing: ease-out; }
             busy: root.busy;
         }
     }

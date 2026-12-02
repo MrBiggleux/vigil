@@ -8,6 +8,7 @@ export const services: typeof en = {
     "Des programmes qui tournent en arrière-plan, sans fenêtre : certains viennent de Windows, d'autres ont été installés par d'autres logiciels.",
   counts: (total: number, running: number, third: number) =>
     ` ${total} service${s(total)}, dont ${running} en cours d'exécution et ${third} hors Microsoft.`,
+  askAbout: (name: string) => `Interroger l'IA sur ${name}`,
   askAi: "Lesquels puis-je désactiver ?",
 
   filters: {

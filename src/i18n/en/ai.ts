@@ -13,6 +13,7 @@ export const ai = {
     emptyText: "Your chosen AI reads the live numbers on this screen and explains what is going on, in plain words.",
     analyzeView: "Analyze this view",
     analyzeApp: (name: string) => `Analyze ${name}`,
+    analyzeService: (name: string) => `Present the service ${name}`,
     liveAnalysis: (reason: string) => `Live analysis — ${reason}`,
     pickFirst: "First, pick a provider and model in ",
     pickFirstLink: "settings",
@@ -108,6 +109,9 @@ export const ai = {
   /** Instruction behind "Analyze" for one app. */
   analyzeApp: (name: string) =>
     `Look at ${name}. Is its resource use normal for this kind of app, is it part of why my computer is slow, and what can I do about it?`,
+  /** Instruction behind "Ask AI about this service". */
+  analyzeService: (display: string, name: string) =>
+    `Present the Windows service "${display}" (${name}) in plain words: what it does, who provides it (Windows, a driver, an app installed on this PC — name it if you know it), and why it would be running here. Then: is it needed on this PC, is its resource use normal, and can I safely set it to Manual or Disabled — what would stop working if I did? Say how sure you are; if you don't know this service, say so rather than guessing from its name. Mention when IT approval is likely needed on a work PC, and never suggest disabling security software.`,
   /** Question sent by "Ask" on an observation. */
   explainInsight: (title: string, detail: string) =>
     `Explain this observation and what I should do about it: "${title}". ${detail}`,

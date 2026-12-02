@@ -225,7 +225,12 @@ export function Services({ onAskAi }: { onAskAi: RequestAi }) {
                           <span>{s.advice.tip}</span>
                         </div>
                       )}
-                      {s.description && <p className="muted">{s.description}</p>}
+                      <div className="app-summary-row">
+                        {s.description ? <p className="muted">{s.description}</p> : <span />}
+                        <button className="ask-ai" onClick={() => onAskAi({ serviceName: s.name })}>
+                          <SparkleIcon width={13} height={13} /> {t.askAbout(s.displayName)}
+                        </button>
+                      </div>
                       <dl className="facts svc-facts">
                         <div><dt>{t.facts.name}</dt><dd className="mono">{s.name}</dd></div>
                         <div><dt>{t.facts.runsAs}</dt><dd>{s.account || "—"}</dd></div>

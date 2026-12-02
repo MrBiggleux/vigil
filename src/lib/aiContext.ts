@@ -15,6 +15,7 @@ import { cachedInventory } from "./inventory";
 import { cachedHealth, healthLines } from "./health";
 import { activity } from "./activity";
 import { servicesSnapshot } from "./servicesStore";
+import type { ServiceRow } from "./services";
 import { softwareSnapshot } from "./softwareStore";
 import { timelineSnapshot } from "./history";
 import { shownReport } from "./weekly";
@@ -26,7 +27,15 @@ import { getT } from "../i18n";
 export interface AiFocus {
   view: View;
   appKey?: string;
+  /** A Windows service to present (its name). */
+  serviceName?: string;
 }
+
+/** A service of the last list seen, by name (case-insensitive, as Windows). */
+export const findService = (name: string) => {
+  const n = name.toLowerCase();
+  return servicesSnapshot().find((s) => s.name.toLowerCase() === n);
+};
 
 const BASE_PROMPT = `You are the performance assistant built into Vigil, a desktop app that explains in plain language why a computer is slow. The user is usually a professional on a work laptop, not necessarily a systems expert.
 
@@ -182,6 +191,12 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
     lines.push(dossier ?? "Crash data: not read yet.");
   }
 
+  const service = focus.serviceName ? findService(focus.serviceName) : undefined;
+  if (service) {
+    push();
+    lines.push(...serviceFocusLines(service, report));
+  }
+
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
     push();
@@ -212,6 +227,8 @@ export function buildContext(report: Report, history: HistoryPoint[], focus: AiF
 
 /** The instruction behind the "Analyze" button. */
 export function analyzeInstruction(focus: AiFocus, report: Report): string {
+  const service = focus.serviceName ? findService(focus.serviceName) : undefined;
+  if (service) return getT().ai.analyzeService(service.displayName, service.name);
   const app = focus.appKey ? report.apps.find((a) => a.key === focus.appKey) : undefined;
   if (app) {
     return getT().ai.analyzeApp(app.displayName);
@@ -361,6 +378,50 @@ function servicesLines(): string[] {
         `- ${s.displayName} | ${s.name} | ${s.state} | ${s.startType} | ${s.memory ? bytes(s.memory) + (s.sharedProcess ? " (shared host)" : "") : "-"} | ${s.thirdParty ? "third-party" : "Windows"} | ${s.advice ? s.advice.risk : ""}`,
     ),
   ];
+}
+
+/** Everything Vigil knows about one service, without paths or command lines. */
+function serviceFocusLines(s: ServiceRow, report: Report): string[] {
+  const program = s.binaryPath ? programName(s.binaryPath) : "";
+  const out = [
+    `Focus service: ${s.displayName} (service name: ${s.name})`,
+    s.description ? `Windows' description: ${s.description}` : "Windows' description: none.",
+    `State: ${s.state}; starts: ${s.startType}; runs as: ${accountKind(s.account)}`,
+    `Publisher: ${s.thirdParty ? "not Microsoft (third-party)" : "Microsoft / Windows"}`,
+  ];
+  if (program) out.push(`Program file: ${program}${s.sharedProcess ? " (a host shared with other services)" : ""}`);
+  if (s.orphan) out.push("Its program no longer exists on disk (orphan service).");
+  if (s.pid) {
+    const proc = report.apps.flatMap((a) => a.processes.map((p) => ({ a, p }))).find((x) => x.p.pid === s.pid);
+    out.push(
+      `Its process: ${proc ? `${proc.a.displayName}, ` : ""}memory ${s.memory ? bytes(s.memory) : "unknown"}, CPU ${pct(s.cpu, 1)}` +
+        (s.sharedProcess ? " (the shared host process, not this service alone)" : ""),
+    );
+    if (s.sharedProcess) {
+      const others = servicesSnapshot()
+        .filter((o) => o.pid === s.pid && o.name !== s.name)
+        .map((o) => o.displayName);
+      if (others.length) out.push(`Shares its process with: ${others.slice(0, 12).join(", ")}${others.length > 12 ? "…" : ""}`);
+    }
+  }
+  if (s.advice) out.push(`Vigil's note (${s.advice.risk}): ${s.advice.summary} ${s.advice.tip}`);
+  else out.push("Vigil has no note on this service.");
+  return out;
+}
+
+/** The account a service runs as, without a user name. */
+function accountKind(account: string): string {
+  const a = account.trim();
+  if (!a) return "unknown";
+  if (/^(LocalSystem|NT AUTHORITY\\|NT SERVICE\\)/i.test(a)) return a;
+  return "a user account (name withheld)";
+}
+
+/** "C:\Windows\System32\svchost.exe -k netsvcs -p" → "svchost.exe": never a path. */
+function programName(binaryPath: string): string {
+  const p = binaryPath.trim();
+  const exe = p.startsWith('"') ? p.slice(1).split('"')[0] : (p.match(/^.*?\.exe/i)?.[0] ?? p.split(" ")[0]);
+  return exe.split(/[\\/]/).pop() ?? "";
 }
 
 /** Installed apps with an update (and the user's rules). */

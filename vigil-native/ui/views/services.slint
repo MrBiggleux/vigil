@@ -51,6 +51,7 @@ export global ServicesPage {
     in property <string> d-advice-tip;
     in property <string> d-description;
     in property <string> d-name;
+    in property <string> d-display;
     in property <string> d-account;
     in property <string> d-process;
     in property <string> d-program;
@@ -106,6 +107,8 @@ export global ServicesPage {
     callback act(string);
     callback set-start(int);
     callback relaunch();
+    // "Ask AI about this service".
+    callback ask-about();
     callback remove();
     callback disable-instead();
     callback confirm();
@@ -198,7 +201,29 @@ component SvcDetail inherits Rectangle {
             Text { text: ServicesPage.d-advice-summary; color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
             Text { text: ServicesPage.d-advice-tip; color: Theme.text; font-size: 13px; wrap: word-wrap; }
         }
-        if ServicesPage.d-description != "": Text { text: ServicesPage.d-description; color: Theme.text-2; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 16px;
+            Text {
+                text: ServicesPage.d-description != "" ? ServicesPage.d-description : @tr("Windows gives no description for this service.");
+                color: Theme.text-2;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                horizontal-stretch: 0;
+                Icon { y: 3px; width: 13px; height: 13px; source: Icons.sparkle; tint: Theme.accent; }
+                Text {
+                    text: @tr("Ask AI about {}", ServicesPage.d-display);
+                    max-width: 300px;
+                    overflow: elide;
+                    color: Theme.accent;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    TouchArea { mouse-cursor: pointer; clicked => { ServicesPage.ask-about(); } }
+                }
+            }
+        }
         FactGrid {
             columns: 3;
             gap: 12px;
@@ -385,7 +410,7 @@ export component ServicesView inherits Rectangle {
     property <length> side: max(32px, (root.width - 1240px) / 2);
     property <length> inner: root.width - 2 * side;
     // The chips go under the search box when they don't fit beside it.
-    property <bool> stacked: inner < 1080px;
+    property <bool> stacked: inner < 1180px;
     property <length> col-state: inner < 900px ? 90px : 120px;
     property <length> col-start: inner < 900px ? 130px : 170px;
     property <length> col-mem: inner < 900px ? 70px : 100px;

@@ -951,7 +951,7 @@ pub fn scan_summary(tree: &MockTree, cancelled: bool) -> ScanSummary {
 pub fn volumes() -> Vec<VolumeInfo> {
     let gb = |v: f64| (v * GB as f64) as u64;
     let free = |a: u64| crate::fmt::bytes(a);
-    vec![
+    let mut list = vec![
         VolumeInfo {
             name: "Windows".into(),
             mount_point: "C:\\".into(),
@@ -978,7 +978,31 @@ pub fn volumes() -> Vec<VolumeInfo> {
                 format!("Largement assez de place\u{202f}: {} libres.", free(gb(301.0)))
             ),
         },
-    ]
+    ];
+    // Screenshots of a PC with many drives: `VIGIL_DRIVES=6`.
+    let extra = std::env::var("VIGIL_DRIVES")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(0)
+        .saturating_sub(list.len());
+    for (i, letter) in ('E'..='Z').take(extra).enumerate() {
+        let total = gb(128.0 * (i + 1) as f64);
+        let available = total / 3;
+        list.push(VolumeInfo {
+            name: tr!("Backup", "Sauvegarde").into(),
+            mount_point: format!("{letter}:\\"),
+            file_system: "exFAT".into(),
+            kind: tr!("Drive", "Lecteur").into(),
+            removable: true,
+            total,
+            available,
+            verdict: tr!(
+                format!("Plenty of room: {} free.", free(available)),
+                format!("Largement assez de place\u{202f}: {} libres.", free(available))
+            ),
+        });
+    }
+    list
 }
 
 pub fn largest_files() -> Vec<FileEntry> {

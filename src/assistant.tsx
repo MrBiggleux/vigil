@@ -20,6 +20,7 @@ import "./styles.css";
 interface NativeAsk {
   view?: View;
   appKey?: string;
+  serviceName?: string;
   question?: string;
   reason?: string;
   insight?: { title: string; detail: string };
@@ -57,7 +58,7 @@ function applyTheme(theme: "dark" | "light") {
 
 function toAsk(a: NativeAsk): AiAsk {
   const question = a.insight ? getT().ai.explainInsight(a.insight.title, a.insight.detail) : a.question;
-  return { nonce: Date.now(), appKey: a.appKey, question, reason: a.reason };
+  return { nonce: Date.now(), appKey: a.appKey, serviceName: a.serviceName, question, reason: a.reason };
 }
 
 function AssistantApp() {

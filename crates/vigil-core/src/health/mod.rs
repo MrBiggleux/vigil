@@ -1112,6 +1112,7 @@ fn temperature(sensors: &[(String, f32)]) -> Option<Check> {
 pub(crate) mod eventlog {
     use std::collections::HashMap;
 
+    #[cfg(test)]
     pub fn count(xml: &str) -> u32 {
         xml.matches("<Event ").count() as u32
     }

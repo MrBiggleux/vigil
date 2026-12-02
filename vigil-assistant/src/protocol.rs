@@ -3,7 +3,9 @@
 //! Native → assistant (stdin):
 //! - `{"type":"report","report":{…}}`: the latest measurements, while open;
 //! - `{"type":"ask","view":"apps","appKey":"chrome","question":"…","reason":"…","insight":{"title","detail"}}`:
-//!   a question from a page (every field but `type` optional);
+//!   a question from a page (every field but `type` optional); `serviceName`
+//!   (`{"type":"ask","view":"services","serviceName":"wuauserv"}`) asks to
+//!   present a Windows service (added in version 1 without a bump);
 //! - `{"type":"open","settings":true,"view":"services"}`: show the window (on
 //!   its settings), `view` being the page on screen;
 //! - `{"type":"view","view":"storage"}`: the native window changed page (the

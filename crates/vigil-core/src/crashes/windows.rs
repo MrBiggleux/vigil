@@ -19,17 +19,7 @@ fn providers(names: &[&str]) -> String {
 }
 
 pub fn gather() -> Facts {
-    let crashes = wevtutil(
-        "System",
-        &format!(
-            "*[System[((Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41) or \
-             (Provider[{}] and EventID=1001)) and {}]]",
-            providers(&["Microsoft-Windows-WER-SystemErrorReporting", "BugCheck"]),
-            within(DAYS)
-        ),
-        200,
-        true,
-    );
+    let crashes = crashes();
     let clues = wevtutil(
         "System",
         &format!(
@@ -109,9 +99,64 @@ pub fn gather() -> Facts {
         crashes,
         clues,
         apps,
+        power: power(),
         readable,
     };
     parse(&logs, &last_alive)
+}
+
+fn crashes() -> String {
+    wevtutil(
+        "System",
+        &format!(
+            "*[System[((Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41) or \
+             (Provider[{}] and EventID=1001)) and {}]]",
+            providers(&["Microsoft-Windows-WER-SystemErrorReporting", "BugCheck"]),
+            within(DAYS)
+        ),
+        200,
+        true,
+    )
+}
+
+/// Starts and shutdown requests: tells a crash from a shutdown that was asked
+/// for but didn't finish cleanly.
+fn power() -> String {
+    wevtutil(
+        "System",
+        &format!(
+            "*[System[((Provider[@Name='Microsoft-Windows-Kernel-General'] and (EventID=12 or EventID=13)) or \
+             (Provider[@Name='User32'] and EventID=1074) or \
+             (Provider[@Name='EventLog'] and EventID=6006) or \
+             (Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=109)) and {}]]",
+            within(DAYS + 1)
+        ),
+        2000,
+        true,
+    )
+}
+
+/// Blue screens and other unexpected stops over 30 days, without the
+/// shutdowns that were asked for (for the health check); `None` when the logs
+/// can't be read.
+pub(crate) fn stop_counts() -> Option<(u32, u32)> {
+    let crashes = crashes();
+    if crashes.is_empty() && !wevtutil_works() {
+        return None;
+    }
+    let logs = Logs {
+        crashes,
+        power: power(),
+        readable: true,
+        ..Default::default()
+    };
+    let facts = parse(&logs, &|_| None);
+    let blue = facts
+        .incidents
+        .iter()
+        .filter(|i| i.kind == super::IncidentKind::BlueScreen)
+        .count() as u32;
+    Some((blue, facts.incidents.len() as u32 - blue))
 }
 
 fn now_ms() -> u64 {

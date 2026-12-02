@@ -140,18 +140,9 @@ fn filter(provider: &str, id: u32, days: u64) -> String {
 }
 
 fn stability() -> Option<StabilityFacts> {
-    let shutdowns = wevtutil(
-        "System",
-        &filter("Microsoft-Windows-Kernel-Power", 41, 30),
-        200,
-        false,
-    );
-    let bsod = wevtutil(
-        "System",
-        &filter("Microsoft-Windows-WER-SystemErrorReporting", 1001, 30),
-        200,
-        false,
-    );
+    // Kernel-Power 41 alone also counts blue screens (logged twice) and the
+    // shutdowns that were asked for but didn't finish cleanly.
+    let stops = crate::crashes::windows::stop_counts();
     let crashes = wevtutil(
         "Application",
         &filter("Application Error", 1000, 7),
@@ -159,13 +150,14 @@ fn stability() -> Option<StabilityFacts> {
         false,
     );
     // wevtutil missing or refused: unknown rather than "no incident".
-    if shutdowns.is_empty() && bsod.is_empty() && crashes.is_empty() && !wevtutil_works() {
+    if stops.is_none() && crashes.is_empty() {
         return None;
     }
+    let (blue_screens, unexpected_shutdowns) = stops.unwrap_or_default();
     let apps = eventlog::first_data_values(&crashes);
     Some(StabilityFacts {
-        unexpected_shutdowns: eventlog::count(&shutdowns),
-        blue_screens: eventlog::count(&bsod),
+        unexpected_shutdowns,
+        blue_screens,
         app_crashes: apps.len() as u32,
         top_crasher: eventlog::most_common(&apps),
     })
