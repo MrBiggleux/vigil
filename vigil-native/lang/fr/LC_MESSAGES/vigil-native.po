@@ -1258,3 +1258,9 @@ msgstr "la machine"
 
 msgid "Windows gives no description for this service."
 msgstr "Windows ne donne aucune description pour ce service."
+
+msgid "Remote access"
+msgstr "Accès à distance"
+
+msgid "Details"
+msgstr "Détails"

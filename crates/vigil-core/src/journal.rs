@@ -278,7 +278,10 @@ impl Journal {
     pub fn push(&mut self, mut event: Event) -> Event {
         self.next_id += 1;
         event.id = self.next_id;
-        self.events.push(event.clone());
+        // Oldest first: an event about the past (a remote connection read from
+        // a log) goes where it belongs.
+        let at = self.events.partition_point(|e| e.at_ms <= event.at_ms);
+        self.events.insert(at, event.clone());
         if self.events.len() > MAX_EVENTS {
             let excess = self.events.len() - MAX_EVENTS;
             self.events.drain(..excess);

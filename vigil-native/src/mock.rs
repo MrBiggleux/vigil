@@ -328,6 +328,21 @@ pub fn events() -> Vec<Event> {
     use EventKind as K;
     use EventLevel as L;
     let mut list = vec![
+        Event {
+            subject: Some("remote:anydesk".into()),
+            topic: Some("remote:anydesk".into()),
+            ..ev(14, 9 * HOUR + 20 * MIN, K::Problem, L::Warning, tr!("AnyDesk: connection refused", "AnyDesk\u{a0}: connexion refusée"), tr!("Someone tried to connect to this PC with AnyDesk at 3:05 AM; it was refused.\n\nBy: ID 765 432 109", "Quelqu'un a tenté de se connecter à ce PC avec AnyDesk à 03:05\u{a0}; la connexion a été refusée.\n\nPar\u{a0}: ID 765 432 109").into())
+        },
+        Event {
+            subject: Some("remote:teamviewer".into()),
+            topic: Some("remote:teamviewer".into()),
+            ..ev(15, 5 * HOUR + 10 * MIN, K::Problem, L::Warning, tr!("TeamViewer: this PC is being controlled remotely", "TeamViewer\u{a0}: ce PC est contrôlé à distance"), tr!("A TeamViewer session has been open on this PC since 10:42: someone sees the screen and can use the mouse and keyboard.\n\nSeen by: process TeamViewer_Desktop.exe (PID 9184)", "Une session TeamViewer est ouverte sur ce PC depuis 10:42\u{a0}: quelqu'un voit l'écran et peut se servir de la souris et du clavier.\n\nVu par\u{a0}: processus TeamViewer_Desktop.exe (PID 9184)").into())
+        },
+        Event {
+            subject: Some("remote:teamviewer".into()),
+            topic: Some("remote:teamviewer".into()),
+            ..ev(16, 4 * HOUR + 47 * MIN, K::Resolved, L::Info, tr!("TeamViewer session ended (23 min)", "Session TeamViewer terminée (23\u{a0}min)"), tr!("From 10:42 to 11:05: remote control.\n\nBy: Support IT (ID 123 456 789) · Windows account: alex", "De 10:42 à 11:05\u{a0}: contrôle à distance.\n\nPar\u{a0}: Support IT (ID 123 456 789) · Compte Windows\u{a0}: alex").into())
+        },
         ev(1, 26 * HOUR, K::Action, L::Success, tr!("Cleaned up 3.6 GB", "3,6 Go libérés"), tr!("16,014 files deleted. 30 were in use or protected and were left alone.", "16 014 fichiers supprimés. 30 étaient en cours d'utilisation ou protégés et ont été laissés en place.").into()),
         Event { topic: Some("disk-space:C:\\".into()), quiet: quiet_list().iter().any(|q| q.topic == "disk-space:C:\\"), ..ev(2, 25 * HOUR, K::Problem, L::Warning, tr!("Drive C: is almost full", "Le disque C: est presque plein"), tr!("Getting full — 21.4 GB free. Keep at least 10–15% free so Windows can update and stay fast.", "Il se remplit : 21,4 Go libres. Gardez au moins 10 à 15 % d'espace libre pour que Windows puisse se mettre à jour et rester rapide.").into()) },
         Event { topic: Some("app-cpu:msmpeng".into()), ..ev(3, 3 * HOUR, K::Problem, L::Warning, tr!("Microsoft Defender Antivirus keeps the processor busy", "Microsoft Defender Antivirus occupe le processeur"), tr!("It has used 41% of the processor on average for the last 60 seconds.\n\nIf it is busy during builds, ask IT whether your source and package folders can be excluded from real-time scanning.", "Il a utilisé en moyenne 41 % du processeur ces 60 dernières secondes.\n\nS'il est très actif pendant les compilations, demandez au service informatique si vos dossiers de sources et de paquets peuvent être exclus de l'analyse en temps réel.").into()) },

@@ -18,6 +18,7 @@ mod pages;
 mod paint;
 mod platform;
 mod prefs;
+mod remote;
 mod services;
 mod storage;
 mod sysinfo;

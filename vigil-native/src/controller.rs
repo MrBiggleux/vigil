@@ -1431,6 +1431,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     sync_settings(&ctx, ui);
     crate::pages::install(ctx.clone(), ui);
     crate::thermal::on_reading(&ctx, ui);
+    crate::remote::refresh(&ctx, ui);
 
     ui.on_navigate({
         let ui = ui.as_weak();
@@ -1801,6 +1802,7 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             crate::relabel_tray();
             with(|c| c.refresh(ui));
             with(|c| crate::thermal::on_reading(&c.ctx, ui));
+            with(|c| crate::remote::refresh(&c.ctx, ui));
             crate::pages::relabel(ui);
         }
         "weekly" => crate::pages::on_weekly(ui),
@@ -1811,6 +1813,9 @@ pub fn on_event(ui: &AppWindow, name: &str) {
         "crashes" => crate::crashes::on_crashes(),
         "thermal" => {
             with(|c| crate::thermal::on_reading(&c.ctx, ui));
+        }
+        "remote" => {
+            with(|c| crate::remote::refresh(&c.ctx, ui));
         }
         "identity-flags" => {
             with(|c| {
