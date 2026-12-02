@@ -40,6 +40,8 @@ winreg = "0.56"
 # Tray icon and its menu (the same crate Tauri uses). Windows only: on Linux it
 # would need a GTK main loop, which Slint's winit loop doesn't run.
 tray-icon = "0.25"
+# Repaints the whole window when Windows asks for it (paint.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 slint-build = "1.18"

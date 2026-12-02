@@ -14,6 +14,8 @@ mod icon;
 mod mock;
 mod mock_admin;
 mod pages;
+#[cfg(windows)]
+mod paint;
 mod platform;
 mod prefs;
 mod services;
@@ -78,7 +80,16 @@ fn repaint_all(ui: &AppWindow) {
 fn repaint_when_back(ui: &AppWindow) {
     use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |_, event| {
+    #[cfg(windows)]
+    let mut subclassed = false;
+    ui.window().on_winit_window_event(move |_window, event| {
+        // The winit window exists once events arrive: Windows' own repaint
+        // requests are caught from then on (paint.rs).
+        #[cfg(windows)]
+        if !subclassed {
+            subclassed = true;
+            _window.with_winit_window(|w| paint::install(w, repaint_now));
+        }
         let back = match event {
             WindowEvent::Resized(size) => size.width > 0 && size.height > 0,
             WindowEvent::Occluded(occluded) => !occluded,
@@ -91,6 +102,18 @@ fn repaint_when_back(ui: &AppWindow) {
             }
         }
         EventResult::Propagate
+    });
+}
+
+/// Called from the window procedure (paint.rs), on the UI thread.
+#[cfg(windows)]
+fn repaint_now() {
+    WINDOW.with(|w| {
+        if let Ok(w) = w.try_borrow() {
+            if let Some(ui) = w.as_ref() {
+                repaint_all(ui);
+            }
+        }
     });
 }
 

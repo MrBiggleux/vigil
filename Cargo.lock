@@ -7908,6 +7908,7 @@ dependencies = [
  "vigil-app",
  "vigil-assistant",
  "vigil-core",
+ "windows-sys 0.61.2",
  "winreg",
  "winresource",
 ]
