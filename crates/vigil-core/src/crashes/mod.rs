@@ -14,7 +14,7 @@
 
 mod apps;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 pub use apps::{
     app_figures, assess as apps_assess, exception, module_kind, AppCause, AppCrash, AppFault,
@@ -320,6 +320,11 @@ pub struct Facts {
     /// Could the event logs be read at all?
     pub available: bool,
     pub incidents: Vec<Incident>,
+    /// Stops Windows logged as unexpected (Kernel-Power 41, no stop code)
+    /// although someone had asked to shut down or restart: when it logged
+    /// them. Not crashes — the shutdown didn't finish cleanly (Fast Startup,
+    /// a driver that blocks the shutdown, power cut right after).
+    pub unfinished_shutdowns: Vec<u64>,
     pub clues: Vec<Clue>,
     pub apps: Vec<AppCrash>,
 }
@@ -349,6 +354,10 @@ pub struct Logs {
     /// Application log: Application Error 1000, Application Hang 1002,
     /// Windows Error Reporting 1001 (live kernel events).
     pub apps: String,
+    /// Starts (Kernel-General 12) and shutdown requests: User32 1074 (an app
+    /// or the Start menu asked to shut down or restart), Kernel-General 13
+    /// (Windows shutting down), EventLog 6006, Kernel-Power 109.
+    pub power: String,
     /// Could the System log be read?
     pub readable: bool,
 }
@@ -550,6 +559,19 @@ pub fn parse(logs: &Logs, last_alive: &dyn Fn(u64) -> Option<u64>) -> Facts {
             });
         }
     }
+    // A stop without a stop code after a shutdown was asked for is not a
+    // crash: the shutdown didn't finish cleanly.
+    let (starts, requests) = power_events(&logs.power);
+    let mut unfinished_shutdowns = Vec::new();
+    incidents.retain(|i| {
+        let asked = i.kind != IncidentKind::BlueScreen
+            && shutdown_was_requested(i.logged_ms, &starts, &requests);
+        if asked {
+            unfinished_shutdowns.push(i.logged_ms);
+        }
+        !asked
+    });
+    unfinished_shutdowns.sort_unstable_by(|a, b| b.cmp(a));
     for i in &mut incidents {
         i.last_alive_ms = last_alive(i.logged_ms).filter(|a| *a < i.logged_ms);
     }
@@ -645,9 +667,44 @@ pub fn parse(logs: &Logs, last_alive: &dyn Fn(u64) -> Option<u64>) -> Facts {
     Facts {
         available: logs.readable,
         incidents,
+        unfinished_shutdowns,
         clues,
         apps,
     }
+}
+
+/// The starts and the shutdown requests of the logs, oldest first.
+fn power_events(xml: &str) -> (Vec<u64>, Vec<u64>) {
+    let (mut starts, mut requests) = (Vec::new(), Vec::new());
+    for ev in Ev::all(xml) {
+        match (ev.provider(), ev.id()) {
+            ("Microsoft-Windows-Kernel-General", 12) => starts.push(ev.time()),
+            ("User32", 1074)
+            | ("Microsoft-Windows-Kernel-General", 13)
+            | ("EventLog", 6006)
+            | ("Microsoft-Windows-Kernel-Power", 109) => requests.push(ev.time()),
+            _ => {}
+        }
+    }
+    starts.sort_unstable();
+    requests.sort_unstable();
+    (starts, requests)
+}
+
+/// Was a shutdown or restart asked for in the session that ended before the
+/// start that logged `logged_ms`?
+fn shutdown_was_requested(logged_ms: u64, starts: &[u64], requests: &[u64]) -> bool {
+    // The start that logged it (Kernel-Power 41 comes a little after).
+    let Some(start) = starts
+        .iter()
+        .rev()
+        .find(|s| **s <= logged_ms && logged_ms - **s <= SAME_BOOT_MS * 3)
+    else {
+        return false;
+    };
+    // The session before it began at the start before (or before the logs).
+    let previous = starts.iter().rev().find(|s| **s < *start).copied().unwrap_or(0);
+    requests.iter().any(|r| *r > previous && *r < *start)
 }
 
 // ---------- Stop codes ----------
@@ -831,6 +888,8 @@ pub struct CrashReport {
     pub apps: Vec<AppCrash>,
     /// Clues of the period not tied to a crash (hardware errors, disk errors…).
     pub background: Vec<(ClueKind, u32)>,
+    /// Shutdowns asked for that didn't finish cleanly (not crashes).
+    pub unfinished_shutdowns: usize,
     pub checked_at_ms: u64,
 }
 
@@ -1179,6 +1238,23 @@ pub fn assess(
             )
         )
     };
+    let unfinished = facts.unfinished_shutdowns.len();
+    let summary = if facts.available && unfinished > 0 {
+        let note = if unfinished >= 3 {
+            tr!(
+                format!(" {unfinished} shutdowns you asked for didn't finish cleanly (Windows noted them as unexpected): not counted as crashes. If it happens at almost every shutdown, turning off Fast Startup or updating the chipset drivers usually fixes it."),
+                format!(" {unfinished} arrêts demandés ne se sont pas terminés proprement (Windows les a notés comme inattendus) : ils ne comptent pas comme des plantages. Si cela arrive à presque chaque arrêt, désactiver le démarrage rapide ou mettre à jour les pilotes du chipset règle souvent le problème.")
+            )
+        } else {
+            tr!(
+                format!(" {} you asked for didn't finish cleanly (Windows noted it as unexpected): not counted as a crash.", n(unfinished, "shutdown", "shutdowns")),
+                format!(" {} ne s'est pas terminé proprement (Windows l'a noté comme inattendu) : ce n'est pas compté comme un plantage.", n(unfinished, "arrêt demandé", "arrêts demandés"))
+            )
+        };
+        format!("{summary}{note}")
+    } else {
+        summary
+    };
     let mut background: Vec<(ClueKind, u32)> = clue_counts
         .into_iter()
         .filter(|(k, _)| !k.is_change() && *k != ClueKind::MemoryTestPassed)
@@ -1194,6 +1270,7 @@ pub fn assess(
         suspects,
         apps: facts.apps.clone(),
         background,
+        unfinished_shutdowns: unfinished,
         checked_at_ms: now_ms,
     }
 }
@@ -1221,6 +1298,13 @@ pub fn dossier(
     ));
     if report.incidents.is_empty() {
         out.push("- none: no blue screen, no unexpected shutdown.".into());
+    }
+    if !facts.unfinished_shutdowns.is_empty() {
+        out.push(format!(
+            "Not counted as crashes: {} Kernel-Power 41 event(s) without a stop code that followed a shutdown or restart the user asked for (User32 1074 / Kernel-General 13 in the session before), logged at {}. The shutdown didn't finish cleanly: often Fast Startup (hybrid shutdown), a driver blocking the shutdown, or power removed right after.",
+            facts.unfinished_shutdowns.len(),
+            facts.unfinished_shutdowns.iter().take(5).map(|t| local(*t)).collect::<Vec<_>>().join(", ")
+        ));
     }
     for (k, v) in report.incidents.iter().enumerate() {
         let i = &v.incident;

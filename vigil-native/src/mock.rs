@@ -987,6 +987,7 @@ pub fn crash_facts() -> vigil_core::crashes::Facts {
                 dump: true,
             },
         ],
+        unfinished_shutdowns: vec![local_at(5, 8, 2)],
         clues: vec![
             clue(blue - 6 * MIN, C::GraphicsReset, 3, Some("nvlddmkm")),
             clue(blue - 25 * MIN, C::Throttled, 1, None),
