@@ -11,6 +11,7 @@ export const ai: typeof en = {
       "L'IA de votre choix lit les mesures en direct de cet écran et vous explique ce qui se passe, avec des mots simples.",
     analyzeView: "Analyser cette vue",
     analyzeApp: (name: string) => `Analyser ${name}`,
+    analyzeService: (name: string) => `Présenter le service ${name}`,
     liveAnalysis: (reason: string) => `Analyse en direct — ${reason}`,
     pickFirst: "Choisissez d'abord un fournisseur et un modèle dans les ",
     pickFirstLink: "réglages",
@@ -114,6 +115,8 @@ export const ai: typeof en = {
     "Language: always answer in French (français), whatever the language of the data or of earlier messages, in plain words for a non-technical person, using « vous ». Keep app, product, process and service names exactly as they are. Write sizes with French units (Go, Mo, Ko).",
   analyzeApp: (name: string) =>
     `Regardez ${name}. Son utilisation des ressources est-elle normale pour ce genre d'application, contribue-t-elle à la lenteur de mon ordinateur, et que puis-je faire ?`,
+  analyzeService: (display: string, name: string) =>
+    `Présentez le service Windows « ${display} » (${name}) en termes simples : ce qu'il fait, qui le fournit (Windows, un pilote, une application installée sur ce PC — nommez-la si vous la connaissez) et pourquoi il tournerait ici. Ensuite : est-il utile sur ce PC, son utilisation des ressources est-elle normale, et puis-je le passer sans risque en Manuel ou Désactivé — qu'est-ce qui cesserait de fonctionner ? Dites à quel point vous êtes sûr ; si vous ne connaissez pas ce service, dites-le plutôt que de deviner d'après son nom. Signalez quand l'accord du service informatique est probablement nécessaire sur un PC professionnel, et ne suggérez jamais de désactiver un logiciel de sécurité.`,
   explainInsight: (title: string, detail: string) =>
     `Expliquez-moi ce constat et ce que je devrais faire : « ${title} ». ${detail}`,
   statusChanged: (headline: string) => `L'état de mon PC vient de passer à « ${headline} ».`,

@@ -328,6 +328,18 @@ impl Page {
         }
     }
 
+    /// "Ask AI about this service": the list goes first, so that the
+    /// assistant finds it.
+    fn ask_about(&mut self, ui: &AppWindow) {
+        let Some(name) = self.open_name(ui) else {
+            return;
+        };
+        if self.loaded {
+            crate::assistant::context("services", || serde_json::json!(self.all));
+        }
+        crate::assistant::ask_service(ui, &name);
+    }
+
     /// The open service's detail.
     fn detail(&mut self, ui: &AppWindow) {
         let page = self.page(ui);
@@ -343,6 +355,7 @@ impl Page {
         page.set_d_advice_tip(ss(i.advice.as_ref().map_or("", |a| a.tip)));
         page.set_d_description(ss(&i.description));
         page.set_d_name(ss(&i.name));
+        page.set_d_display(ss(&i.display_name));
         page.set_d_account(ss(if i.account.is_empty() {
             "—"
         } else {
@@ -949,6 +962,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     page.on_remove(on(|p, ui| p.open_removal(ui)));
     page.on_remove_confirm(on(|p, ui| p.remove_confirm(ui)));
     page.on_relaunch(on(|p, ui| p.relaunch(ui)));
+    page.on_ask_about(on(|p, ui| p.ask_about(ui)));
     page.on_disable_instead(on(|p, ui| p.set_start(ui, 3)));
     page.on_dismiss_notice({
         let weak = ui.as_weak();

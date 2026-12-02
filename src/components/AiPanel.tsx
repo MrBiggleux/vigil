@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { live, useLiveValue } from "../hooks/useReport";
 import { ai, providerInfo, type AiSettingsView, type ChatMessage } from "../lib/ai";
-import { analyzeInstruction, buildContext, suggestions, systemPrompt, type AiFocus } from "../lib/aiContext";
+import { analyzeInstruction, buildContext, findService, suggestions, systemPrompt, type AiFocus } from "../lib/aiContext";
 import { useT } from "../i18n";
 import { SparkleIcon } from "./Icons";
 import type { View } from "./Sidebar";
@@ -12,6 +12,8 @@ import type { View } from "./Sidebar";
 export interface AiAsk {
   nonce: number;
   appKey?: string;
+  /** A Windows service to present (its name, e.g. "wuauserv"). */
+  serviceName?: string;
   question?: string;
   reason?: string;
 }
@@ -141,10 +143,21 @@ export function AiPanel({ open, onClose, view, ask, settings, onOpenSettings, on
     setTurns((prev) => prev.map((t) => (t.status === "streaming" ? { ...t, status: "stopped" } : t)));
   };
 
-  const analyze = (appKey?: string) => {
+  const analyze = (appKey?: string, serviceName?: string) => {
     const { view } = latest.current;
     const { report } = live.current;
     if (!report) return;
+    const service = serviceName ? findService(serviceName) : undefined;
+    if (service) {
+      const focus: AiFocus = { view: "services", serviceName: service.name };
+      send(msg.analyzeService(service.displayName), analyzeInstruction(focus, report), focus);
+      return;
+    }
+    if (serviceName) {
+      // The list hasn't reached this window: the name alone.
+      send(msg.analyzeService(serviceName), all.ai.analyzeService(serviceName, serviceName), { view: "services" });
+      return;
+    }
     const focus: AiFocus = { view, appKey };
     const app = appKey ? report.apps.find((a) => a.key === appKey) : undefined;
     send(app ? msg.analyzeApp(app.displayName) : msg.analyzeView, analyzeInstruction(focus, report), focus);
@@ -167,7 +180,7 @@ export function AiPanel({ open, onClose, view, ask, settings, onOpenSettings, on
       const { view } = latest.current;
       const { report } = live.current;
       if (report) send(msg.liveAnalysis(ask.reason), `${ask.reason} ${analyzeInstruction({ view }, report)}`, { view });
-    } else analyze(ask.appKey);
+    } else analyze(ask.appKey, ask.serviceName);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.nonce, settings]);
 

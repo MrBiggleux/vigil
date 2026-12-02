@@ -265,6 +265,14 @@ pub fn ask(ui: &AppWindow, view: &str, app_key: &str, question: &str) {
     deliver(ui, msg);
 }
 
+/// "Ask AI about this service": the assistant presents it.
+pub fn ask_service(ui: &AppWindow, name: &str) {
+    deliver(
+        ui,
+        json!({ "type": "ask", "view": "services", "serviceName": name }),
+    );
+}
+
 /// "Ask AI" on an insight: the assistant words the question in its language.
 pub fn ask_insight(ui: &AppWindow, title: &str, detail: &str) {
     deliver(
