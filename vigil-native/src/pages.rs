@@ -1236,7 +1236,7 @@ impl Pages {
 // ---------- helpers ----------
 
 /// The Activity filters: everything, problems, back to normal, installed
-/// apps, background, services, your actions & AI.
+/// apps, background, services, your actions & AI, remote access.
 fn keep(e: &Event, filter: i32) -> bool {
     let subject = e.subject.as_deref().unwrap_or("");
     match filter {
@@ -1257,6 +1257,7 @@ fn keep(e: &Event, filter: i32) -> bool {
         4 => subject.starts_with("bg-episode:"),
         5 => subject.starts_with("service:"),
         6 => matches!(e.kind, EventKind::Action | EventKind::Ai),
+        7 => subject.starts_with("remote:"),
         _ => true,
     }
 }

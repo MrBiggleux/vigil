@@ -204,6 +204,64 @@ component SettingsTab inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// The banner of a remote session in progress.
+component RemoteBanner inherits Rectangle {
+    in property <string> text;
+    in property <string> detail;
+    in property <float> pulse;
+    callback clicked();
+    height: lay.preferred-height;
+    border-radius: 14px;
+    // Opaque: it floats over the page.
+    background: Theme.bg-elev.mix(Theme.busy, 0.9);
+    border-width: 1px;
+    border-color: Theme.busy.with-alpha(0.55);
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: 4px;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    lay := HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 16px;
+        spacing: 12px;
+        // The dot breathes while the session lasts.
+        Rectangle {
+            width: 12px;
+            property <float> grow: min(root.pulse / 0.7, 1);
+            Rectangle {
+                width: 10px * (1 + 1.2 * parent.grow);
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                background: Theme.busy.with-alpha(0.5 * (1 - parent.grow));
+            }
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                y: (parent.height - 10px) / 2;
+                border-radius: 5px;
+                background: Theme.busy;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.text; color: Theme.text; font-size: 13.5px; font-weight: 600; overflow: elide; min-width: 0; }
+            Text { text: root.detail; color: Theme.text-2; font-size: 12px; overflow: elide; min-width: 0; }
+        }
+        Text {
+            text: @tr("Details");
+            color: ta.has-hover ? Theme.text : Theme.accent;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Vigil";
     icon: @image-url("../../src-tauri/icons/32x32.png");
@@ -233,6 +291,10 @@ export component AppWindow inherits Window {
     in property <bool> still: false;
     // Flipped by Rust to repaint the whole window (see `repaint_all` in main.rs).
     in property <bool> repaint-nudge;
+    // Someone controls this PC from elsewhere (Remote Desktop, TeamViewer…):
+    // the floating banner's text ("" = none) and its details.
+    in property <string> remote-text;
+    in property <string> remote-detail;
     // "While you were away": unread events, problems among them, the latest one.
     in property <int> away-count;
     in property <string> away-title;
@@ -834,6 +896,23 @@ export component AppWindow inherits Window {
                 && root.view != "insights" && root.view != "learn": Placeholder {
                 title: root.nav-index >= 0 ? root.nav[root.nav-index].label : "";
                 open-web => { root.open-web(); }
+            }
+            // A remote session in progress: a floating banner at the bottom,
+            // above every page, until it ends. Clicking it shows the remote
+            // access events in Activity.
+            RemoteBanner {
+                text: root.remote-text;
+                detail: root.remote-detail;
+                pulse: root.pulse;
+                width: min(520px, parent.width - 48px);
+                x: (parent.width - self.width) / 2;
+                y: root.remote-text != "" ? parent.height - self.height - 18px : parent.height + 8px;
+                opacity: root.remote-text != "" ? 1 : 0;
+                animate y, opacity { duration: 280ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+                clicked => {
+                    root.activity-filter = 7;
+                    root.navigate("activity");
+                }
             }
         }
     }

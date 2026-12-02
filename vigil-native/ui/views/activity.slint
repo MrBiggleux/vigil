@@ -314,7 +314,7 @@ component Journal inherits Card {
     if root.two-rows: HorizontalLayout {
         spacing: 6px;
         alignment: start;
-        for f[i] in [root.filters[4], root.filters[5], root.filters[6]]: FilterChip {
+        for f[i] in [root.filters[4], root.filters[5], root.filters[6], root.filters[7]]: FilterChip {
             text: f;
             selected: i + 4 == root.filter;
             clicked => { root.filter = i + 4; root.filter-changed(i + 4); }
@@ -362,7 +362,7 @@ export component ActivityView inherits Rectangle {
     property <bool> wide: root.width >= 872px;
     property <[string]> filters: [
         @tr("Everything"), @tr("Problems"), @tr("Back to normal"), @tr("Installed apps"),
-        @tr("Background"), @tr("Services"), @tr("Your actions & AI"),
+        @tr("Background"), @tr("Services"), @tr("Your actions & AI"), @tr("Remote access"),
     ];
 
     if root.wide: VerticalLayout {
