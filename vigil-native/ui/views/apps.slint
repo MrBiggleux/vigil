@@ -407,16 +407,28 @@ export component AppsView inherits Rectangle {
                         surface: Theme.surface-hover;
                         stroke-width: 0;
                     }
-                    for app in root.apps: AppLine {
+                    // Two moves, kept apart: the rank (a new sort order) is animated
+                    // here; the room made for the detail follows `detail-h`, itself
+                    // animated. Animating the sum made the rows lag behind the
+                    // growing detail, which then covered them.
+                    // Astuce Slint : `animate y` restarts at each change of the
+                    // binding, so a binding that follows another animation never
+                    // catches up with it.
+                    for app in root.apps: Rectangle {
                         property <bool> is-open: root.expanded == app.key;
-                        y: app.rank * root.row-h + (root.shown-rank >= 0 && app.rank > root.shown-rank ? root.detail-h : 0);
+                        y: app.rank * root.row-h;
+                        // Covers the row where it is drawn (for the mouse).
+                        height: line.y + root.row-h;
                         animate y { duration: 320ms; easing: cubic-bezier(0.25, 0.9, 0.3, 1); }
-                        app: app;
-                        open: self.is-open;
-                        sort: root.sort;
-                        background: !self.is-open && self.hovered ? Theme.surface-hover : transparent;
-                        border-radius: 10px;
-                        toggle => { root.expand(self.is-open ? "" : app.key); }
+                        line := AppLine {
+                            y: root.shown-rank >= 0 && app.rank > root.shown-rank ? root.detail-h : 0;
+                            app: app;
+                            open: parent.is-open;
+                            sort: root.sort;
+                            background: !parent.is-open && self.hovered ? Theme.surface-hover : transparent;
+                            border-radius: 10px;
+                            toggle => { root.expand(parent.is-open ? "" : app.key); }
+                        }
                     }
                     Rectangle {
                         visible: root.shown-rank >= 0;

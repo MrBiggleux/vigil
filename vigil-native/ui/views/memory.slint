@@ -238,10 +238,16 @@ export component MemoryView inherits Rectangle {
                 }
             }
 
+            // Two halves of equal width, whatever their texts: a long wrapped
+            // explanation (memory nearly full) must not push the list aside.
+            // Astuce Slint : a layout never gives a child less than its minimum
+            // width, whatever the stretch factors: an unbroken text in one card
+            // squeezed the other. Explicit widths (the page's inner width, as
+            // the legend above) make two equal halves; the texts wrap or elide.
             HorizontalLayout {
                 spacing: 20px;
                 if root.has-commit: Card {
-                    horizontal-stretch: 1;
+                    width: (root.inner - 20px) / 2;
                     gap: 12px;
                     HorizontalLayout {
                         spacing: 6px;
@@ -273,15 +279,17 @@ export component MemoryView inherits Rectangle {
                             background: Theme.text.with-alpha(0.7);
                         }
                     }
-                    HorizontalLayout {
-                        Text { text: root.commit-reserved; color: Theme.text; font-size: 13px; }
-                        Rectangle { horizontal-stretch: 1; }
-                        Text { text: root.commit-limit; color: Theme.text-2; font-size: 13px; }
+                    // The limit under the figure, wrapping: on one line beside it, it
+                    // set the card's minimum width.
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: root.commit-reserved; color: Theme.text; font-size: 13px; font-weight: 600; }
+                        Text { text: root.commit-limit; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
                     }
                     Text { text: root.commit-explain; color: Theme.text-2; font-size: 13px; wrap: word-wrap; }
                 }
                 Card {
-                    horizontal-stretch: 1;
+                    width: root.has-commit ? (root.inner - 20px) / 2 : root.inner;
                     gap: 12px;
                     CardTitle { text: @tr("Biggest memory users"); }
                     for a in root.top: VerticalLayout {
