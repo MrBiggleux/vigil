@@ -333,6 +333,9 @@ component GroupCard inherits Surface {
                     spacing: 12px;
                     for col[i] in root.g.columns: Rectangle {
                         horizontal-stretch: root.g.weights[i];
+                        // Width from the weights alone (not from each text), so the
+                        // columns line up from one row to the next.
+                        preferred-width: 0px;
                         min-width: 40px;
                         HorizontalLayout {
                             spacing: 4px;
@@ -354,6 +357,7 @@ component GroupCard inherits Surface {
                     spacing: 12px;
                     for cell[ci] in r.cells: Text {
                         horizontal-stretch: root.g.weights[ci];
+                        preferred-width: 0px;
                         min-width: 40px;
                         text: cell;
                         color: Theme.text;
@@ -371,7 +375,8 @@ component GroupCard inherits Surface {
 component Inventory inherits HorizontalLayout {
     in property <length> inner;
     spacing: 20px;
-    alignment: start;
+    // No `alignment: start` here: it would give the detail its preferred
+    // width (its widest text) instead of all the room left by the navigation.
     Surface {
         width: 250px;
         min-height: nav.preferred-height;
