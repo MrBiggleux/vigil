@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "glide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "glide-core",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "glide-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "chrono",
@@ -7817,7 +7817,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vigil"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "open",
@@ -7838,7 +7838,7 @@ dependencies = [
 
 [[package]]
 name = "vigil-ai"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "keyring",
@@ -7852,7 +7852,7 @@ dependencies = [
 
 [[package]]
 name = "vigil-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "open",
@@ -7866,7 +7866,7 @@ dependencies = [
 
 [[package]]
 name = "vigil-assistant"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7879,7 +7879,7 @@ dependencies = [
 
 [[package]]
 name = "vigil-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rayon",
  "serde",
@@ -7894,7 +7894,7 @@ dependencies = [
 
 [[package]]
 name = "vigil-native"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bestiaire-slint",
  "chrono",
