@@ -1,6 +1,6 @@
 // Storage: the drives, a TreeSize-like scan of a drive or folder (the
 // biggest folders and files), and a safe clean-up of throwaway files.
-import { Button, ButtonKind, Tag, Icon, InfoTip, Segmented, TextField, Notice, Spinner, Modal, RoundedFill, BarPiece, Theme, Icons } from "@bestiaire/kit.slint";
+import { Button, ButtonKind, FilterChip, Tag, Icon, InfoTip, Segmented, TextField, Notice, Spinner, Modal, RoundedFill, BarPiece, Theme, Icons } from "@bestiaire/kit.slint";
 import { VigilTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -32,7 +32,8 @@ export struct TreeRow {
     open: bool,
     can-zoom: bool,
     incomplete: bool,
-    // 0 a folder, 1 the files directly in the folder above.
+    // 0 a folder, 1 the files directly in the folder above (one line, opens
+    // on click), 2 a file, 3 a note (reading, more files, the list's limit).
     kind: int,
 }
 
@@ -88,6 +89,14 @@ export global StoragePage {
     in property <[StackSeg]> legend-b;
     in property <string> meta;
     in property <[TreeRow]> tree;
+    // "Show files": every open folder lists its files.
+    in-out property <bool> show-files;
+    // Something is open: the button collapses instead of expanding.
+    in property <bool> all-open;
+    // The "Largest files" panel: shown or hidden, and its width (dragged
+    // with the handle between the panels; kept by Rust between runs).
+    in-out property <bool> files-shown: true;
+    in-out property <length> files-w: 360px;
     in property <[BigFile]> files;
     // "Analyze a folder…".
     in-out property <bool> pick-open;
@@ -110,6 +119,13 @@ export global StoragePage {
     callback cancel();
     callback focus-on(int);
     callback toggle(int);
+    // Opens or closes a folder's file list (its "N files" line).
+    callback toggle-files(int);
+    callback expand-all();
+    callback collapse-all();
+    callback show-files-changed(bool);
+    // The panels' layout changed (hidden, shown, resized): to be kept.
+    callback layout-changed();
     callback reveal(string);
     callback toggle-target(string);
     callback clean();
@@ -293,7 +309,13 @@ component TreeLine inherits Rectangle {
     property <length> indent: root.item.depth * 18px;
     ta := TouchArea {
         mouse-cursor: root.item.expandable ? pointer : default;
-        clicked => { if root.item.expandable { StoragePage.toggle(root.item.id); } }
+        clicked => {
+            if root.item.kind == 1 {
+                StoragePage.toggle-files(root.item.id);
+            } else if root.item.expandable {
+                StoragePage.toggle(root.item.id);
+            }
+        }
         double-clicked => { if root.item.can-zoom { StoragePage.focus-on(root.item.id); } }
     HorizontalLayout {
         padding-left: 8px;
@@ -319,11 +341,34 @@ component TreeLine inherits Rectangle {
                     border-radius: 2px;
                     background: Theme.busy;
                 }
-                if root.item.kind == 1: Text { text: "≡"; color: Theme.text-3; vertical-alignment: center; width: 34px; horizontal-alignment: right; }
+                // The files' line opens like a folder.
+                if root.item.kind == 1: Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    source: root.item.open ? Icons.chevron-down : Icons.chevron;
+                    tint: Theme.text-3;
+                }
+                if root.item.kind == 1: Text { text: "≡"; color: Theme.text-3; vertical-alignment: center; width: 14px; horizontal-alignment: center; }
+                // A file: a sheet with a folded corner.
+                if root.item.kind == 2: Rectangle {
+                    width: 34px;
+                    Rectangle {
+                        x: parent.width - 10px;
+                        y: (parent.height - 12px) / 2;
+                        width: 9px;
+                        height: 12px;
+                        border-radius: 1.5px;
+                        border-width: 1.2px;
+                        border-color: Theme.text-3;
+                    }
+                }
+                if root.item.kind == 3: Rectangle { width: 34px; }
                 Text {
                     text: root.item.name;
-                    color: root.item.kind == 1 ? Theme.text-2 : Theme.text;
-                    font-size: root.item.kind == 1 ? 12.5px : 13px;
+                    color: root.item.kind == 0 || root.item.kind == 2 ? Theme.text : Theme.text-2;
+                    font-size: root.item.kind == 0 ? 13px : 12.5px;
+                    font-italic: root.item.kind == 3;
                     vertical-alignment: center;
                     overflow: elide;
                     horizontal-stretch: 0;
@@ -331,11 +376,11 @@ component TreeLine inherits Rectangle {
                 if root.item.incomplete: Tag { y: (parent.height - self.height) / 2; tone: Theme.busy; text: @tr("partial"); }
                 Rectangle { horizontal-stretch: 1; }
             }
-            if root.item.kind == 0: Rectangle {
-                x: root.indent + 22px;
+            if root.item.kind == 0 || root.item.kind == 2: Rectangle {
+                x: root.indent + (root.item.kind == 0 ? 22px : 40px);
                 y: parent.height - 4px;
                 height: 2px;
-                width: (parent.width - root.indent - 22px) * max(0.01, root.item.bar);
+                width: (parent.width - root.indent - (root.item.kind == 0 ? 22px : 40px)) * max(0.01, root.item.bar);
                 border-radius: 1px;
                 opacity: 0.6;
                 background: @linear-gradient(90deg, Theme.accent 0%, Theme.accent-2 100%);
@@ -350,7 +395,7 @@ component TreeLine inherits Rectangle {
             spacing: 4px;
             opacity: ta.has-hover ? 1 : 0;
             if root.item.kind == 0: Button { y: (parent.height - self.height) / 2; kind: ButtonKind.mini; text: @tr("Zoom"); enabled: root.item.can-zoom; clicked => { StoragePage.focus-on(root.item.id); } }
-            if root.item.kind == 0: Button { y: (parent.height - self.height) / 2; kind: ButtonKind.mini; text: @tr("Show"); clicked => { StoragePage.reveal(root.item.path); } }
+            if root.item.kind == 0 || root.item.kind == 2: Button { y: (parent.height - self.height) / 2; kind: ButtonKind.mini; text: @tr("Show"); clicked => { StoragePage.reveal(root.item.path); } }
         }
     }
     }
@@ -389,6 +434,37 @@ component ResultCard inherits Card {
         }
         Stack { }
         Text { text: StoragePage.meta; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+        // The tree's commands: open everything (as far as the list allows),
+        // list the files of the open folders.
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                kind: ButtonKind.ghost;
+                text: StoragePage.all-open ? @tr("Collapse all") : @tr("Expand all");
+                clicked => {
+                    if StoragePage.all-open { StoragePage.collapse-all(); } else { StoragePage.expand-all(); }
+                }
+            }
+            FilterChip {
+                y: (parent.height - self.height) / 2;
+                text: @tr("Largest files");
+                selected: StoragePage.files-shown;
+                clicked => {
+                    StoragePage.files-shown = !StoragePage.files-shown;
+                    StoragePage.layout-changed();
+                }
+            }
+            FilterChip {
+                y: (parent.height - self.height) / 2;
+                text: @tr("Show files");
+                selected: StoragePage.show-files;
+                clicked => {
+                    StoragePage.show-files = !StoragePage.show-files;
+                    StoragePage.show-files-changed(StoragePage.show-files);
+                }
+            }
+        }
         VerticalLayout {
             spacing: 0;
             Rectangle {
@@ -411,6 +487,27 @@ component ResultCard inherits Card {
     }
 }
 
+// The handle between two panels: drag it to share the width.
+component Splitter inherits Rectangle {
+    // Moved by this much since the last call (the handle follows the mouse).
+    callback dragged(length);
+    callback released();
+    property <bool> active: ta.pressed || ta.has-hover;
+    Rectangle {
+        width: 3px;
+        height: min(parent.height, 120px);
+        y: 40px;
+        border-radius: 1.5px;
+        background: ta.pressed ? Theme.accent : root.active ? Theme.border-strong : transparent;
+        animate background { duration: 120ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: col-resize;
+        moved => { if self.pressed { root.dragged(self.mouse-x - self.pressed-x); } }
+        pointer-event(e) => { if e.kind == PointerEventKind.up { root.released(); } }
+    }
+}
+
 component FilesCard inherits Card {
     min-height: lay.preferred-height;
     lay := VerticalLayout {
@@ -418,9 +515,22 @@ component FilesCard inherits Card {
         spacing: 12px;
         HorizontalLayout {
             spacing: 6px;
-            alignment: start;
             Text { text: @tr("Largest files"); color: Theme.text; font-size: 14px; font-weight: 600; }
             InfoTip { y: (parent.height - self.height) / 2; text: @tr("The 100 biggest files found. Big .vhdx, .iso, .ost or backup files are often surprises."); }
+            Rectangle { horizontal-stretch: 1; }
+            // Hides the panel (the tree's "Largest files" chip brings it back).
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: hide.has-hover ? Theme.surface-hover : transparent;
+                Icon { width: 12px; height: 12px; source: Icons.close; tint: hide.has-hover ? Theme.text : Theme.text-3; }
+                hide := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { StoragePage.files-shown = false; StoragePage.layout-changed(); }
+                }
+            }
         }
         for f in StoragePage.files: fta := TouchArea {
             min-height: fl.preferred-height;
@@ -549,16 +659,25 @@ component Usage inherits VerticalLayout {
     }
     if StoragePage.error != "": Notice { text: StoragePage.error; error: true; }
     if StoragePage.phase == 1: Progress { }
+    // The tree and the largest files side by side, the handle between them
+    // sets the split. Each column is top-aligned: in one row with the (often
+    // longer) list of the largest files, the tree's card was stretched to its
+    // height, and the stretch showed as a gap above the tree.
+    property <length> files-w: clamp(StoragePage.files-w, 260px, root.inner - 480px);
     if StoragePage.phase == 2 && root.inner >= 900px: HorizontalLayout {
-        spacing: 20px;
-        alignment: start;
-        ResultCard { horizontal-stretch: 17; }
-        VerticalLayout { horizontal-stretch: 10; min-width: 280px; alignment: start; FilesCard { } }
+        spacing: 0;
+        VerticalLayout { horizontal-stretch: 1; alignment: start; ResultCard { } }
+        if StoragePage.files-shown: Splitter {
+            width: 20px;
+            dragged(dx) => { StoragePage.files-w = clamp(root.files-w - dx, 260px, root.inner - 480px); }
+            released => { StoragePage.layout-changed(); }
+        }
+        if StoragePage.files-shown: VerticalLayout { width: root.files-w; alignment: start; FilesCard { } }
     }
     if StoragePage.phase == 2 && root.inner < 900px: VerticalLayout {
         spacing: 20px;
         ResultCard { }
-        FilesCard { }
+        if StoragePage.files-shown: FilesCard { }
     }
     if StoragePage.phase == 0 && StoragePage.error == "": Card {
         min-height: idle.preferred-height;

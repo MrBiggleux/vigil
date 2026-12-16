@@ -42,7 +42,36 @@ fn ratio(part: u64, whole: u64) -> f64 {
 }
 
 /// At most this many rows in the tree (a folder can hold thousands).
-const MAX_ROWS: usize = 400;
+const MAX_ROWS: usize = 800;
+/// Files listed in a folder, biggest first; the others in one line.
+const FILES_SHOWN: usize = 50;
+
+/// The files sitting directly in a folder, read from the disk when asked for
+/// (the scan keeps only folders: a whole drive has millions of files).
+pub(crate) enum FolderFiles {
+    Loading,
+    /// Biggest first: (name, size); then how many more and their size.
+    Ready(Vec<(String, u64)>, u64, u64),
+    Failed,
+}
+
+/// Reads a folder's files (off the UI thread).
+fn read_files(path: &str) -> FolderFiles {
+    let Ok(dir) = std::fs::read_dir(path) else {
+        return FolderFiles::Failed;
+    };
+    let mut all: Vec<(String, u64)> = dir
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            // DirEntry's metadata is free on Windows (it comes with the listing).
+            let m = e.metadata().ok()?;
+            m.is_file().then(|| (e.file_name().to_string_lossy().into_owned(), m.len()))
+        })
+        .collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let rest: Vec<(String, u64)> = all.split_off(all.len().min(FILES_SHOWN));
+    FolderFiles::Ready(all, rest.len() as u64, rest.iter().map(|f| f.1).sum())
+}
 
 struct Page {
     ctx: Ctx,
@@ -55,6 +84,13 @@ struct Page {
     summary: Option<ScanSummary>,
     focus: u32,
     expanded: HashSet<u32>,
+    /// Every open folder lists its files ("Show files").
+    show_files: bool,
+    /// Folders whose files are listed (their "N files" line was opened).
+    files_open: HashSet<u32>,
+    folder_files: HashMap<u32, FolderFiles>,
+    /// The last tree stopped at `MAX_ROWS`.
+    truncated: bool,
     cache: HashMap<u32, Vec<DirView>>,
     largest: Vec<FileEntry>,
     // The simulated drive (VIGIL_MOCK=1) and its fake scan.
@@ -216,6 +252,8 @@ impl Page {
         self.phase = 2;
         self.cache.clear();
         self.expanded.clear();
+        self.files_open.clear();
+        self.folder_files.clear();
         self.focus = summary.root.id;
         self.summary = Some(summary);
         self.largest = largest;
@@ -379,8 +417,20 @@ impl Page {
         ));
         page.set_meta(ss(meta));
         let mut rows = Vec::new();
+        self.truncated = false;
         self.tree_rows(&focus, 0, &mut rows);
+        if self.truncated {
+            rows.push(note_row(
+                0,
+                tr!(
+                    format!("The list stops at {MAX_ROWS} lines: double-click a folder to zoom into it and see the rest."),
+                    format!("La liste s'arrête à {MAX_ROWS}\u{a0}lignes\u{a0}: double-cliquez sur un dossier pour zoomer dessus et voir la suite.")
+                ),
+            ));
+        }
         page.set_tree(ModelRc::new(VecModel::from(rows)));
+        page.set_show_files(self.show_files);
+        page.set_all_open(!self.expanded.is_empty() || !self.files_open.is_empty());
         let biggest = self.largest.first().map_or(1, |f| f.size.max(1));
         page.set_files(ModelRc::new(VecModel::from(
             self.largest
@@ -406,6 +456,7 @@ impl Page {
     fn tree_rows(&mut self, parent: &DirView, depth: i32, out: &mut Vec<TreeRow>) {
         for c in self.children(parent.id) {
             if out.len() >= MAX_ROWS {
+                self.truncated = true;
                 return;
             }
             let share = ratio(c.size, parent.size);
@@ -429,35 +480,173 @@ impl Page {
                 self.tree_rows(&c, depth + 1, out);
             }
         }
-        if parent.own_size > 0 && out.len() < MAX_ROWS {
-            let n = parent.own_files;
-            let count = int(n);
-            out.push(TreeRow {
-                id: -1,
-                name: ss(if n > 1 {
-                    tr!(
-                        format!("{count} files directly in this folder"),
-                        format!("{count} fichiers directement dans ce dossier")
-                    )
-                } else {
-                    tr!(
-                        format!("{count} file directly in this folder"),
-                        format!("{count} fichier directement dans ce dossier")
-                    )
-                }),
-                path: SharedString::new(),
-                depth,
-                size: ss(bytes(parent.own_size)),
-                share: ss(pct(ratio(parent.own_size, parent.size), 0)),
-                files: ss(int(n)),
-                bar: 0.0,
-                expandable: false,
-                open: false,
-                can_zoom: false,
-                incomplete: false,
-                kind: 1,
-            });
+        if has_files(parent) && out.len() < MAX_ROWS {
+            let id = parent.id;
+            let listed = self.show_files || self.files_open.contains(&id);
+            let mut file_depth = depth;
+            // With "Show files" off: one line for them all, opened on click.
+            if !self.show_files {
+                let n = parent.own_files;
+                let count = int(n);
+                out.push(TreeRow {
+                    id: id as i32,
+                    name: ss(if n > 1 {
+                        tr!(
+                            format!("{count} files directly in this folder"),
+                            format!("{count} fichiers directement dans ce dossier")
+                        )
+                    } else {
+                        tr!(
+                            format!("{count} file directly in this folder"),
+                            format!("{count} fichier directement dans ce dossier")
+                        )
+                    }),
+                    path: SharedString::new(),
+                    depth,
+                    size: ss(bytes(parent.own_size)),
+                    share: ss(pct(ratio(parent.own_size, parent.size), 0)),
+                    files: ss(int(n)),
+                    bar: 0.0,
+                    expandable: true,
+                    open: listed,
+                    can_zoom: false,
+                    incomplete: false,
+                    kind: 1,
+                });
+                file_depth += 1;
+            }
+            if listed {
+                self.file_rows(parent, file_depth, out);
+            }
         }
+        if out.len() >= MAX_ROWS {
+            self.truncated = true;
+        }
+    }
+
+    /// A folder's own files, read on demand.
+    fn file_rows(&mut self, parent: &DirView, depth: i32, out: &mut Vec<TreeRow>) {
+        let id = parent.id;
+        if !self.folder_files.contains_key(&id) {
+            self.load_files(parent);
+        }
+        let sep = if parent.path.contains('\\') { '\\' } else { '/' };
+        match self.folder_files.get(&id) {
+            Some(FolderFiles::Ready(files, more, more_size)) => {
+                for (name, size) in files {
+                    if out.len() >= MAX_ROWS {
+                        self.truncated = true;
+                        return;
+                    }
+                    let share = ratio(*size, parent.size);
+                    out.push(TreeRow {
+                        id: -1,
+                        name: ss(name),
+                        path: ss(format!("{}{sep}{name}", parent.path.trim_end_matches(sep))),
+                        depth,
+                        size: ss(bytes(*size)),
+                        share: ss(pct(share, 1)),
+                        files: SharedString::new(),
+                        bar: (share / 100.0) as f32,
+                        expandable: false,
+                        open: false,
+                        can_zoom: false,
+                        incomplete: false,
+                        kind: 2,
+                    });
+                }
+                if *more > 0 && out.len() < MAX_ROWS {
+                    let n = int(*more);
+                    let b = bytes(*more_size);
+                    out.push(note_row(
+                        depth,
+                        tr!(
+                            format!("…and {n} smaller files ({b})"),
+                            format!("…et {n}\u{a0}fichiers plus petits ({b})")
+                        ),
+                    ));
+                }
+            }
+            Some(FolderFiles::Failed) => out.push(note_row(
+                depth,
+                tr!(
+                    "The files of this folder couldn't be read.",
+                    "Les fichiers de ce dossier n'ont pas pu être lus."
+                )
+                .to_owned(),
+            )),
+            _ => out.push(note_row(depth, tr!("Reading the files…", "Lecture des fichiers…").to_owned())),
+        }
+    }
+
+    /// Reads a folder's files in the background, then redraws.
+    fn load_files(&mut self, folder: &DirView) {
+        let id = folder.id;
+        if mock::enabled() {
+            self.folder_files.insert(id, mock_admin::folder_files(folder));
+            return;
+        }
+        self.folder_files.insert(id, FolderFiles::Loading);
+        let path = folder.path.clone();
+        let _ = std::thread::Builder::new()
+            .name("vigil-folder-files".into())
+            .spawn(move || {
+                let files = read_files(&path);
+                let _ = slint::invoke_from_event_loop(move || {
+                    with(|p| {
+                        p.folder_files.insert(id, files);
+                        p.redraw();
+                    });
+                });
+            });
+    }
+
+    /// Opens the focused folder's tree as far as the list allows, the
+    /// biggest folders first (a whole drive has hundreds of thousands).
+    fn expand_all(&mut self) {
+        self.expanded.clear();
+        self.files_open.clear();
+        let files_rows = |d: &DirView, show: bool| -> usize {
+            if show && has_files(d) {
+                (d.own_files as usize).clamp(1, FILES_SHOWN) + 1
+            } else {
+                usize::from(has_files(d))
+            }
+        };
+        let Some(focus) = self.ancestors(self.focus).last().cloned() else {
+            return;
+        };
+        let show = self.show_files;
+        let mut rows = self.children(focus.id).len() + files_rows(&focus, show);
+        let mut queue = std::collections::VecDeque::from([focus.id]);
+        while let Some(id) = queue.pop_front() {
+            for c in self.children(id) {
+                if !c.has_children && !(show && has_files(&c)) {
+                    continue;
+                }
+                let add = self.children(c.id).len() + files_rows(&c, show);
+                if rows + add > MAX_ROWS {
+                    continue;
+                }
+                rows += add;
+                self.expanded.insert(c.id);
+                queue.push_back(c.id);
+            }
+        }
+        self.redraw();
+    }
+
+    fn collapse_all(&mut self) {
+        self.expanded.clear();
+        self.files_open.clear();
+        self.redraw();
+    }
+
+    fn toggle_files(&mut self, id: u32) {
+        if !self.files_open.remove(&id) {
+            self.files_open.insert(id);
+        }
+        self.redraw();
     }
 
     fn toggle(&mut self, id: u32) {
@@ -470,6 +659,7 @@ impl Page {
     fn focus_on(&mut self, id: u32) {
         self.focus = id;
         self.expanded.clear();
+        self.files_open.clear();
         self.redraw();
     }
 
@@ -799,6 +989,70 @@ impl Page {
     }
 }
 
+/// Files sit directly in the folder (a size without a count still means files).
+fn has_files(d: &DirView) -> bool {
+    d.own_files > 0 || d.own_size > 0
+}
+
+/// A line of text in the tree (reading, a note).
+fn note_row(depth: i32, text: String) -> TreeRow {
+    TreeRow {
+        id: -1,
+        name: ss(text),
+        path: SharedString::new(),
+        depth,
+        size: SharedString::new(),
+        share: SharedString::new(),
+        files: SharedString::new(),
+        bar: 0.0,
+        expandable: false,
+        open: false,
+        can_zoom: false,
+        incomplete: false,
+        kind: 3,
+    }
+}
+
+/// The panels' layout (the largest files shown, their width), kept between
+/// runs in a tiny file of its own.
+fn layout_file() -> Option<std::path::PathBuf> {
+    crate::platform::data_dir().map(|d| d.join("native-storage.txt"))
+}
+
+fn load_layout(ui: &AppWindow) {
+    let page = ui.global::<StoragePage>();
+    let Some(text) = layout_file().and_then(|f| std::fs::read_to_string(f).ok()) else {
+        return;
+    };
+    for line in text.lines() {
+        match line.split_once('=') {
+            Some(("files_shown", v)) => page.set_files_shown(v.trim() != "false"),
+            Some(("files_width", v)) => {
+                if let Ok(w) = v.trim().parse::<f32>() {
+                    page.set_files_w(w);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn save_layout(ui: &AppWindow) {
+    let page = ui.global::<StoragePage>();
+    let Some(f) = layout_file() else { return };
+    if let Some(dir) = f.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(
+        f,
+        format!(
+            "files_shown={}\nfiles_width={}\n",
+            page.get_files_shown(),
+            page.get_files_w().round()
+        ),
+    );
+}
+
 fn home() -> String {
     std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
@@ -817,6 +1071,10 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
             summary: None,
             focus: 0,
             expanded: HashSet::new(),
+            show_files: false,
+            files_open: HashSet::new(),
+            folder_files: HashMap::new(),
+            truncated: false,
             cache: HashMap::new(),
             largest: Vec::new(),
             mock_tree: None,
@@ -831,6 +1089,15 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
         })
     });
     let page = ui.global::<StoragePage>();
+    load_layout(ui);
+    page.on_layout_changed({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                save_layout(&ui);
+            }
+        }
+    });
     page.on_tab_changed(|_| {
         with(|p| p.redraw());
     });
@@ -861,6 +1128,22 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     });
     page.on_toggle(|id| {
         with(|p| p.toggle(id.max(0) as u32));
+    });
+    page.on_toggle_files(|id| {
+        with(|p| p.toggle_files(id.max(0) as u32));
+    });
+    page.on_expand_all(|| {
+        with(|p| p.expand_all());
+    });
+    page.on_collapse_all(|| {
+        with(|p| p.collapse_all());
+    });
+    page.on_show_files_changed(|on| {
+        with(|p| {
+            p.show_files = on;
+            p.files_open.clear();
+            p.redraw();
+        });
     });
     page.on_reveal(|path| {
         if !mock::enabled() {

@@ -1007,7 +1007,7 @@ pub fn volumes() -> Vec<VolumeInfo> {
 
 pub fn largest_files() -> Vec<FileEntry> {
     let gb = |v: f64| (v * GB as f64) as u64;
-    vec![
+    let list = vec![
         FileEntry {
             size: gb(21.5),
             path: r"C:\Users\alex\AppData\Local\Docker\wsl\disk\docker_data.vhdx".into(),
@@ -1032,7 +1032,37 @@ pub fn largest_files() -> Vec<FileEntry> {
             size: gb(0.9),
             path: r"C:\Users\alex\source\repos\ClientPortal\db\backup.bak".into(),
         },
-    ]
+    ];
+    // Then smaller ones, as a real drive has (the list shows 25).
+    let more = [
+        r"C:\Users\alex\Downloads\VisualStudioSetup.exe",
+        r"C:\Users\alex\AppData\Local\Temp\wsl-crashes\crash-1797191069.dmp",
+        r"C:\Program Files\Docker\Docker\resources\docker-desktop.iso",
+        r"C:\Program Files\WSL\system.vhd",
+        r"C:\Users\alex\Videos\demo-sprint-42.mp4",
+        r"C:\Users\alex\AppData\Local\JetBrains\Toolbox\cache\download\rider.exe",
+        r"C:\Users\alex\OneDrive\Archives\photos-2025.zip",
+        r"C:\Windows\Installer\9f2a1.msp",
+        r"C:\Users\alex\AppData\Local\Microsoft\Teams\cache.db",
+        r"C:\Users\alex\Downloads\ubuntu-24.04-desktop-amd64.iso",
+        r"C:\Users\alex\source\repos\ClientPortal\node_modules.zip",
+        r"C:\ProgramData\Package Cache\dotnet-sdk-9.0.100.exe",
+        r"C:\Users\alex\AppData\Roaming\Slack\IndexedDB\data.ldb",
+        r"C:\Users\alex\Documents\Exports\export-2026-11.csv",
+        r"C:\Windows\SoftwareDistribution\Download\windows11.0-kb5046617.msu",
+        r"C:\Users\alex\AppData\Local\Google\Chrome\User Data\Default\History",
+        r"C:\Users\alex\Pictures\scans\contrat-signe.pdf",
+        r"C:\Users\alex\AppData\Local\NuGet\v3-cache\packages.bin",
+        r"C:\Users\alex\Music\podcast-episode-12.mp3",
+    ];
+    let mut list = list;
+    for (i, path) in more.iter().enumerate() {
+        list.push(FileEntry {
+            size: gb(0.8 - i as f64 * 0.03),
+            path: (*path).into(),
+        });
+    }
+    list
 }
 
 /// A clean-up target as shown (the engine's type keeps its rules private).
@@ -1327,4 +1357,25 @@ pub fn inventory() -> Inventory {
             },
         ],
     }
+}
+
+/// The files directly in a folder of the simulated drive (Storage, "Show
+/// files"): plausible names, sizes adding up to the folder's own size.
+pub fn folder_files(folder: &DirView) -> crate::storage::FolderFiles {
+    const NAMES: [&str; 12] = [
+        "setup-backup.zip", "video-2026-11-04.mp4", "export.csv", "report-final.pdf",
+        "notes.docx", "photo-0412.jpg", "build.log", "dump.bin", "archive.7z",
+        "presentation.pptx", "data.sqlite", "readme.txt",
+    ];
+    let n = (folder.own_files as usize).max(3);
+    // Sizes halving from the biggest: the first file holds about half.
+    let shown = n.min(8);
+    let mut left = folder.own_size.max(n as u64 * 37_000_000);
+    let mut files = Vec::new();
+    for i in 0..shown {
+        let size = if i + 1 == n { left } else { left / 2 };
+        left -= size;
+        files.push((NAMES[(i + folder.id as usize) % NAMES.len()].to_string(), size));
+    }
+    crate::storage::FolderFiles::Ready(files, (n - shown) as u64, left)
 }
