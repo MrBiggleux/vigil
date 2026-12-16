@@ -1264,3 +1264,12 @@ msgstr "Accès à distance"
 
 msgid "Details"
 msgstr "Détails"
+
+msgid "Expand all"
+msgstr "Tout déplier"
+
+msgid "Collapse all"
+msgstr "Tout replier"
+
+msgid "Show files"
+msgstr "Afficher les fichiers"
