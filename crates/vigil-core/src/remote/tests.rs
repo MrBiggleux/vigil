@@ -21,8 +21,8 @@ fn ms(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> u64 {
 
 #[test]
 fn teamviewer_log() {
-    let text = "123456789\tJean Dupont\t01-12-2026 10:42:10\t01-12-2026 11:05:33\tsylvain\tRemoteControl\t{a1b2}\n\
-                987654321\t\t02-12-2026 08:00:00\t02-12-2026 08:01:00\tsylvain\tFileTransfer\t{c3d4}\n\
+    let text = "123456789\tJean Dupont\t01-12-2026 10:42:10\t01-12-2026 11:05:33\talex\tRemoteControl\t{a1b2}\n\
+                987654321\t\t02-12-2026 08:00:00\t02-12-2026 08:01:00\talex\tFileTransfer\t{c3d4}\n\
                 garbage line\n";
     let p = parse_teamviewer(text, &utc);
     assert_eq!(p.len(), 2);
@@ -30,7 +30,7 @@ fn teamviewer_log() {
     assert_eq!(p[0].who.as_deref(), Some("Jean Dupont (ID 123 456 789)"));
     assert_eq!(p[0].started_ms, ms(2026, 12, 1, 10, 42, 10));
     assert_eq!(p[0].ended_ms, Some(ms(2026, 12, 1, 11, 5, 33)));
-    assert_eq!(p[0].account.as_deref(), Some("sylvain"));
+    assert_eq!(p[0].account.as_deref(), Some("alex"));
     assert_eq!(p[0].kind, SessionKind::Control);
     assert_eq!(p[1].who.as_deref(), Some("ID 987 654 321"));
     assert_eq!(p[1].kind, SessionKind::FileTransfer);
@@ -56,7 +56,7 @@ fn anydesk_trace() {
 
 fn lsm(id: u32, at: &str, session: u32, address: &str) -> String {
     format!(
-        "<Event xmlns='x'><System><Provider Name='Microsoft-Windows-TerminalServices-LocalSessionManager'/><EventID>{id}</EventID><TimeCreated SystemTime='{at}'/></System><UserData><EventXML xmlns='Event_NS'><User>PC\\sylvain</User><SessionID>{session}</SessionID><Address>{address}</Address></EventXML></UserData></Event>"
+        "<Event xmlns='x'><System><Provider Name='Microsoft-Windows-TerminalServices-LocalSessionManager'/><EventID>{id}</EventID><TimeCreated SystemTime='{at}'/></System><UserData><EventXML xmlns='Event_NS'><User>PC\\alex</User><SessionID>{session}</SessionID><Address>{address}</Address></EventXML></UserData></Event>"
     )
 }
 
@@ -73,7 +73,7 @@ fn rdp_log() {
     let p = parse_rdp(&xml);
     assert_eq!(p.len(), 2);
     assert_eq!(p[0].from.as_deref(), Some("192.168.1.20"));
-    assert_eq!(p[0].account.as_deref(), Some("PC\\sylvain"));
+    assert_eq!(p[0].account.as_deref(), Some("PC\\alex"));
     assert_eq!(p[0].ended_ms, Some(ms(2026, 12, 1, 10, 30, 0)));
     assert_eq!(p[1].from.as_deref(), Some("10.0.0.5"));
     assert_eq!(p[1].ended_ms, None, "still connected");
@@ -129,7 +129,7 @@ fn live_from_sessions() {
     let sessions = [
         WinSession {
             id: 1,
-            user: "sylvain".into(),
+            user: "alex".into(),
             rdp: false,
             active: true,
             ..Default::default()

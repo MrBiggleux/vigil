@@ -1,6 +1,7 @@
 {
   "name": "vigil",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "version": "0.3.0",
   "type": "module",
   "scripts": {

@@ -51,7 +51,7 @@ VIAddVersionKey /LANG=0 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=0 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=0 "FileDescription" "${APP} Setup"
 VIAddVersionKey /LANG=0 "CompanyName" "${PUBLISHER}"
-VIAddVersionKey /LANG=0 "LegalCopyright" "Copyright (c) 2026 ${PUBLISHER}. MIT License."
+VIAddVersionKey /LANG=0 "LegalCopyright" "Copyright (c) 2026 ${PUBLISHER}. GNU GPL v3 or later."
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -96,6 +96,7 @@ Section "!$(SecApp)" SEC_APP
   !insertmacro StopVigil
   SetOutPath "$INSTDIR"
   File "/oname=${APP_EXE}" "${EXE}"
+  File "/oname=LICENSE.txt" "..\..\LICENSE"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${APP_EXE}"
 
@@ -140,6 +141,7 @@ FunctionEnd
 Section "Uninstall"
   !insertmacro StopVigil
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP}.lnk"

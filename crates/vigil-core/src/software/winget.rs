@@ -1,10 +1,10 @@
-//! Source winget : le gestionnaire de paquets officiel de Windows.
+//! winget source: Windows' official package manager.
 //!
-//! winget n'offre toujours pas de sortie machine pour `list` / `upgrade` : il
-//! produit un tableau à colonnes de largeur fixe, localisé selon la langue du
-//! système. Le découpage générique vit dans [`super::table`] ; ce fichier ne
-//! garde que ce qui est propre à winget — le nom de ses colonnes dans chaque
-//! langue, ses valeurs « inconnu », et ses arguments de ligne de commande.
+//! winget still has no machine output for `list` / `upgrade`: it prints a table
+//! with fixed-width columns, localised in the system's language. The generic
+//! splitting lives in [`super::table`]; this file only keeps what is specific
+//! to winget: its column names in each language, its "unknown" values, and its
+//! command-line arguments.
 
 use super::proc;
 use super::table;
@@ -12,18 +12,18 @@ use super::{DetailField, Package, PackageSource, WINGET};
 
 pub struct WingetSource;
 
-/// Noms d'en-têtes reconnus (minuscules), anglais et français.
+/// Recognised header names (lower case), English and French.
 const HDR_NAME: &[&str] = &["name", "nom"];
 const HDR_ID: &[&str] = &["id"];
 const HDR_VERSION: &[&str] = &["version"];
 const HDR_AVAILABLE: &[&str] = &["available", "disponible"];
 const HDR_SOURCE: &[&str] = &["source"];
 
-/// Valeurs de version considérées comme « inconnues ».
+/// Version values treated as "unknown".
 const UNKNOWN_VERSIONS: &[&str] = &["unknown", "inconnu", "inconnue", "<", "-", ""];
 
-/// Arguments passés à toutes les lectures : jamais de question posée à
-/// l'utilisateur dans un processus qu'il ne voit pas.
+/// Arguments passed to every read: never ask the user a question in a process
+/// they cannot see.
 const QUIET: &[&str] = &["--disable-interactivity", "--accept-source-agreements"];
 
 impl PackageSource for WingetSource {
@@ -59,9 +59,8 @@ impl PackageSource for WingetSource {
         Ok(parse_versions(&run(&args)?))
     }
 
-    /// Note : certains installeurs déclenchent une élévation UAC — c'est
-    /// winget qui la gère, Ressac n'a pas besoin d'être lancé en
-    /// administrateur (cf. lot 3 pour la détection en amont).
+    /// Note: some installers trigger a UAC elevation. winget handles it;
+    /// Vigil doesn't need to run as administrator.
     fn upgrade(
         &self,
         id: &str,
@@ -92,10 +91,10 @@ fn run(args: &[&str]) -> Result<String, String> {
 // Parsing
 // ---------------------------------------------------------------------------
 
-/// Convertit le tableau de `winget list` / `winget upgrade` en paquets.
+/// Converts the table of `winget list` / `winget upgrade` into packages.
 pub fn parse_table(raw: &str) -> Vec<Package> {
     let Some(t) = table::parse(raw) else {
-        return Vec::new(); // pas de tableau : « aucune mise à jour »
+        return Vec::new(); // no table: "no update available"
     };
 
     let (Some(i_name), Some(i_id)) = (t.column(HDR_NAME), t.column(HDR_ID)) else {
@@ -110,13 +109,13 @@ pub fn parse_table(raw: &str) -> Vec<Package> {
         let Some(id) = t.cell(row, Some(i_id)) else {
             continue;
         };
-        // Une vraie ligne de données a un ID sans espace ; les phrases de
-        // pied de tableau qui débordent sur plusieurs colonnes n'en ont pas.
+        // A real data line has an ID without a space; the sentences of a table
+        // footer that overflow across several columns do not.
         if id.contains(' ') {
             continue;
         }
-        // Répétition d'en-tête (winget affiche parfois un second tableau
-        // pour les paquets épinglés).
+        // Repeated header (winget sometimes prints a second table for pinned
+        // packages).
         if HDR_ID.contains(&id.to_lowercase().as_str()) {
             continue;
         }
@@ -134,8 +133,8 @@ pub fn parse_table(raw: &str) -> Vec<Package> {
             installed_version: version(i_version),
             available_version: version(i_available),
             source: t.cell(row, i_source).map(String::from),
-            // winget ne donne pas l'éditeur dans la liste (seulement dans
-            // `show`, une requête par paquet — bien trop coûteux ici).
+            // winget doesn't give the publisher in the list (only in `show`,
+            // one request per package: far too costly here).
             publisher: None,
             can_upgrade: true,
         });
@@ -143,7 +142,7 @@ pub fn parse_table(raw: &str) -> Vec<Package> {
     packages
 }
 
-/// Parse la sortie de `winget show --versions` (colonne unique « Version »).
+/// Parses the output of `winget show --versions` (a single "Version" column).
 pub fn parse_versions(raw: &str) -> Vec<String> {
     let lines: Vec<&str> = raw.lines().map(|l| l.trim_end_matches('\r')).collect();
     let Some(hi) = lines.iter().enumerate().position(|(i, _)| {
@@ -152,7 +151,7 @@ pub fn parse_versions(raw: &str) -> Vec<String> {
             .map(|next| {
                 let t = next.trim();
                 t.len() >= 3 && t.chars().all(|c| c == '-')
-            }) // ce tableau-ci n'a qu'une colonne étroite (« Version »)
+            }) // this table has a single narrow column ("Version")
             .unwrap_or(false)
     }) else {
         return Vec::new();
@@ -165,9 +164,9 @@ pub fn parse_versions(raw: &str) -> Vec<String> {
         .collect()
 }
 
-/// Parse la sortie de `winget show` en paires libellé/valeur.
+/// Parses the output of `winget show` into label/value pairs.
 ///
-/// Format observé :
+/// Format observed (on a French system):
 /// ```text
 /// Trouvé Mozilla Firefox [Mozilla.Firefox]
 /// Version : 128.0.2
@@ -177,9 +176,8 @@ pub fn parse_versions(raw: &str) -> Vec<String> {
 ///   Type : exe
 /// ```
 ///
-/// Les libellés étant localisés, on ne cherche pas à les mapper : le
-/// frontend affiche les paires telles quelles et y repère les URLs par
-/// heuristique.
+/// The labels are localised, so we don't try to map them: the frontend shows
+/// the pairs as they are and finds the URLs in them by heuristics.
 pub fn parse_details(raw: &str) -> Vec<DetailField> {
     let mut fields: Vec<DetailField> = Vec::new();
     let mut section: Option<String> = None;
@@ -191,7 +189,7 @@ pub fn parse_details(raw: &str) -> Vec<DetailField> {
         let indent = line.len() - line.trim_start().len();
         let trimmed = line.trim();
 
-        // Ligne « Trouvé <nom> [<id>] » : déjà connue, on saute.
+        // "Found <name> [<id>]" line: already known, skipped.
         if trimmed.ends_with(']') && trimmed.contains('[') && !trimmed.contains(':') {
             continue;
         }
@@ -199,8 +197,8 @@ pub fn parse_details(raw: &str) -> Vec<DetailField> {
         let parsed_field = trimmed.find(':').and_then(|pos| {
             let label = trimmed[..pos].trim();
             let value = trimmed[pos + 1..].trim();
-            // Garde-fous : un « libellé » contenant '/' ou trop long est en
-            // réalité du texte libre (URL seule, phrase de description…).
+            // Safeguards: a "label" that contains '/' or is too long is really
+            // free text (a URL alone, a sentence of the description…).
             let is_label = !label.is_empty()
                 && !label.contains('/')
                 && !label.eq_ignore_ascii_case("http")
@@ -211,7 +209,7 @@ pub fn parse_details(raw: &str) -> Vec<DetailField> {
 
         match parsed_field {
             Some((label, value)) if value.is_empty() => {
-                // En-tête de sous-section (ex. « Programme d'installation : »)
+                // Sub-section header (e.g. "Installer:")
                 section = Some(label);
             }
             Some((label, value)) => {
@@ -230,7 +228,7 @@ pub fn parse_details(raw: &str) -> Vec<DetailField> {
                 });
             }
             None => {
-                // Ligne de continuation (description multi-lignes)
+                // Continuation line (multi-line description)
                 if let Some(last) = fields.last_mut() {
                     if !last.value.is_empty() {
                         last.value.push('\n');
@@ -270,32 +268,32 @@ Un outil interne          ARP\\Machine\\X64\\OutilXYZ    Unknown
 ";
 
     #[test]
-    fn parse_tableau_anglais() {
+    fn parses_english_table() {
         let pkgs = parse_table(SAMPLE_EN_UPGRADE);
-        assert_eq!(pkgs.len(), 3, "le pied de tableau doit être filtré");
+        assert_eq!(pkgs.len(), 3, "the table footer must be filtered out");
         assert_eq!(pkgs[0].id, "Mozilla.Firefox");
         assert_eq!(pkgs[0].installed_version.as_deref(), Some("127.0"));
         assert_eq!(pkgs[0].available_version.as_deref(), Some("128.0.2"));
         assert_eq!(pkgs[0].source.as_deref(), Some("winget"));
-        // Nouveau depuis le multi-source : le gestionnaire est porté par le
-        // paquet, et la clé est préfixée.
+        // New since multi-source: the package carries its manager, and the key
+        // is prefixed.
         assert_eq!(pkgs[0].manager, "winget");
         assert_eq!(pkgs[0].key(), "winget:Mozilla.Firefox");
         assert!(pkgs[0].can_upgrade);
     }
 
     #[test]
-    fn parse_tableau_francais() {
+    fn parses_french_table() {
         let pkgs = parse_table(SAMPLE_FR_LIST);
         assert_eq!(pkgs.len(), 3);
         assert_eq!(pkgs[1].name, "Paint.NET");
         assert_eq!(pkgs[1].available_version, None);
-        // Version « Unknown » normalisée en None
+        // "Unknown" version normalised to None
         assert_eq!(pkgs[2].installed_version, None);
     }
 
-    /// Régression v0.5.1, reprise ici pour vérifier la chaîne complète
-    /// (découpage générique + filtres winget), pas seulement le parseur.
+    /// Regression v0.5.1, repeated here to check the whole chain (generic
+    /// splitting + winget filters), not only the parser.
     const SAMPLE_FR_FOOTER_OVERFLOW: &str = "\
 Nom                       ID                          Version      Disponible   Source
 ----------------------------------------------------------------------------------------
@@ -304,7 +302,7 @@ Mozilla Firefox           Mozilla.Firefox             127.0        128.0.2      
 ";
 
     #[test]
-    fn pied_de_tableau_francais_ne_devient_pas_une_application() {
+    fn french_footer_does_not_become_an_app() {
         let pkgs = parse_table(SAMPLE_FR_FOOTER_OVERFLOW);
         assert_eq!(pkgs.len(), 1);
         assert_eq!(pkgs[0].id, "Mozilla.Firefox");
@@ -323,7 +321,7 @@ Programme d'installation :
 ";
 
     #[test]
-    fn parse_details_francais() {
+    fn parses_french_details() {
         let fields = parse_details(SAMPLE_FR_SHOW);
         let get = |label: &str| {
             fields
@@ -356,7 +354,7 @@ Version
 ";
 
     #[test]
-    fn parse_liste_des_versions() {
+    fn parses_version_list() {
         assert_eq!(
             parse_versions(SAMPLE_VERSIONS),
             vec!["8.0.4800", "7.40.3800", "7.35.3700"]
@@ -364,7 +362,7 @@ Version
     }
 
     #[test]
-    fn sortie_vide_donne_liste_vide() {
+    fn empty_output_gives_empty_list() {
         assert!(parse_table("").is_empty());
         assert!(parse_table("No installed package found matching input criteria.").is_empty());
         assert!(parse_versions("").is_empty());

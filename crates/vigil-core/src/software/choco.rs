@@ -1,30 +1,29 @@
-//! Source Chocolatey.
+//! Chocolatey source.
 //!
-//! Contrairement à winget, Chocolatey a une vraie sortie machine : `-r`
-//! (`--limit-output`) produit des lignes séparées par des `|`, sans en-tête ni
-//! décoration. Pas de tableau à colonnes fixes à deviner ici.
+//! Unlike winget, Chocolatey has real machine output: `-r`
+//! (`--limit-output`) prints lines separated by `|`, with no header or
+//! decoration. No fixed-width table to guess here.
 //!
-//! ## Pièges de version de la CLI
+//! ## CLI version pitfalls
 //!
-//! Chocolatey 2.0 a **inversé le sens de `list`** : la commande ne renvoie
-//! plus que les paquets installés localement, et `--local-only` / `-lo` a été
-//! retiré (l'employer provoque une erreur franche). C'est désormais `search`
-//! qui interroge le dépôt distant. Le code ci-dessous vise donc Chocolatey
-//! 2.0+, ce qui est raisonnable en 2026 — la 2.0 date de 2023.
+//! Chocolatey 2.0 **reversed the meaning of `list`**: the command now only
+//! returns locally installed packages, and `--local-only` / `-lo` was removed
+//! (using it is an outright error). `search` is now what queries the remote
+//! repository. The code below therefore targets Chocolatey 2.0+, which is
+//! reasonable in 2026: 2.0 dates from 2023.
 //!
-//! `--include-headers` n'est PAS utilisé : il n'existe qu'à partir de la
-//! 2.5.0 et ferait échouer les versions antérieures. On filtre plutôt une
-//! éventuelle ligne d'en-tête à la lecture.
+//! `--include-headers` is NOT used: it only exists since 2.5.0 and would make
+//! earlier versions fail. A possible header line is filtered out when reading
+//! instead.
 
 use super::proc;
 use super::{DetailField, Package, PackageSource, CHOCO};
 
 pub struct ChocoSource;
 
-/// Sortie machine, sans couleur. Les séquences ANSI survivraient au nettoyage
-/// des caractères de contrôle (seul l'échappement lui-même est un caractère
-/// de contrôle, pas le `[32m` qui suit) et s'afficheraient telles quelles
-/// dans la ligne de progression.
+/// Machine output, without colour. ANSI sequences would survive the removal of
+/// control characters (only the escape itself is a control character, not the
+/// `[32m` that follows) and would show up as is in the progress line.
 const QUIET: &[&str] = &["--limit-output", "--no-color"];
 
 impl PackageSource for ChocoSource {
@@ -32,13 +31,13 @@ impl PackageSource for ChocoSource {
         CHOCO
     }
 
-    /// Exige Chocolatey **2.0 ou plus**.
+    /// Requires Chocolatey **2.0 or later**.
     ///
-    /// Ce n'est pas de la coquetterie : en 1.x, `choco list` interroge le
-    /// dépôt DISTANT. Sur une telle machine, `installed()` rendrait les
-    /// milliers de paquets du catalogue comme s'ils étaient installés — et ils
-    /// partiraient en fusion, en cache disque et en notifications. Mieux vaut
-    /// ignorer la source que produire un inventaire faux.
+    /// This is not fussiness: in 1.x, `choco list` queries the REMOTE
+    /// repository. On such a machine, `installed()` would return the thousands
+    /// of packages of the catalogue as if they were installed, and they would
+    /// go on to merging, the disk cache and notifications. Better to ignore the
+    /// source than to produce a wrong inventory.
     fn is_available(&self) -> bool {
         proc::capture("choco", &["--version"])
             .ok()
@@ -56,19 +55,19 @@ impl PackageSource for ChocoSource {
     fn upgradable(&self) -> Result<Vec<Package>, String> {
         let mut args = vec!["outdated"];
         args.extend_from_slice(QUIET);
-        // `--ignore-unfound` : un paquet installé depuis une source qui n'est
-        // plus configurée ne doit pas faire échouer toute la commande.
+        // `--ignore-unfound`: a package installed from a source that is no
+        // longer configured must not make the whole command fail.
         args.push("--ignore-unfound");
         Ok(parse_outdated(&run(&args)?))
     }
 
     fn details(&self, id: &str) -> Result<Vec<DetailField>, String> {
-        // Sans `-r` : on veut ici la fiche lisible, pas la ligne machine.
+        // Without `-r`: here we want the readable sheet, not the machine line.
         Ok(parse_info(&run(&["info", id, "--no-color"])?))
     }
 
     fn versions(&self, id: &str) -> Result<Vec<String>, String> {
-        // `search` et non `list` : depuis la 2.0, `list` est local uniquement.
+        // `search`, not `list`: since 2.0, `list` is local only.
         let mut args = vec!["search", id, "--exact", "--all-versions"];
         args.extend_from_slice(QUIET);
         Ok(parse_versions(&run(&args)?))
@@ -85,8 +84,8 @@ impl PackageSource for ChocoSource {
             args.push("--version");
             args.push(v);
         }
-        // Pas de `--limit-output` ici : on VEUT le détail, c'est lui qui
-        // alimente la ligne de progression.
+        // No `--limit-output` here: we WANT the detail, it is what feeds the
+        // progress line.
         proc::stream("choco", &args, on_line)
     }
 }
@@ -104,7 +103,7 @@ fn run(args: &[&str]) -> Result<String, String> {
 // Parsing
 // ---------------------------------------------------------------------------
 
-/// Numéro de version majeur, lu sur la première ligne de `choco --version`.
+/// Major version number, read from the first line of `choco --version`.
 fn major_version(out: &str) -> Option<u32> {
     out.lines()
         .find(|l| !l.trim().is_empty())?
@@ -115,8 +114,8 @@ fn major_version(out: &str) -> Option<u32> {
         .ok()
 }
 
-/// Une ligne d'en-tête éventuelle (`--include-headers` d'une version récente,
-/// ou une configuration locale qui l'active).
+/// A possible header line (`--include-headers` of a recent version, or a local
+/// configuration that turns it on).
 fn is_header(first_field: &str) -> bool {
     matches!(
         first_field.to_lowercase().as_str(),
@@ -124,34 +123,32 @@ fn is_header(first_field: &str) -> bool {
     )
 }
 
-/// Découpe une ligne machine en champs, ou `None` si ce n'en est pas une.
+/// Splits a machine line into fields, or `None` if it isn't one.
 fn fields(line: &str) -> Option<Vec<&str>> {
     let line = line.trim();
     if line.is_empty() || !line.contains('|') {
         return None;
     }
     let parts: Vec<&str> = line.split('|').map(str::trim).collect();
-    // Un identifiant de paquet Chocolatey ne contient JAMAIS d'espace. Toute
-    // ligne à pipes dont le premier champ en contient est de la prose — un
-    // message d'aide, un en-tête descriptif, un texte localisé — et non des
-    // données. Sans ce filtre elle deviendrait une application fantôme, comme
-    // les pieds de tableau de winget avant leur correctif.
+    // A Chocolatey package identifier NEVER contains a space. Any line with
+    // pipes whose first field has one is prose (a help message, a descriptive
+    // header, a localised text), not data. Without this filter it would become
+    // a ghost app, like winget's table footers before their fix.
     if parts[0].is_empty() || parts[0].contains(' ') || is_header(parts[0]) {
         return None;
     }
     Some(parts)
 }
 
-/// Parse `choco list -r` / `choco search … -r` : `nom|version`.
+/// Parses `choco list -r` / `choco search … -r`: `name|version`.
 pub fn parse_list(raw: &str) -> Vec<Package> {
     raw.lines()
         .filter_map(fields)
         .filter(|f| f.len() >= 2)
         .map(|f| Package {
-            // Chocolatey n'expose pas de nom d'affichage dans sa sortie
-            // machine — seulement l'identifiant du paquet. Aller chercher le
-            // titre demanderait un `choco info` PAR paquet : plusieurs
-            // dizaines d'appels réseau pour un libellé.
+            // Chocolatey gives no display name in its machine output, only the
+            // package identifier. Fetching the title would take one `choco info`
+            // PER package: dozens of network calls for a label.
             name: f[0].to_string(),
             id: f[0].to_string(),
             manager: CHOCO.to_string(),
@@ -164,13 +161,13 @@ pub fn parse_list(raw: &str) -> Vec<Package> {
         .collect()
 }
 
-/// Parse `choco outdated -r` : `nom|installée|disponible|épinglé`.
+/// Parses `choco outdated -r`: `name|installed|available|pinned`.
 pub fn parse_outdated(raw: &str) -> Vec<Package> {
     raw.lines()
         .filter_map(fields)
         .filter(|f| f.len() >= 3)
-        // Un paquet épinglé par l'utilisateur dans Chocolatey ne doit pas être
-        // présenté comme à mettre à jour : c'est un choix délibéré de sa part.
+        // A package the user pinned in Chocolatey must not be presented as
+        // having an update: it is a deliberate choice.
         .filter(|f| {
             f.get(3)
                 .map(|p| !p.eq_ignore_ascii_case("true"))
@@ -189,11 +186,11 @@ pub fn parse_outdated(raw: &str) -> Vec<Package> {
         .collect()
 }
 
-/// Parse `choco search <id> --all-versions -r` : ne garde que les versions.
+/// Parses `choco search <id> --all-versions -r`: keeps only the versions.
 ///
-/// Les doublons sont écartés (plusieurs sources configurées peuvent servir la
-/// même version). L'ordre est celui rendu par Chocolatey : le frontend
-/// retrie de toute façon avec son propre comparateur sémantique.
+/// Duplicates are dropped (several configured sources can serve the same
+/// version). The order is Chocolatey's: the frontend sorts again anyway with
+/// its own semantic comparator.
 pub fn parse_versions(raw: &str) -> Vec<String> {
     let mut versions: Vec<String> = raw
         .lines()
@@ -205,15 +202,15 @@ pub fn parse_versions(raw: &str) -> Vec<String> {
     versions
 }
 
-/// Parse `choco info <id>` en paires libellé/valeur.
+/// Parses `choco info <id>` into label/value pairs.
 ///
-/// La fiche mêle des lignes `Clé : valeur` simples et des lignes qui en
-/// enchaînent plusieurs, séparées par ` | ` :
+/// The sheet mixes simple `Key: value` lines with lines that chain several of
+/// them, separated by ` | `:
 ///
 /// ```text
 ///  Title: Mozilla Firefox | Published: 12/08/2026
 ///  Number of Downloads: 123456 | Downloads for this version: 42
-///  Description: Firefox est un navigateur…
+///  Description: Firefox is a browser…
 /// ```
 pub fn parse_info(raw: &str) -> Vec<DetailField> {
     let mut fields = Vec::new();
@@ -223,8 +220,8 @@ pub fn parse_info(raw: &str) -> Vec<DetailField> {
         if trimmed.is_empty() {
             continue;
         }
-        // Bandeau de version de la CLI, ligne de titre du paquet
-        // (« firefox 129.0.2 [Approved] ») : pas des paires.
+        // The CLI's version banner and the package's title line
+        // ("firefox 129.0.2 [Approved]"): not pairs.
         if !trimmed.contains(':') {
             continue;
         }
@@ -233,9 +230,9 @@ pub fn parse_info(raw: &str) -> Vec<DetailField> {
             let Some(pos) = chunk.find(':') else { continue };
             let label = chunk[..pos].trim();
             let value = chunk[pos + 1..].trim();
-            // Mêmes garde-fous que pour winget : un « libellé » trop long ou
-            // contenant un '/' est en réalité du texte libre (une URL seule,
-            // une phrase de description).
+            // Same safeguards as for winget: a "label" that is too long or
+            // contains a '/' is really free text (a URL alone, a sentence of
+            // the description).
             if label.is_empty()
                 || value.is_empty()
                 || label.contains('/')
@@ -264,7 +261,7 @@ googlechrome|127.0.6533.100
 ";
 
     #[test]
-    fn parse_liste_installee() {
+    fn parses_installed_list() {
         let pkgs = parse_list(LIST);
         assert_eq!(pkgs.len(), 4);
         assert_eq!(pkgs[0].id, "7zip");
@@ -272,8 +269,8 @@ googlechrome|127.0.6533.100
         assert_eq!(pkgs[0].key(), "choco:7zip");
         assert_eq!(pkgs[0].installed_version.as_deref(), Some("24.7.0"));
         assert_eq!(pkgs[0].available_version, None);
-        // Le métapaquet et son `.install` sont bien DEUX paquets Chocolatey
-        // distincts : on ne les fusionne pas d'autorité.
+        // The metapackage and its `.install` really are TWO separate Chocolatey
+        // packages: they are not merged on our own authority.
         assert_eq!(pkgs[1].id, "7zip.install");
     }
 
@@ -284,9 +281,9 @@ vlc|3.0.20|3.0.21|true
 ";
 
     #[test]
-    fn parse_paquets_perimes() {
+    fn parses_outdated_packages() {
         let pkgs = parse_outdated(OUTDATED);
-        assert_eq!(pkgs.len(), 2, "le paquet épinglé doit être écarté");
+        assert_eq!(pkgs.len(), 2, "the pinned package must be left out");
         assert_eq!(pkgs[0].id, "firefox");
         assert_eq!(pkgs[0].installed_version.as_deref(), Some("129.0.2"));
         assert_eq!(pkgs[0].available_version.as_deref(), Some("130.0"));
@@ -294,7 +291,7 @@ vlc|3.0.20|3.0.21|true
     }
 
     #[test]
-    fn en_tete_et_bruit_ignores() {
+    fn header_and_noise_are_ignored() {
         let raw = "\
 Chocolatey v2.3.0
 Name|Version
@@ -307,7 +304,7 @@ firefox|129.0.2
     }
 
     #[test]
-    fn version_majeure_de_la_cli() {
+    fn reads_the_cli_major_version() {
         assert_eq!(major_version("2.3.0\n"), Some(2));
         assert_eq!(major_version("\n1.4.0"), Some(1));
         assert_eq!(major_version("Chocolatey n'est pas reconnu"), None);
@@ -315,8 +312,8 @@ firefox|129.0.2
     }
 
     #[test]
-    fn ligne_de_prose_a_pipes_n_est_pas_un_paquet() {
-        // En-tête descriptif de `choco outdated` : premier champ avec espaces.
+    fn prose_with_pipes_is_not_a_package() {
+        // Descriptive header of `choco outdated`: first field with spaces.
         let raw = "\
 Output is package name|current version|available version|pinned?
 firefox|129.0.2|130.0|false
@@ -327,7 +324,7 @@ firefox|129.0.2|130.0|false
     }
 
     #[test]
-    fn parse_versions_publiees() {
+    fn parses_published_versions() {
         let raw = "\
 firefox|130.0
 firefox|129.0.2
@@ -337,7 +334,7 @@ firefox|129.0.2
     }
 
     #[test]
-    fn sortie_vide_donne_liste_vide() {
+    fn empty_output_gives_empty_list() {
         assert!(parse_list("").is_empty());
         assert!(parse_outdated("").is_empty());
         assert!(parse_list("0 packages installed.").is_empty());
@@ -353,7 +350,7 @@ firefox 130.0 [Approved]
 ";
 
     #[test]
-    fn parse_fiche_info() {
+    fn parses_info_sheet() {
         let f = parse_info(INFO);
         let get = |label: &str| {
             f.iter()
@@ -363,7 +360,7 @@ firefox 130.0 [Approved]
         assert_eq!(get("Title"), Some("Mozilla Firefox"));
         assert_eq!(get("Published"), Some("12/08/2026"));
         assert_eq!(get("Downloads for this version"), Some("42"));
-        // L'URL complète est préservée (découpe au PREMIER ':' du fragment)
+        // The full URL is kept (split at the FIRST ':' of the fragment)
         assert_eq!(
             get("Package Url"),
             Some("https://community.chocolatey.org/packages/firefox")
@@ -372,7 +369,7 @@ firefox 130.0 [Approved]
             get("Description"),
             Some("Firefox est un navigateur web libre.")
         );
-        // La ligne de titre du paquet n'a pas de ':' → pas une paire
+        // The package's title line has no ':' → not a pair
         assert!(!f.iter().any(|d| d.label.contains("[Approved]")));
     }
 }
