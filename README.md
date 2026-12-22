@@ -226,7 +226,7 @@ Pushing a tag `v*` runs `.github/workflows/release.yml` on GitHub's Windows runn
   (the same setting as in Vigil), an optional desktop shortcut, and an entry in *Installed apps*. Updating installs
   over the previous version and keeps the user's choices; uninstalling asks before deleting settings and history.
   Silent install for IT: `Vigil-Setup-<version>.exe /S`.
-- `Vigil-<version>-portable.zip`: `Vigil.exe` alone.
+- `Vigil-<version>-portable.zip`: `Vigil.exe` and its license, nothing to install.
 - `SHA256SUMS.txt`.
 
 The tag must match `[workspace.package] version` in `Cargo.toml`, the version shown in Explorer and
@@ -257,6 +257,9 @@ hot reload.
 ```bash
 cargo test -p vigil-core
 ```
+
+CI (`.github/workflows/ci.yml`) builds and tests the whole workspace on Windows, macOS and Linux, on pull requests
+and on `main`.
 
 The core tests cover formatting, the app catalog, grouping, every insight rule, and the JSON contract with the
 TypeScript types.
@@ -321,4 +324,12 @@ The code includes a few comments marked *React tip*. In short:
 
 ## License
 
-MIT
+Copyright (C) 2026 MrBiggleux
+
+Vigil and Glide are free software: you can redistribute them and/or modify them under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. They come without any warranty.
+
+The interfaces are built with [Slint](https://slint.dev), used under its GPL-3.0 license, so the built
+executables are distributed under GPL-3.0. Versions up to 0.3.0 were released under the MIT License.
+The `vendor/bestiaire` submodule keeps its own license.

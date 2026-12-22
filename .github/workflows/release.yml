@@ -3,7 +3,7 @@ name: Release
 # A tag v* (e.g. v0.2.0) builds the native version for Windows and publishes a
 # GitHub release with:
 #   - Vigil-Setup-<version>.exe     per-user installer, no administrator rights
-#   - Vigil-<version>-portable.zip  Vigil.exe alone, runs from anywhere
+#   - Vigil-<version>-portable.zip  Vigil.exe and its license, runs from anywhere
 #   - SHA256SUMS.txt
 # The tag must match [workspace.package] version in Cargo.toml (it is the
 # version shown in Explorer and in "Installed apps"): bump it, commit, then
@@ -34,12 +34,10 @@ jobs:
       WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Bestiaire kit (private submodule vendor/bestiaire), read with a
-          # fine-grained token limited to that repository (BESTIAIRE_TOKEN).
+          # The Bestiaire kit (public submodule vendor/bestiaire).
           submodules: true
-          token: ${{ secrets.BESTIAIRE_TOKEN }}
 
       - name: Version
         id: version
@@ -58,11 +56,11 @@ jobs:
           "vi=$numeric.0" >> $env:GITHUB_OUTPUT
           "prerelease=$($cargo.Contains('-').ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -99,7 +97,8 @@ jobs:
 
           $portable = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\portable"
           Copy-Item $exe "$portable\Vigil.exe"
-          Compress-Archive -Path "$portable\Vigil.exe" -DestinationPath "$dist\Vigil-$v-portable.zip" -Force
+          Copy-Item LICENSE "$portable\LICENSE.txt"
+          Compress-Archive -Path "$portable\*" -DestinationPath "$dist\Vigil-$v-portable.zip" -Force
 
       - name: Sign the installer
         shell: pwsh
@@ -113,14 +112,14 @@ jobs:
           } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: vigil-${{ steps.version.outputs.version }}-windows
           path: dist/*
 
       - name: GitHub release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: Vigil ${{ steps.version.outputs.version }}
           files: dist/*

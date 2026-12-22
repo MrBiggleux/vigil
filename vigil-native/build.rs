@@ -31,7 +31,7 @@ fn windows_resources() {
         .set("CompanyName", "MrBiggleux")
         .set(
             "LegalCopyright",
-            "Copyright (c) 2026 MrBiggleux. MIT License.",
+            "Copyright (c) 2026 MrBiggleux. GNU GPL v3 or later.",
         )
         .set("OriginalFilename", "vigil-native.exe")
         .set("InternalName", "vigil-native")
