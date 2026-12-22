@@ -1,13 +1,13 @@
-//! Exécution des gestionnaires de paquets en ligne de commande.
+//! Runs command-line package managers.
 //!
-//! Mutualisé entre les sources : winget, Chocolatey et Scoop sont tous des
-//! exécutables qu'on lance, dont on lit la sortie, et qui ne doivent JAMAIS
-//! faire clignoter une fenêtre de console sous le nez de l'utilisateur.
+//! Shared between the sources: winget, Chocolatey and Scoop are all
+//! executables that we start, whose output we read, and which must NEVER make
+//! a console window flash in front of the user.
 //!
-//! Volontairement sans dépendance à Tauri : le suivi de progression passe par
-//! une closure (`on_line`) et non par un `AppHandle`. C'est ce qui permet de
-//! tester tout le module `sources` avec un simple `cargo test`, et à la
-//! couche Tauri de rester le seul endroit qui sait ce qu'est un événement.
+//! Deliberately free of any Tauri dependency: progress goes through a closure
+//! (`on_line`), not an `AppHandle`. That is what makes it possible to test the
+//! whole module with a plain `cargo test`, and keeps the Tauri layer the only
+//! place that knows what an event is.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -22,7 +22,7 @@ fn hide_console(cmd: &mut Command) {
 #[cfg(not(windows))]
 fn hide_console(_cmd: &mut Command) {}
 
-/// Prépare une commande masquée, prête à être lancée.
+/// Prepares a hidden command, ready to be started.
 pub fn command(program: &str, args: &[&str]) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(args);
@@ -30,12 +30,12 @@ pub fn command(program: &str, args: &[&str]) -> Command {
     cmd
 }
 
-/// Lance une commande et retourne sa sortie standard.
+/// Runs a command and returns its standard output.
 ///
-/// Tolérance volontaire sur le code de sortie : winget comme Chocolatey
-/// renvoient un code non nul dans des cas parfaitement normaux (« aucune mise
-/// à jour disponible », par exemple). On n'échoue donc que si la sortie est
-/// vide ET le code non nul — sinon on parse ce qu'on a reçu.
+/// Deliberately tolerant about the exit code: winget and Chocolatey both
+/// return a non-zero code in perfectly normal cases ("no update available",
+/// for example). So this only fails if the output is empty AND the code is
+/// non-zero; otherwise we parse what we got.
 pub fn capture(program: &str, args: &[&str]) -> Result<String, String> {
     let output = command(program, args).output().map_err(|e| {
         crate::tr!(
@@ -56,11 +56,11 @@ pub fn capture(program: &str, args: &[&str]) -> Result<String, String> {
     Ok(stdout)
 }
 
-/// L'exécutable est-il présent sur la machine ?
+/// Is the executable present on the machine?
 ///
-/// Un simple lancement de `<program> <version_arg>` : c'est la seule méthode
-/// fiable multiplateforme (chercher dans le PATH à la main rate les alias
-/// d'exécution d'application de Windows, dont winget lui-même fait partie).
+/// Simply runs `<program> <version_arg>`: it is the only reliable
+/// cross-platform way (searching the PATH by hand misses Windows' app
+/// execution aliases, which winget itself is).
 pub fn is_installed(program: &str, version_arg: &str) -> bool {
     command(program, &[version_arg])
         .stdout(Stdio::null())
@@ -71,14 +71,13 @@ pub fn is_installed(program: &str, version_arg: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Lance une commande en relayant sa sortie au fil de l'eau.
+/// Runs a command and relays its output as it comes.
 ///
-/// Le découpage se fait sur `\r` **et** `\n` : les barres de progression se
-/// rafraîchissent par retour chariot sans passer à la ligne, et sans ça on
-/// n'afficherait rien avant la toute fin. Les lignes vides ou réduites au
-/// spinner sont écartées.
+/// Splits on `\r` **and** `\n`: progress bars refresh with a carriage return
+/// without moving to the next line, and without this nothing would show until
+/// the very end. Lines that are empty or only a spinner are dropped.
 ///
-/// Retourne `true` si le processus s'est terminé avec succès.
+/// Returns `true` if the process ended successfully.
 pub fn stream(program: &str, args: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<bool, String> {
     let mut child = command(program, args)
         .stdout(Stdio::piped())
@@ -115,7 +114,7 @@ pub fn stream(program: &str, args: &[&str], on_line: &mut dyn FnMut(&str)) -> Re
             }
         }
     }
-    // Dernier fragment sans fin de ligne (état final de la barre)
+    // Last fragment without a line ending (final state of the bar)
     if !acc.is_empty() {
         let line = clean_line(&String::from_utf8_lossy(&acc));
         if !line.is_empty() {
@@ -127,9 +126,9 @@ pub fn stream(program: &str, args: &[&str], on_line: &mut dyn FnMut(&str)) -> Re
     Ok(status.success())
 }
 
-/// Nettoie une ligne de progression (caractères de contrôle, spinner).
-/// La tabulation est préservée : certaines sorties s'en servent pour séparer
-/// des valeurs, et les retirer collerait les mots entre eux.
+/// Cleans a progress line (control characters, spinner).
+/// Tabs are kept: some outputs use them to separate values, and removing them
+/// would glue the words together.
 fn clean_line(line: &str) -> String {
     let cleaned: String = line
         .chars()
@@ -150,7 +149,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spinner_et_lignes_vides_sont_ecartes() {
+    fn spinner_and_empty_lines_are_dropped() {
         assert_eq!(clean_line("  \\  "), "");
         assert_eq!(clean_line("---"), "");
         assert_eq!(clean_line(""), "");
@@ -161,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn caracteres_de_controle_retires() {
+    fn control_characters_are_removed() {
         assert_eq!(clean_line("abc\u{8}\u{8}def"), "abcdef");
     }
 }

@@ -6,7 +6,7 @@ $cacheDir = '__CACHE_DIR__'
 New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
 $manifestPath = Join-Path $cacheDir 'manifest.json'
 
-# Manifest : nom -> { spec (DisplayIcon) ; file (png) } du dernier passage
+# Manifest: name -> { spec (DisplayIcon); file (png) } from the last run
 $manifest = @{}
 if (Test-Path -LiteralPath $manifestPath) {
   try {
@@ -37,7 +37,7 @@ foreach ($item in Get-ItemProperty -Path $roots) {
   $fileName = $hash.Substring(0, 16) + '.png'
   $filePath = Join-Path $cacheDir $fileName
 
-  # Cache valide (même DisplayIcon, PNG présent) : aucune extraction
+  # Valid cache (same DisplayIcon, PNG present): no extraction
   $cached = $manifest[$name]
   if ($cached -and $cached.spec -eq $spec -and (Test-Path -LiteralPath $filePath)) {
     $newManifest[$name] = @{ spec = $spec; file = $fileName }
@@ -45,7 +45,7 @@ foreach ($item in Get-ItemProperty -Path $roots) {
     continue
   }
 
-  # "C:\...\app.exe,0" -> C:\...\app.exe ; retire guillemets et variables d'env
+  # "C:\...\app.exe,0" -> C:\...\app.exe ; quotes and environment variables resolved
   $path = $spec.Split(',')[0].Trim('"').Trim()
   $path = [System.Environment]::ExpandEnvironmentVariables($path)
   if (-not (Test-Path -LiteralPath $path)) { continue }

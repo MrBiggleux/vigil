@@ -1,34 +1,33 @@
-//! Parseur de tableaux à colonnes de largeur fixe.
+//! Parser for tables with fixed-width columns.
 //!
-//! winget et Scoop produisent tous deux un tableau texte aligné, localisé
-//! selon la langue du système, sans sortie machine. Le principe : repérer la
-//! ligne d'en-tête (celle qui est immédiatement suivie d'une ligne de
-//! tirets), calculer la position de départ de chaque colonne EN CARACTÈRES
-//! (pas en octets — les en-têtes français sont accentués), puis découper
-//! chaque ligne de données à ces positions.
+//! winget and Scoop both print an aligned text table, localised in the
+//! system's language, with no machine output. The principle: find the header
+//! line (the one immediately followed by a line of dashes), compute the start
+//! position of each column IN CHARACTERS (not bytes: French headers have
+//! accents), then split each data line at those positions.
 //!
-//! Le module ne connaît RIEN à la sémantique des colonnes : il rend un
-//! tableau générique, à charge de chaque source d'y retrouver ses champs.
+//! The module knows NOTHING about what the columns mean: it returns a generic
+//! table, and each source finds its own fields in it.
 
-/// Un tableau découpé : noms de colonnes normalisés + lignes de cellules.
+/// A split table: normalised column names + rows of cells.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
-    /// Noms de colonnes en minuscules, dans l'ordre.
+    /// Column names in lower case, in order.
     pub columns: Vec<String>,
-    /// Une entrée par ligne de données, une cellule par colonne.
+    /// One entry per data line, one cell per column.
     pub rows: Vec<Vec<String>>,
 }
 
 impl Table {
-    /// Indice de la première colonne dont le nom figure parmi `aliases`.
-    /// Les alias couvrent les différentes langues (« name » / « nom »…).
+    /// Index of the first column whose name is among `aliases`.
+    /// The aliases cover the different languages ("name" / "nom"…).
     pub fn column(&self, aliases: &[&str]) -> Option<usize> {
         self.columns
             .iter()
             .position(|n| aliases.contains(&n.as_str()))
     }
 
-    /// Cellule non vide d'une ligne, ou `None`.
+    /// Non-empty cell of a row, or `None`.
     pub fn cell<'a>(&self, row: &'a [String], idx: Option<usize>) -> Option<&'a str> {
         idx.and_then(|i| row.get(i))
             .map(|s| s.trim())
@@ -36,24 +35,24 @@ impl Table {
     }
 }
 
-/// Découpe un tableau à colonnes fixes. `None` s'il n'y a pas de tableau
-/// (cas parfaitement normal : « aucune mise à jour disponible »).
+/// Splits a fixed-width table. `None` if there is no table (a perfectly normal
+/// case: "no update available").
 pub fn parse(raw: &str) -> Option<Table> {
     let lines: Vec<&str> = raw
         .lines()
         .map(|l| l.trim_end_matches('\r'))
-        // Restes de barre de progression (retours arrière, spinner)
+        // Remains of a progress bar (backspaces, spinner)
         .filter(|l| !l.contains('\u{8}'))
         .collect();
 
-    // L'en-tête est la ligne immédiatement suivie d'une ligne de tirets.
+    // The header is the line immediately followed by a line of dashes.
     let hi = lines.iter().enumerate().position(|(i, _)| {
         lines
             .get(i + 1)
             .map(|next| {
                 let t = next.trim();
-                // Au moins 5 tirets : une ligne de données réduite à « --- »
-                // ne doit pas se faire prendre pour un soulignement d'en-tête.
+                // At least 5 dashes: a data line reduced to "---" must not be
+                // taken for a header's underline.
                 t.len() >= 5 && t.chars().all(|c| c == '-')
             })
             .unwrap_or(false)
@@ -61,7 +60,7 @@ pub fn parse(raw: &str) -> Option<Table> {
 
     let header: Vec<char> = lines[hi].chars().collect();
 
-    // Début de chaque colonne = position où un mot commence dans l'en-tête.
+    // Start of each column = position where a word starts in the header.
     let mut starts: Vec<usize> = Vec::new();
     let mut prev_is_space = true;
     for (i, c) in header.iter().enumerate() {
@@ -93,10 +92,10 @@ pub fn parse(raw: &str) -> Option<Table> {
         if trimmed.is_empty() || trimmed.chars().all(|c| c == '-') {
             continue;
         }
-        // Une VRAIE ligne de données respecte les frontières de colonnes : le
-        // gestionnaire remplit chaque cellule d'espaces jusqu'à la suivante.
-        // Une phrase de pied de tableau (« 3 mises à niveau disponibles. »)
-        // coule à travers les frontières et se trahit là.
+        // A REAL data line respects the column boundaries: the package manager
+        // pads each cell with spaces up to the next one. A table footer's
+        // sentence ("3 upgrades available.") runs across the boundaries, which
+        // gives it away.
         if !is_column_aligned(line, &starts) {
             continue;
         }
@@ -106,17 +105,16 @@ pub fn parse(raw: &str) -> Option<Table> {
     Some(Table { columns, rows })
 }
 
-/// La ligne respecte-t-elle les frontières de colonnes ? (caractère blanc —
-/// ou fin de ligne — juste avant chaque début de colonne)
+/// Does the line respect the column boundaries? (a blank character, or the end
+/// of the line, right before the start of each column)
 fn is_column_aligned(line: &str, starts: &[usize]) -> bool {
     let chars: Vec<char> = line.chars().collect();
 
-    // Une vraie ligne de données atteint au moins la deuxième colonne. Un
-    // pied de tableau PLUS COURT que la colonne Nom (« 3 upgrades
-    // available. ») s'arrête avant, et la boucle ci-dessous le laisserait
-    // passer faute de caractère à contrôler. Le pied français, lui, est assez
-    // long pour déborder et se faire prendre — d'où un bug qui ne se voyait
-    // qu'en anglais.
+    // A real data line reaches at least the second column. A table footer
+    // SHORTER than the Name column ("3 upgrades available.") stops before it,
+    // and the loop below would let it through for lack of a character to check.
+    // The French footer is long enough to overflow and get caught, hence a bug
+    // that only showed in English.
     if let Some(&second) = starts.get(1) {
         if chars.len() <= second {
             return false;
@@ -125,7 +123,7 @@ fn is_column_aligned(line: &str, starts: &[usize]) -> bool {
 
     for &start in &starts[1..] {
         if start == 0 || start > chars.len() {
-            break; // la ligne s'arrête avant cette colonne : rien à vérifier
+            break; // the line stops before this column: nothing to check
         }
         if !chars[start - 1].is_whitespace() {
             return false;
@@ -134,7 +132,7 @@ fn is_column_aligned(line: &str, starts: &[usize]) -> bool {
     true
 }
 
-/// Découpe une ligne aux positions de colonnes (en caractères).
+/// Splits a line at the column positions (in characters).
 fn slice_columns(line: &str, starts: &[usize]) -> Vec<String> {
     let chars: Vec<char> = line.chars().collect();
     starts
@@ -173,38 +171,38 @@ Mozilla Firefox           Mozilla.Firefox             127.0        128.0.2      
 ";
 
     #[test]
-    fn colonnes_et_lignes_reconnues() {
+    fn finds_columns_and_rows() {
         let t = parse(EN).expect("tableau attendu");
         assert_eq!(t.columns, ["name", "id", "version", "available", "source"]);
-        assert_eq!(t.rows.len(), 2, "le pied de tableau doit être filtré");
+        assert_eq!(t.rows.len(), 2, "the table footer must be filtered out");
         assert_eq!(t.rows[0][1], "Mozilla.Firefox");
         assert_eq!(t.rows[1][0], "7-Zip 23.01 (x64)");
     }
 
-    /// Pendant du test français : le pied ANGLAIS est plus COURT que la
-    /// colonne Nom, il n'a donc aucun caractère à la frontière de colonne à
-    /// contrôler. Il faut le rejeter sur sa longueur.
+    /// Counterpart of the French test: the ENGLISH footer is SHORTER than the
+    /// Name column, so it has no character at the column boundary to check. It
+    /// must be rejected on its length.
     #[test]
-    fn pied_de_tableau_anglais_trop_court_est_ignore() {
+    fn short_english_footer_is_ignored() {
         let t = parse(EN).unwrap();
         assert!(
             !t.rows.iter().any(|r| r[0].starts_with('3')),
-            "« 3 upgrades available. » ne doit pas devenir une ligne de données"
+            "\"3 upgrades available.\" must not become a data line"
         );
     }
 
     #[test]
-    fn recherche_de_colonne_multilingue() {
+    fn finds_columns_in_several_languages() {
         let t = parse(EN).unwrap();
         assert_eq!(t.column(&["name", "nom"]), Some(0));
         assert_eq!(t.column(&["disponible", "available"]), Some(3));
         assert_eq!(t.column(&["éditeur"]), None);
     }
 
-    /// Régression v0.5.1 : le pied de tableau français est plus long que la
-    /// colonne Nom et déborde DANS la colonne ID (« bles. », sans espace).
-    /// Seul le contrôle d'alignement le rejette — un simple filtre
-    /// « ID sans espace » le laisserait passer comme application fantôme.
+    /// Regression v0.5.1: the French table footer is longer than the Name
+    /// column and overflows INTO the ID column ("bles.", without a space).
+    /// Only the alignment check rejects it; a simple "ID without a space"
+    /// filter would let it through as a ghost app.
     const FR_FOOTER_OVERFLOW: &str = "\
 Nom                       ID                          Version      Disponible   Source
 ----------------------------------------------------------------------------------------
@@ -213,15 +211,15 @@ Mozilla Firefox           Mozilla.Firefox             127.0        128.0.2      
 ";
 
     #[test]
-    fn pied_de_tableau_francais_debordant_est_ignore() {
+    fn overflowing_french_footer_is_ignored() {
         let t = parse(FR_FOOTER_OVERFLOW).unwrap();
         assert_eq!(t.rows.len(), 1);
         assert_eq!(t.rows[0][1], "Mozilla.Firefox");
     }
 
     #[test]
-    fn ligne_plus_courte_que_le_tableau() {
-        // Colonnes de droite absentes : cellules vides, pas de panique.
+    fn line_shorter_than_the_table() {
+        // Missing right-hand columns: empty cells, no panic.
         let raw = "\
 Nom                       ID                          Version      Disponible
 -----------------------------------------------------------------------------
@@ -235,15 +233,15 @@ Paint.NET                 dotPDN.PaintDotNet          5.0.13
     }
 
     #[test]
-    fn sortie_sans_tableau() {
+    fn output_without_a_table() {
         assert!(parse("").is_none());
         assert!(parse("No installed package found matching input criteria.").is_none());
     }
 
     #[test]
-    fn en_tetes_accentues_alignes_en_caracteres() {
-        // « Éditeur » compte 7 caractères mais 8 octets : un découpage en
-        // octets décalerait toutes les colonnes suivantes.
+    fn accented_headers_align_by_characters() {
+        // "Éditeur" is 7 characters but 8 bytes: splitting in bytes would shift
+        // all the following columns.
         let raw = "\
 Éditeur      Version
 --------------------

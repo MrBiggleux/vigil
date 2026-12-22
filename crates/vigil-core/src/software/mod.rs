@@ -1,15 +1,15 @@
 //! Installed software and updates, merged from the Ressac app.
 //!
-//! Sources de paquets : le point d'extension multi-gestionnaires.
+//! Package sources: the extension point for several package managers.
 //!
-//! Chaque gestionnaire (winget aujourd'hui, Chocolatey / Scoop / Store /
-//! registre ensuite) implémente [`PackageSource`]. Ce module fournit le
-//! trait, le registre des sources disponibles, et surtout la FUSION : c'est
-//! lui qui décide que le « Firefox » de winget et celui de Chocolatey sont le
-//! même logiciel, et n'en présente qu'une ligne à l'interface.
+//! Each manager (winget and Chocolatey today; Scoop, the Store or the registry
+//! could follow) implements [`PackageSource`]. This module provides the trait,
+//! the list of available sources and, above all, the MERGE: it decides that
+//! winget's "Firefox" and Chocolatey's are the same software, and shows a
+//! single line for it in the interface.
 //!
-//! Volontairement sans dépendance à Tauri (le suivi de progression passe par
-//! une closure) : tout ce module se teste avec un simple `cargo test`.
+//! Deliberately free of any Tauri dependency (progress goes through a closure):
+//! the whole module is tested with a plain `cargo test`.
 
 pub mod changes;
 pub mod choco;
@@ -22,119 +22,117 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Identifiants stables des gestionnaires. Ils apparaissent dans les clés de
-/// réglages persistées (`manager:id`) : **ne jamais les renommer** sans
-/// prévoir une migration dans `src/lib/settings.ts`.
+/// Stable identifiers of the package managers. They appear in the keys of saved
+/// settings (`manager:id`): **never rename them** without planning a migration
+/// in `src/lib/settings.ts`.
 pub const WINGET: &str = "winget";
 pub const CHOCO: &str = "choco";
 
-/// Sentinelle pour une erreur qui n'appartient à aucun gestionnaire : le
-/// frontend affiche alors le message tel quel, sans le préfixer d'un nom.
+/// Sentinel for an error that belongs to no manager: the frontend then shows the
+/// message as is, without a name in front.
 pub const NO_SOURCE: &str = "*";
 
-/// Ordre de priorité pour désigner le gestionnaire « propriétaire » d'un
-/// logiciel connu de plusieurs sources. Le premier trouvé agit ; les autres
-/// sont signalés dans `also_in`.
+/// Order of priority for the manager that "owns" software known to several
+/// sources. The first one found acts; the others are listed in `also_in`.
 ///
-/// La liste anticipe les sources à venir : `all()` n'en rend qu'une pour
-/// l'instant, mais tout gestionnaire ajouté doit déjà avoir sa place ici
-/// (cf. `rank`).
+/// The list anticipates sources to come: any manager added to `all()` must
+/// already have its place here (see `rank`).
 pub const PRIORITY: &[&str] = &[WINGET, CHOCO, "scoop", "msstore", "registry"];
 
-/// Un paquet logiciel tel que vu par une source.
+/// A software package as seen by one source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Package {
     pub name: String,
     pub id: String,
-    /// Gestionnaire d'origine (`winget`, `choco`, …).
+    /// Manager it comes from (`winget`, `choco`, …).
     pub manager: String,
-    /// Version installée (les « Unknown » de winget deviennent `None`).
+    /// Installed version (winget's "Unknown" becomes `None`).
     pub installed_version: Option<String>,
-    /// Version disponible si une mise à jour existe.
+    /// Available version, if there is an update.
     pub available_version: Option<String>,
-    /// Sous-source déclarée par le gestionnaire (winget : `winget`/`msstore`).
+    /// Sub-source given by the manager (winget: `winget`/`msstore`).
     pub source: Option<String>,
-    /// Éditeur, quand la source le connaît (le registre Windows le donne).
+    /// Publisher, when the source knows it (the Windows registry gives it).
     pub publisher: Option<String>,
-    /// Ressac peut-il lancer la mise à jour ? Faux pour les sources
-    /// d'inventaire seul, comme le registre.
+    /// Can Vigil start the update? False for inventory-only sources, such as
+    /// the registry.
     pub can_upgrade: bool,
 }
 
 impl Package {
-    /// Clé unique toutes sources confondues.
+    /// Key that is unique across all sources.
     ///
-    /// Indispensable depuis le multi-source : `7zip.7zip` (winget) et
-    /// `7zip.install` (Chocolatey) sont deux paquets distincts du même
-    /// logiciel, et les réglages par logiciel doivent pouvoir les distinguer.
+    /// Essential since multi-source: `7zip.7zip` (winget) and `7zip.install`
+    /// (Chocolatey) are two separate packages of the same software, and
+    /// per-app settings must be able to tell them apart.
     pub fn key(&self) -> String {
         format!("{}:{}", self.manager, self.id)
     }
 }
 
-/// Un champ de détail, libellé tel que rendu par le gestionnaire (localisé).
+/// A detail field, with the label given by the manager (localised).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DetailField {
     pub label: String,
     pub value: String,
 }
 
-/// Une application telle que présentée à l'interface, après fusion.
+/// An app as shown in the interface, after merging.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScannedApp {
     #[serde(flatten)]
     pub package: Package,
     #[serde(rename = "hasUpdate")]
     pub has_update: bool,
-    /// Autres gestionnaires qui connaissent ce même logiciel.
+    /// Other managers that know this same software.
     #[serde(rename = "alsoIn")]
     pub also_in: Vec<String>,
 }
 
-/// Échec d'une source, remonté sans faire échouer l'analyse entière.
+/// Failure of one source, reported without failing the whole scan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceError {
     pub manager: String,
     pub message: String,
 }
 
-/// Résultat complet d'une analyse.
+/// Complete result of a scan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanResult {
     pub apps: Vec<ScannedApp>,
-    /// Une source en panne ne doit pas vider la liste : on affiche les
-    /// autres et on signale celle qui a échoué.
+    /// A broken source must not empty the list: the others are shown, and the
+    /// one that failed is reported.
     pub errors: Vec<SourceError>,
 }
 
-/// Abstraction d'un gestionnaire de paquets.
+/// Abstraction of a package manager.
 pub trait PackageSource: Send + Sync {
-    /// Identifiant stable (cf. constantes ci-dessus).
+    /// Stable identifier (see the constants above).
     fn id(&self) -> &'static str;
 
-    /// Le gestionnaire est-il installé sur cette machine ?
+    /// Is the manager installed on this machine?
     fn is_available(&self) -> bool;
 
-    /// Toutes les applications qu'il connaît comme installées.
+    /// All the apps it knows to be installed.
     fn installed(&self) -> Result<Vec<Package>, String>;
 
-    /// Celles pour lesquelles une version plus récente existe.
+    /// Those for which a more recent version exists.
     fn upgradable(&self) -> Result<Vec<Package>, String>;
 
-    /// Détails d'un paquet : paires libellé/valeur localisées.
+    /// Details of a package: localised label/value pairs.
     fn details(&self, _id: &str) -> Result<Vec<DetailField>, String> {
         Ok(Vec::new())
     }
 
-    /// Versions publiées, de la plus récente à la plus ancienne. Vide quand
-    /// le gestionnaire ne sait pas répondre : l'interface masque alors le
-    /// choix « rester sur la version majeure ».
+    /// Published versions, from the most recent to the oldest. Empty when the
+    /// manager cannot answer: the interface then hides the "stay on the major
+    /// version" choice.
     fn versions(&self, _id: &str) -> Result<Vec<String>, String> {
         Ok(Vec::new())
     }
 
-    /// Lance la mise à jour, en relayant chaque ligne de sortie à `on_line`.
-    /// `version` cible une build précise (chemins de mise à jour).
+    /// Starts the update, relaying each output line to `on_line`.
+    /// `version` targets a specific build (update paths).
     fn upgrade(
         &self,
         id: &str,
@@ -143,13 +141,13 @@ pub trait PackageSource: Send + Sync {
     ) -> Result<bool, String>;
 }
 
-/// Toutes les sources connues, disponibles ou non.
+/// All known sources, available or not.
 pub fn all() -> Vec<Box<dyn PackageSource>> {
     vec![Box::new(winget::WingetSource), Box::new(choco::ChocoSource)]
 }
 
-/// Les sources réellement interrogeables : présentes sur la machine ET non
-/// désactivées par l'utilisateur (une entrée absente vaut « activée »).
+/// The sources that can really be queried: present on the machine AND not
+/// turned off by the user (a missing entry means "on").
 pub fn active(enabled: &BTreeMap<String, bool>) -> Vec<Box<dyn PackageSource>> {
     all()
         .into_iter()
@@ -157,17 +155,17 @@ pub fn active(enabled: &BTreeMap<String, bool>) -> Vec<Box<dyn PackageSource>> {
         .collect()
 }
 
-/// État de chaque source connue, pour la page Paramètres.
+/// State of each known source, for the Settings page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceInfo {
     pub id: &'static str,
-    /// Le gestionnaire est-il installé sur cette machine ?
+    /// Is the manager installed on this machine?
     pub available: bool,
 }
 
-/// Inventaire des sources, détectées ou non — c'est ce qui permet de
-/// proposer « Chocolatey n'est pas installé » plutôt qu'une case morte sans
-/// explication.
+/// Inventory of the sources, detected or not: this is what allows saying
+/// "Chocolatey is not installed" rather than showing a dead checkbox without an
+/// explanation.
 pub fn describe() -> Vec<SourceInfo> {
     all()
         .into_iter()
@@ -178,20 +176,20 @@ pub fn describe() -> Vec<SourceInfo> {
         .collect()
 }
 
-/// Retrouve une source par son identifiant.
+/// Finds a source by its identifier.
 pub fn by_id(manager: &str) -> Option<Box<dyn PackageSource>> {
     all().into_iter().find(|s| s.id() == manager)
 }
 
 // ---------------------------------------------------------------------------
-// Analyse et fusion
+// Scan and merge
 // ---------------------------------------------------------------------------
 
-/// Interroge toutes les sources fournies **en parallèle** et fusionne.
+/// Queries all the given sources **in parallel** and merges.
 ///
-/// Chaque source tourne sur son propre thread : `winget list` seul prend déjà
-/// plusieurs secondes, les enchaîner ferait grimper le temps d'analyse
-/// linéairement avec le nombre de gestionnaires installés.
+/// Each source runs on its own thread: `winget list` alone already takes several
+/// seconds, and running them one after the other would make the scan time grow
+/// linearly with the number of installed managers.
 pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
     let mut per_source: Vec<(String, Result<Vec<ScannedApp>, String>)> = Vec::new();
 
@@ -208,9 +206,9 @@ pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
             .collect();
 
         for (id, handle) in handles {
-            // Note : le profil release compile avec `panic = "abort"`, une
-            // panique dans un thread de source abat donc tout le processus et
-            // ce repli ne joue qu'en debug et sous `cargo test`.
+            // Note: the release profile compiles with `panic = "abort"`, so a
+            // panic in a source's thread takes the whole process down, and
+            // this fallback only matters in debug and under `cargo test`.
             let result = handle.join().unwrap_or_else(|_| {
                 Err(crate::tr!("the source crashed", "la source a planté").to_string())
             });
@@ -227,15 +225,15 @@ pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
         }
     }
 
-    // Aucune source détectée = aucune erreur remontée, donc une liste vide qui
-    // ressemble à s'y méprendre à « rien d'installé ». Il faut le dire : sans
-    // ça, le watcher écraserait un cache valide et le tray remettrait son
-    // compteur à zéro, sans que rien ne l'explique à l'utilisateur.
+    // No source detected = no error reported, so an empty list that looks
+    // exactly like "nothing installed". It has to be said: otherwise the watcher
+    // would overwrite a valid cache and the tray would reset its counter, with
+    // nothing to explain it to the user.
     if sources.is_empty() {
         errors.push(SourceError {
-            // Sentinelle : cette erreur n'appartient à AUCUN gestionnaire.
-            // L'attribuer à winget serait trompeur, surtout si c'est
-            // justement winget que l'utilisateur vient de décocher.
+            // Sentinel: this error belongs to NO manager. Blaming winget would
+            // be misleading, especially if winget is precisely the one the user
+            // has just turned off.
             manager: NO_SOURCE.to_string(),
             message: crate::tr!(
                 "No active source: no package manager was found on this \
@@ -254,7 +252,7 @@ pub fn scan(sources: &[Box<dyn PackageSource>]) -> ScanResult {
     }
 }
 
-/// Interroge UNE source et croise sa liste installée avec ses mises à jour.
+/// Queries ONE source and crosses its installed list with its updates.
 fn scan_one(source: &dyn PackageSource) -> Result<Vec<ScannedApp>, String> {
     let installed = source.installed()?;
     let upgradable = source.upgradable()?;
@@ -266,8 +264,8 @@ fn scan_one(source: &dyn PackageSource) -> Result<Vec<ScannedApp>, String> {
             ScannedApp {
                 has_update: up.is_some(),
                 package: Package {
-                    // La commande « upgrade » a l'information la plus fraîche
-                    // sur la version disponible.
+                    // The "upgrade" command has the freshest information about the
+                    // available version.
                     available_version: up
                         .and_then(|u| u.available_version.clone())
                         .or(p.available_version),
@@ -278,7 +276,7 @@ fn scan_one(source: &dyn PackageSource) -> Result<Vec<ScannedApp>, String> {
         })
         .collect();
 
-    // Cas rare mais réel : signalé par « upgrade » et absent de « list ».
+    // Rare but real case: reported by "upgrade" and missing from "list".
     for up in upgradable {
         if !apps.iter().any(|a| a.package.id == up.id) {
             apps.push(ScannedApp {
@@ -292,21 +290,20 @@ fn scan_one(source: &dyn PackageSource) -> Result<Vec<ScannedApp>, String> {
     Ok(apps)
 }
 
-/// Fusionne les doublons entre gestionnaires, puis trie par nom.
+/// Merges duplicates between managers, then sorts by name.
 ///
-/// Deux entrées ne sont fusionnées que si elles viennent de gestionnaires
-/// DIFFÉRENTS, portent le même nom normalisé **et** la même version
-/// installée. Ces garde-fous sont volontairement stricts : un doublon
-/// affiché est un défaut cosmétique, une fusion abusive fait DISPARAÎTRE un
-/// logiciel de la liste — et personne ne remarque ce qui manque.
+/// Two entries are only merged if they come from DIFFERENT managers, have the
+/// same normalised name **and** the same installed version. These safeguards
+/// are deliberately strict: a duplicate on screen is a cosmetic flaw, while a
+/// wrong merge makes software DISAPPEAR from the list, and nobody notices what
+/// is missing.
 fn dedupe(apps: Vec<ScannedApp>) -> Vec<ScannedApp> {
     let mut kept: Vec<ScannedApp> = Vec::new();
 
     for app in apps {
         let norm = normalize_name(&app.package.name);
-        // On cherche un INDICE et non une référence mutable : `kept` doit
-        // rester librement empruntable pour le `push` de la branche « aucun
-        // équivalent trouvé ».
+        // We look for an INDEX, not a mutable reference: `kept` must stay free
+        // to borrow for the `push` of the "no equivalent found" branch.
         let existing = kept.iter().position(|k| {
             k.package.manager != app.package.manager
                 && k.package.installed_version == app.package.installed_version
@@ -320,20 +317,19 @@ fn dedupe(apps: Vec<ScannedApp>) -> Vec<ScannedApp> {
 
         let mut app = app;
         let winner = &mut kept[i];
-        // Une mise à jour vue par n'importe quelle source compte.
+        // An update seen by any source counts.
         winner.has_update |= app.has_update;
-        // Reprend les gestionnaires déjà rattachés au perdant : à trois
-        // sources, les oublier ferait mentir la mention « aussi disponible ».
+        // Takes over the managers already attached to the loser: with three
+        // sources, forgetting them would make "also available" wrong.
         winner.also_in.append(&mut app.also_in);
 
-        // Le gestionnaire le plus prioritaire garde la main ; l'autre est
-        // simplement mentionné.
+        // The manager with the highest priority stays in charge; the other is
+        // only mentioned.
         if rank(&app.package.manager) < rank(&winner.package.manager) {
             let loser = std::mem::replace(&mut winner.package, app.package);
-            // Le nouveau vainqueur ne connaît pas forcément la version
-            // disponible que l'autre avait vue : `has_update` sans
-            // `available_version` afficherait « mise à jour » sans dire vers
-            // quoi.
+            // The new winner doesn't necessarily know the available version the
+            // other had seen: `has_update` without `available_version` would
+            // show "update" without saying to what.
             if winner.package.available_version.is_none() {
                 winner.package.available_version = loser.available_version;
             }
@@ -357,12 +353,12 @@ fn dedupe(apps: Vec<ScannedApp>) -> Vec<ScannedApp> {
     kept
 }
 
-/// Rang de priorité d'un gestionnaire (petit = prioritaire).
+/// Priority rank of a manager (small = high priority).
 ///
-/// Tout gestionnaire rendu par [`all`] DOIT figurer dans [`PRIORITY`] : sans
-/// ça, deux inconnus obtiennent le même rang et c'est l'ordre d'arrivée qui
-/// décide lequel agit — un comportement stable en apparence, mais qui
-/// changerait au premier réordonnancement de `all()`.
+/// Any manager returned by [`all`] MUST be in [`PRIORITY`]: otherwise two
+/// unknown ones get the same rank and the order of arrival decides which one
+/// acts, a behaviour that looks stable but would change the first time `all()`
+/// is reordered.
 fn rank(manager: &str) -> usize {
     debug_assert!(
         PRIORITY.contains(&manager),
@@ -374,21 +370,21 @@ fn rank(manager: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// Longueur minimale pour qu'un nom court soit reconnu dans un nom long.
-/// En dessous, le risque de collision devient réel (« git » se retrouve dans
-/// « github desktop », « vlc » n'a rien à voir avec autre chose).
+/// Minimum length for a short name to be recognised in a long one. Below it, the
+/// risk of collision becomes real ("git" is found in "github desktop", "vlc" has
+/// nothing to do with anything else).
 const MIN_CONTAINED_LEN: usize = 4;
 
-/// Deux noms normalisés désignent-ils le même logiciel ?
+/// Do two normalised names refer to the same software?
 ///
-/// L'égalité stricte ne suffit pas : Chocolatey n'expose que l'identifiant du
-/// paquet (« firefox ») là où winget donne le nom commercial (« Mozilla
-/// Firefox »). On accepte donc qu'un nom court soit CONTENU dans un plus
-/// long, à condition qu'il soit assez distinctif.
+/// Strict equality is not enough: Chocolatey only gives the package identifier
+/// ("firefox") where winget gives the commercial name ("Mozilla Firefox"). So a
+/// short name may be CONTAINED in a longer one, as long as it is distinctive
+/// enough.
 ///
-/// L'appelant impose en plus une version installée identique, et c'est ce qui
-/// rend l'heuristique tenable : « Firefox Developer Edition » contient bien
-/// « firefox », mais n'a jamais le même numéro de version que Firefox.
+/// The caller also requires an identical installed version, which is what makes
+/// the heuristic workable: "Firefox Developer Edition" does contain "firefox",
+/// but never has the same version number as Firefox.
 fn same_software(a: &str, b: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
@@ -396,18 +392,17 @@ fn same_software(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }
-    // Tri par octets : si l'un est contenu dans l'autre, il est forcément le
-    // plus court en octets aussi — l'ordre ne peut donc pas se tromper là où
-    // une inclusion est possible.
+    // Sorted by bytes: if one is contained in the other, it is necessarily the
+    // shorter one in bytes too, so the order can't be wrong where an inclusion
+    // is possible.
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     short.chars().count() >= MIN_CONTAINED_LEN && long.contains(short)
 }
 
-/// Ramène un nom d'application à une forme comparable entre gestionnaires.
+/// Reduces an app's name to a form comparable between managers.
 ///
-/// « 7-Zip 23.01 (x64) » (winget) et « 7zip » (Chocolatey) doivent se
-/// rejoindre : on retire les suffixes d'architecture, les jetons qui sont des
-/// numéros de version, puis toute la ponctuation.
+/// "7-Zip 23.01 (x64)" (winget) and "7zip" (Chocolatey) must meet: architecture
+/// suffixes, tokens that are version numbers, then all punctuation are removed.
 fn normalize_name(name: &str) -> String {
     let mut s = name.trim().to_lowercase();
 
@@ -416,10 +411,10 @@ fn normalize_name(name: &str) -> String {
     ] {
         s = s.replace(suffix, " ");
     }
-    // winget tronque les noms trop longs par une ellipse : on ne peut plus
-    // rien en tirer de fiable, mieux vaut refuser la fusion. Test sur la
-    // chaîne ÉBARBÉE : le retrait des suffixes ci-dessus laisse des espaces
-    // en fin, qui masqueraient l'ellipse.
+    // winget truncates names that are too long with an ellipsis: nothing reliable
+    // can be made of them, so better to refuse the merge. Tested on the TRIMMED
+    // string: removing the suffixes above leaves trailing spaces, which would
+    // hide the ellipsis.
     let trimmed = s.trim_end();
     if trimmed.ends_with('…') || trimmed.ends_with("...") {
         return String::new();
@@ -433,7 +428,7 @@ fn normalize_name(name: &str) -> String {
         .collect()
 }
 
-/// Le jeton ressemble-t-il à un numéro de version (« 23.01 », « v5.0 ») ?
+/// Does the token look like a version number ("23.01", "v5.0")?
 fn looks_like_version(token: &str) -> bool {
     let t = token.trim_start_matches('v');
     !t.is_empty()
@@ -467,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn cle_prefixee_par_le_gestionnaire() {
+    fn key_is_prefixed_by_the_manager() {
         assert_eq!(
             pkg("winget", "7-Zip", "7zip.7zip", "23.01").key(),
             "winget:7zip.7zip"
@@ -479,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn normalisation_rapproche_les_variantes() {
+    fn normalisation_brings_variants_together() {
         assert_eq!(normalize_name("7-Zip 23.01 (x64)"), "7zip");
         assert_eq!(normalize_name("7zip"), "7zip");
         assert_eq!(normalize_name("Mozilla Firefox"), "mozillafirefox");
@@ -490,8 +485,8 @@ mod tests {
     }
 
     #[test]
-    fn nom_tronque_par_winget_refuse_la_fusion() {
-        // Sans le nom complet, toute fusion serait un coup de dé.
+    fn name_truncated_by_winget_is_not_merged() {
+        // Without the full name, any merge would be a roll of the dice.
         assert_eq!(
             normalize_name("Microsoft Visual C++ 2015-2022 Redistri…"),
             ""
@@ -499,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn un_chiffre_en_tete_de_nom_n_est_pas_une_version() {
+    fn leading_digit_in_a_name_is_not_a_version() {
         assert_eq!(normalize_name("1Password"), "1password");
         assert!(looks_like_version("23.01"));
         assert!(looks_like_version("v5.0"));
@@ -508,18 +503,18 @@ mod tests {
     }
 
     #[test]
-    fn nom_court_reconnu_dans_un_nom_long() {
-        // Chocolatey ne connaît que « firefox », winget « Mozilla Firefox ».
+    fn short_name_is_found_in_a_long_name() {
+        // Chocolatey only knows "firefox", winget "Mozilla Firefox".
         assert!(same_software("firefox", "mozillafirefox"));
         assert!(same_software("7zip", "7zip"));
-        // Trop court pour être distinctif : on refuse.
+        // Too short to be distinctive: refused.
         assert!(!same_software("git", "githubdesktop"));
         assert!(!same_software("", "firefox"));
         assert!(!same_software("audacity", "notepadplusplus"));
     }
 
     #[test]
-    fn firefox_choco_et_winget_fusionnent() {
+    fn choco_and_winget_firefox_merge() {
         let apps = vec![
             app(pkg("choco", "firefox", "firefox", "130.0"), true),
             app(
@@ -534,9 +529,9 @@ mod tests {
     }
 
     #[test]
-    fn edition_differente_ne_fusionne_pas_grace_a_la_version() {
-        // « Firefox Developer Edition » CONTIENT « firefox » : c'est la
-        // version installée qui les sépare, d'où l'importance du garde-fou.
+    fn version_keeps_different_editions_apart() {
+        // "Firefox Developer Edition" CONTAINS "firefox": the installed version
+        // is what separates them, hence the importance of the safeguard.
         let apps = vec![
             app(pkg("choco", "firefox", "firefox", "130.0"), false),
             app(
@@ -553,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn fusion_entre_deux_gestionnaires() {
+    fn merges_between_two_managers() {
         let apps = vec![
             app(pkg("choco", "7zip", "7zip.install", "23.01"), false),
             app(
@@ -563,16 +558,16 @@ mod tests {
         ];
         let out = dedupe(apps);
         assert_eq!(out.len(), 1, "un seul 7-Zip attendu");
-        // winget est prioritaire : c'est lui qui agira
+        // winget has priority: it is the one that will act
         assert_eq!(out[0].package.manager, "winget");
         assert_eq!(out[0].also_in, ["choco"]);
-        // La mise à jour vue par winget est conservée
+        // The update winget saw is kept
         assert!(out[0].has_update);
     }
 
     #[test]
-    fn jamais_de_fusion_a_l_interieur_d_une_meme_source() {
-        // Deux versions de Python installées côte à côte : deux lignes.
+    fn never_merges_within_one_source() {
+        // Two versions of Python installed side by side: two lines.
         let apps = vec![
             app(
                 pkg("winget", "Python 3.11", "Python.Python.3.11", "3.11.9"),
@@ -587,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn versions_installees_differentes_ne_fusionnent_pas() {
+    fn different_installed_versions_do_not_merge() {
         let apps = vec![
             app(pkg("winget", "Firefox", "Mozilla.Firefox", "130.0"), false),
             app(pkg("choco", "Firefox", "firefox", "128.0"), false),
@@ -595,12 +590,12 @@ mod tests {
         assert_eq!(
             dedupe(apps).len(),
             2,
-            "versions différentes = deux installations"
+            "different versions = two installations"
         );
     }
 
     #[test]
-    fn tri_alphabetique_insensible_a_la_casse() {
+    fn sorts_alphabetically_ignoring_case() {
         let apps = vec![
             app(pkg("winget", "zoom", "Zoom.Zoom", "6.0"), false),
             app(pkg("winget", "Audacity", "Audacity.Audacity", "3.5"), false),
