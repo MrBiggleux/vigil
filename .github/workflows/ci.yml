@@ -1,51 +1,65 @@
 name: CI
 
-# Paused on pushes and pull requests for now (Actions minutes): runs only for a
-# release (a published GitHub release or a v* tag), or by hand from the Actions tab.
-# To bring it back on pull requests, add `pull_request:` here.
+# Builds and tests everything on the three desktop systems, on pull requests and
+# on main. While the repository is private, pull requests and pushes skip the
+# jobs (Actions minutes are billed there, macOS ten times over): only v* tags
+# and a run by hand start them. Once it is public, everything runs by itself.
 on:
-  release:
-    types: [published]
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  windows:
-    name: Windows build
-    runs-on: windows-latest
+  desktop:
+    name: ${{ matrix.name }}
+    if: >-
+      !github.event.repository.private
+      || github.event_name == 'workflow_dispatch'
+      || startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      # One system failing doesn't hide the result of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: Linux, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Bestiaire kit (private submodule vendor/bestiaire): Cargo resolves the whole
-          # workspace, vigil-native's path dependency included, for every job. Fine-grained
-          # token limited to the bestiaire repository, Contents read-only (BESTIAIRE_TOKEN).
+          # The Bestiaire kit (public submodule vendor/bestiaire).
           submodules: true
-          token: ${{ secrets.BESTIAIRE_TOKEN }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+
+      - name: System libraries (web view, tray, windows)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libxkbcommon-x11-dev libfontconfig-dev libdbus-1-dev
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
+
+      # The web pages first: the executables embed them.
       - run: npm ci
       - run: npm run build
-      - run: cargo test -p vigil-core -p glide-core
-      - run: cargo build -p vigil
-      - run: cargo build -p glide --release
+      - run: npm run build:assistant
 
-  core:
-    name: Core on ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Bestiaire kit (private submodule vendor/bestiaire): Cargo resolves the whole
-          # workspace, vigil-native's path dependency included, for every job. Fine-grained
-          # token limited to the bestiaire repository, Contents read-only (BESTIAIRE_TOKEN).
-          submodules: true
-          token: ${{ secrets.BESTIAIRE_TOKEN }}
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p vigil-core -p glide-core
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
