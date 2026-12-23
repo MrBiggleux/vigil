@@ -120,7 +120,7 @@ open).
   `{ Theme, Icons, Card, Button, … } from "@bestiaire/kit.slint"`. Its
   components, design tokens (`Theme`), generic icons (`Icons`) and chart path
   helpers (`bestiaire_slint::chart`) are documented in
-  `vendor/bestiaire/docs/KIT.md` ("Kit Slint"). Fix a kit defect in the
+  `vendor/bestiaire/docs/KIT.md` ("Slint kit"). Fix a kit defect in the
   bestiaire repository, then move the submodule; never edit `vendor/`.
 - `ui/theme.slint`: Vigil's own colours (`VigilTheme`: measures, app
   categories). Vigil's accent is set through the kit's hook (`init` of
@@ -142,8 +142,8 @@ open).
 
 The rules (whole-number path coordinates, no `clip` or gradient for rounding,
 accents, fact grids, bars, discs, tooltips through `TipLayer`) are in the
-kit's documentation: `vendor/bestiaire/docs/KIT.md`, "Pièges du rendu
-logiciel". Two more, for Vigil's own components:
+kit's documentation: `vendor/bestiaire/docs/KIT.md`, "Pitfalls of the software
+renderer". Two more, for Vigil's own components:
 
 - **A `FocusScope` must sit under the touch areas** it serves (declare it
   first), or it takes the mouse clicks itself.
