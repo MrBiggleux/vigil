@@ -219,7 +219,8 @@ administrator rights asked). See [vigil-native/README.md](vigil-native/README.md
 
 ### Releases (installer)
 
-Pushing a tag `v*` runs `.github/workflows/release.yml` on GitHub's Windows runners and publishes a release with:
+Pushing a tag `v*` runs `.github/workflows/release.yml`, which builds on Windows, macOS and Linux and, once all have
+succeeded, publishes one release with:
 
 - `Vigil-Setup-<version>.exe`: a per-user installer, **no administrator rights needed** (installs to
   `%LOCALAPPDATA%\Programs\Vigil`), in English or French, with a Start menu shortcut, *Start with Windows*
@@ -227,7 +228,12 @@ Pushing a tag `v*` runs `.github/workflows/release.yml` on GitHub's Windows runn
   over the previous version and keeps the user's choices; uninstalling asks before deleting settings and history.
   Silent install for IT: `Vigil-Setup-<version>.exe /S`.
 - `Vigil-<version>-portable.zip`: `Vigil.exe` and its license, nothing to install.
-- `SHA256SUMS.txt`.
+- `Vigil_<version>_aarch64.dmg`: macOS 11 or later, Apple Silicon.
+- `.AppImage`, `.deb` and `.rpm`: Linux, x64 and ARM64.
+- `SHA256SUMS.txt`. Every file also has a provenance attestation: `gh attestation verify <file> -R MrBiggleux/vigil`.
+
+Vigil is made for Windows first: on macOS and Linux it has no tray icon (closing the window quits), and the pages
+that read Windows itself (services, crashes, updates…) have little or nothing to show.
 
 The tag must match `[workspace.package] version` in `Cargo.toml`, the version shown in Explorer and
 *Installed apps*:
@@ -241,7 +247,11 @@ git push origin v0.2.0
 ```
 
 A tag with a hyphen (`v0.2.0-beta.1`) makes a pre-release. *Run workflow* in the Actions tab builds the same files
-as an artifact, without a release. With a code-signing certificate in the `WINDOWS_CERT_PFX` and
+as artifacts, without a release.
+
+The macOS application is signed and notarized when the Apple secrets exist
+([docs/MACOS_SIGNING.md](docs/MACOS_SIGNING.md)); otherwise its first launch must be allowed in System Settings ›
+Privacy & Security. On Windows, with a code-signing certificate in the `WINDOWS_CERT_PFX` and
 `WINDOWS_CERT_PASSWORD` secrets, `Vigil.exe` and the installer are signed (see `packaging/windows/sign.ps1`);
 without one they are not, and SmartScreen shows "Unknown publisher". The installer script,
 `packaging/windows/vigil.nsi`, also builds on Linux or macOS with `makensis` (`apt install nsis`).

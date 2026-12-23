@@ -144,7 +144,11 @@ pub fn autostart_enabled() -> bool {
 pub fn set_autostart(on: bool) -> Result<(), String> {
     let file = desktop_file().ok_or("no config folder")?;
     if on {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        // An AppImage runs from a temporary mount: `APPIMAGE` is the file itself.
+        let exe = match std::env::var_os("APPIMAGE") {
+            Some(file) => PathBuf::from(file),
+            None => std::env::current_exe().map_err(|e| e.to_string())?,
+        };
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
