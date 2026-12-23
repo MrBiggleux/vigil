@@ -332,4 +332,4 @@ License, or (at your option) any later version. They come without any warranty.
 
 The interfaces are built with [Slint](https://slint.dev), used under its GPL-3.0 license, so the built
 executables are distributed under GPL-3.0. Versions up to 0.3.0 were released under the MIT License.
-The `vendor/bestiaire` submodule keeps its own license.
+The `vendor/bestiaire` submodule keeps its own license (MPL-2.0).
