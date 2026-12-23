@@ -5,7 +5,13 @@
   "identifier": "app.vigil.monitor",
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg", "deb", "rpm", "appimage"],
+    "targets": [
+      "app",
+      "dmg",
+      "deb",
+      "rpm",
+      "appimage"
+    ],
     "category": "Utility",
     "publisher": "MrBiggleux",
     "homepage": "https://github.com/MrBiggleux/vigil",
@@ -20,6 +26,19 @@
       "../src-tauri/icons/icon.icns",
       "../src-tauri/icons/icon.ico"
     ],
+    "longDescription": "Vigil shows what uses the processor, memory and disks, app by app, and explains it in plain English.",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libxkbcommon-x11-0"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "libxkbcommon-x11.so.0()(64bit)"
+        ]
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-"
