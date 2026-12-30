@@ -738,7 +738,14 @@ mod tests {
         // Started later by a program that a script had launched: its own work.
         let b = judge_last(&[
             SVCHOST,
-            (20, 5, "cmd.exe", r"cmd.exe /c C:\jobs\start.bat", false, false),
+            (
+                20,
+                5,
+                "cmd.exe",
+                r"cmd.exe /c C:\jobs\start.bat",
+                false,
+                false,
+            ),
             (30, 20, "server.exe", "", false, false),
             (40, 30, "powershell.exe", PS1, false, false),
         ])
