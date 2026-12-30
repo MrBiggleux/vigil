@@ -7,8 +7,8 @@
 ; kept, and only removed on uninstall if asked.
 ;
 ; Built by the release workflow (.github/workflows/release.yml):
-;   makensis /DVERSION=0.4.0-beta.1 /DVIVERSION=0.4.0.0 /DEXE=path\to\vigil-native.exe
-;            /DOUTFILE=Vigil-Setup-0.4.0-beta.1.exe packaging\windows\vigil.nsi
+;   makensis /DVERSION=0.4.0-beta.2 /DVIVERSION=0.4.0.0 /DEXE=path\to\vigil-native.exe
+;            /DOUTFILE=Vigil-Setup-0.4.0-beta.2.exe packaging\windows\vigil.nsi
 ; makensis also runs on Linux and macOS (apt install nsis).
 
 Unicode true
