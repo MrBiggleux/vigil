@@ -15,7 +15,9 @@ $env:VIGIL_SIZE = "1280x860"
 $env:VIGIL_ANALYZE = "$env:SystemDrive\"
 $p = Start-Process $exe -PassThru -RedirectStandardError $log
 $env:VIGIL_ANALYZE = $null
-$deadline = (Get-Date).AddMinutes(6)
+# A debug build and a very full drive: about 5 minutes on GitHub's machines.
+$started = Get-Date
+$deadline = $started.AddMinutes(12)
 $lines = @()
 while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
   Start-Sleep 2
@@ -28,7 +30,7 @@ if ($p.HasExited) {
   throw "Vigil closed during the analysis (exit code $($p.ExitCode))"
 }
 if ($lines.Count -lt 8) { throw "The analysis didn't end in time" }
-Write-Host $lines[-1]
+Write-Host "$($lines[-1]) after $([int]((Get-Date) - $started).TotalSeconds) s"
 Stop-Process -Id $p.Id -Force
 Start-Sleep 1
 

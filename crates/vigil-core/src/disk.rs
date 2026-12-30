@@ -244,7 +244,7 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> DiskTree {
         threshold: AtomicU64::new(0),
     };
     let name = root.to_string_lossy().into_owned();
-    // Its own threads: half the cores, below normal priority, so the PC (and
+    // Its own threads: all cores but one, below normal priority, so the PC (and
     // Vigil's window) stay responsive while a whole drive is read.
     let walked = match scan_threads() {
         Ok(pool) => pool.install(|| walk(root, name, &ctx)),
@@ -370,7 +370,7 @@ fn walk(path: &Path, name: String, ctx: &Ctx<'_>) -> Walked {
 fn scan_threads() -> Result<rayon::ThreadPool, rayon::ThreadPoolBuildError> {
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     rayon::ThreadPoolBuilder::new()
-        .num_threads((cores / 2).clamp(2, 16))
+        .num_threads(cores.saturating_sub(1).clamp(2, 16))
         .thread_name(|i| format!("vigil-disk-{i}"))
         // `walk` calls itself once per folder level, and rayon can stack
         // several branches on one thread.
