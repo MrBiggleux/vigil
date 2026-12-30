@@ -144,8 +144,8 @@ jobs:
         # Ubuntu 22.04: a glibc old enough for the distributions still supported.
         include:
           - { name: macOS, os: macos-latest, id: macos, bundles: "app,dmg" }
-          - { name: Linux, os: ubuntu-22.04, id: linux-x64, bundles: "appimage,deb,rpm" }
-          - { name: Linux ARM64, os: ubuntu-22.04-arm, id: linux-arm64, bundles: "appimage,deb,rpm" }
+          - { name: Linux, os: ubuntu-22.04, id: linux-x64, bundles: "appimage,deb" }
+          - { name: Linux ARM64, os: ubuntu-22.04-arm, id: linux-arm64, bundles: "appimage,deb" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -195,6 +195,18 @@ jobs:
       - name: Packages
         working-directory: vigil-native
         run: npx tauri bundle --bundles ${{ matrix.bundles }}
+
+      # An rpm version can't contain a hyphen: 0.4.0-beta.1 becomes version 0.4.0,
+      # release 0.beta.1, which sorts before the final 0.4.0-1.
+      - name: Package (rpm)
+        if: runner.os == 'Linux'
+        working-directory: vigil-native
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          case "$VERSION" in *-*) release="0.${VERSION#*-}" ;; *) release=1 ;; esac
+          npx tauri bundle --bundles rpm \
+            --config "{\"version\":\"${VERSION%%-*}\",\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$release\"}}}}"
 
       - name: Check the signature
         if: runner.os == 'macOS'
