@@ -1,7 +1,7 @@
 // Updates: installed apps with an update (winget, Chocolatey), a rule per app
 // (always latest, stay on a major version, ignore), and the installers for
 // apps that can't update silently.
-import { Button, ButtonKind, IconButton, Tag, SearchBox, Segmented, Select, Fact, FactGrid, Notice, Spinner, FillBar, ToggleRow, SectionTitle, Theme, Icons } from "@bestiaire/kit.slint";
+import { Button, ButtonKind, Icon, IconButton, Tag, SearchBox, Segmented, Select, Fact, FactGrid, Notice, Spinner, FillBar, ToggleRow, SectionTitle, Theme, Icons } from "@bestiaire/kit.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 
 export struct SwRow {
@@ -135,6 +135,14 @@ export global UpdatesPage {
     callback open-link(string);
 }
 
+// A finished step: a check mark and what was done.
+component Done inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 5px;
+    Icon { y: (parent.height - self.height) / 2; width: 14px; height: 14px; source: Icons.check; tint: Theme.calm; }
+    Text { text: root.text; color: Theme.calm; font-size: 12.5px; vertical-alignment: center; }
+}
+
 // An app's icon, or its initials on a colour taken from its name.
 component AppIcon inherits Rectangle {
     in property <string> initials;
@@ -217,8 +225,8 @@ component SwLine inherits Rectangle {
                     Spinner { y: (parent.height - self.height) / 2; size: 12px; }
                     Text { text: root.item.line; color: Theme.text-2; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: 150px; }
                 }
-                if root.item.action == 3: Text { text: @tr("✓ Updated"); color: Theme.calm; font-size: 12.5px; vertical-alignment: center; }
-                if root.item.action == 4: Text { text: @tr("✓ Wizard opened"); color: Theme.calm; font-size: 12.5px; vertical-alignment: center; }
+                if root.item.action == 3: Done { text: @tr("Updated"); }
+                if root.item.action == 4: Done { text: @tr("Wizard opened"); }
                 if root.item.action == 5: Text { text: @tr("Failed"); color: Theme.hot; font-size: 12.5px; vertical-alignment: center; }
                 if root.item.action == 5 && root.item.can-wizard: Button {
                     y: (parent.height - self.height) / 2;
@@ -268,7 +276,7 @@ component Detail inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: start;
-                    IconButton { glyph: "✕"; clicked => { UpdatesPage.select(""); } }
+                    IconButton { icon: Icons.close; clicked => { UpdatesPage.select(""); } }
                 }
             }
             FactGrid {
@@ -346,7 +354,7 @@ component Detail inherits Rectangle {
             }
             for l in UpdatesPage.d-links: HorizontalLayout {
                 alignment: start;
-                Button { kind: ButtonKind.link; text: l.label + " ↗"; clicked => { UpdatesPage.open-link(l.value); } }
+                Button { kind: ButtonKind.link; has-icon: true; icon: Icons.external; text: l.label; clicked => { UpdatesPage.open-link(l.value); } }
             }
         }
     }
@@ -564,7 +572,7 @@ export component UpdateSettings inherits VerticalLayout {
     alignment: start;
     spacing: 12px;
     init => { UpdatesPage.s-opened(); }
-    SectionTitle { text: @tr("BACKGROUND CHECKS"); top: 16px; }
+    SectionTitle { text: @tr("YOUR OTHER SOFTWARE"); top: 16px; }
     ToggleRow {
         checked <=> UpdatesPage.s-background;
         title: @tr("Check for updates in the background");

@@ -104,7 +104,8 @@ fn state_tone(state: &str) -> i32 {
     match state {
         "Running" => 1,
         "Stopped" => 0,
-        _ => 2,
+        "Paused" => 2,
+        _ => 3,
     }
 }
 
@@ -162,6 +163,7 @@ fn row(s: &ServiceRow) -> SvcRow {
         state: ss(state_label(&i.state)),
         tone: state_tone(&i.state),
         start: ss(start_label(i.start_type)),
+        start_kind: start_index(i.start_type),
         memory: ss(if s.memory == 0 {
             "—".to_owned()
         } else if i.shared_process {

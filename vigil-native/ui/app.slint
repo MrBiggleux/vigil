@@ -16,6 +16,8 @@ import { WeeklyView } from "views/weekly.slint";
 import { ServicesView } from "views/services.slint";
 export { ServicesPage, SvcRow, DeletedRow } from "views/services.slint";
 import { UpdatesView, UpdateSettings } from "views/updates.slint";
+import { VigilUpdate, VigilUpdatePill, VigilUpdateSettings } from "views/self-update.slint";
+export { VigilUpdate } from "views/self-update.slint";
 export { UpdatesPage, SwRow, InstallerRow, SwField, SourceRow } from "views/updates.slint";
 import { StorageView } from "views/storage.slint";
 export { StoragePage, VolumeRow, Crumb, TreeRow, StackSeg, BigFile, CleanTarget } from "views/storage.slint";
@@ -538,6 +540,10 @@ export component AppWindow inherits Window {
         : root.view == "activity" ? 9 : root.view == "timeline" ? 10 : root.view == "weekly" ? 11
         : root.view == "learn" ? 12 : -1;
     property <int> settings-tab;
+    public function open-settings(tab: int) {
+        root.settings-tab = tab;
+        root.settings-open = true;
+    }
     in-out property <length> settings-width: 820px;
     in-out property <length> settings-height: 580px;
     callback settings-resized();
@@ -622,6 +628,7 @@ export component AppWindow inherits Window {
                 Rectangle { vertical-stretch: 1; }
                 VerticalLayout {
                     spacing: 10px;
+                    if VigilUpdate.phase == 5: VigilUpdatePill { clicked => { root.open-settings(2); } }
                     NavItem {
                         text: @tr("Settings");
                         icon: Icons.settings;
@@ -1039,6 +1046,7 @@ export component AppWindow inherits Window {
                     padding-top: 20px;
                     padding-bottom: 22px;
                     alignment: start;
+                    VigilUpdateSettings { }
                     UpdateSettings { }
                 }
             }

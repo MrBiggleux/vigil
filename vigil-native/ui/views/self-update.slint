@@ -1,0 +1,112 @@
+// Vigil's own updates: the card in Settings › Updates and the reminder in
+// the side bar (vigil-app `self_update`).
+import { Button, ButtonKind, Icon, Icons, Panel, SectionTitle, Spinner, ToggleRow, Theme } from "@bestiaire/kit.slint";
+
+export global VigilUpdate {
+    // 0 nothing known, 1 checking, 2 up to date, 3 newer but installed by
+    // hand, 4 downloading, 5 ready to install, 6 failed.
+    in property <int> phase;
+    in property <string> title;
+    in property <string> detail;
+    in property <float> progress;
+    in-out property <bool> automatic: true;
+    in-out property <bool> beta;
+    callback check();
+    callback install();
+    callback open-page();
+    callback changed();
+}
+
+export component VigilUpdateSettings inherits VerticalLayout {
+    spacing: 12px;
+    SectionTitle { text: "VIGIL"; }
+    Rectangle {
+        Panel {
+            radius: 12px;
+            surface: VigilUpdate.phase == 5 ? Theme.accent.with-alpha(0.10) : Theme.surface;
+            stroke: VigilUpdate.phase == 5 ? Theme.accent.with-alpha(0.45) : Theme.border;
+        }
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 22px;
+                    if VigilUpdate.phase == 1 || VigilUpdate.phase == 4: Spinner { y: (parent.height - self.height) / 2; }
+                    if VigilUpdate.phase != 1 && VigilUpdate.phase != 4: Icon {
+                        y: (parent.height - self.height) / 2;
+                        width: 20px;
+                        height: 20px;
+                        source: VigilUpdate.phase == 2 ? Icons.check
+                            : VigilUpdate.phase == 6 ? @image-url("../icons/warning.svg") : @image-url("../icons/updates.svg");
+                        tint: VigilUpdate.phase == 2 ? Theme.calm : VigilUpdate.phase == 6 ? Theme.busy : Theme.accent;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: VigilUpdate.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                    if VigilUpdate.detail != "": Text { text: VigilUpdate.detail; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    if VigilUpdate.phase == 5: Button { kind: ButtonKind.primary; text: @tr("Restart and update"); clicked => { VigilUpdate.install(); } }
+                    if VigilUpdate.phase == 3: Button { kind: ButtonKind.primary; text: @tr("Open the download page"); clicked => { VigilUpdate.open-page(); } }
+                    if VigilUpdate.phase == 0 || VigilUpdate.phase == 2 || VigilUpdate.phase == 6: Button { text: @tr("Check now"); clicked => { VigilUpdate.check(); } }
+                }
+            }
+            if VigilUpdate.phase == 4: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.border;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * VigilUpdate.progress;
+                    border-radius: 2px;
+                    background: Theme.accent;
+                    animate width { duration: 200ms; easing: ease-out; }
+                }
+            }
+            if VigilUpdate.phase == 5: HorizontalLayout {
+                alignment: start;
+                Button { kind: ButtonKind.link; has-icon: true; icon: Icons.external; text: @tr("What's new"); clicked => { VigilUpdate.open-page(); } }
+            }
+        }
+    }
+    ToggleRow {
+        checked <=> VigilUpdate.automatic;
+        title: @tr("Keep Vigil up to date");
+        hint: @tr("Looks for new versions on GitHub and downloads them. Installing waits for your click.");
+        toggled => { VigilUpdate.changed(); }
+    }
+    ToggleRow {
+        checked <=> VigilUpdate.beta;
+        title: @tr("Include beta versions");
+        hint: @tr("New features earlier, with more bugs.");
+        toggled => { VigilUpdate.changed(); }
+    }
+}
+
+// Above "Settings" in the side bar, only when there is something to do.
+export component VigilUpdatePill inherits Rectangle {
+    callback clicked();
+    height: 44px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.accent.with-alpha(0.22) : Theme.accent.with-alpha(0.13);
+    animate background { duration: 140ms; }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 8px;
+        spacing: 11px;
+        Icon { y: (parent.height - self.height) / 2; width: 18px; height: 18px; source: @image-url("../icons/updates.svg"); tint: Theme.accent; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: @tr("Update ready"); color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+            Text { text: VigilUpdate.title; color: Theme.text-2; font-size: 11.5px; overflow: elide; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

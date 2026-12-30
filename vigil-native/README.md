@@ -51,7 +51,10 @@ Options:
 - `VIGIL_PERF=1`: one line per minute in `perf.log` in the data folder
   (tick timings, Vigil's own memory and handles, cache sizes), same as the
   Tauri version.
-- `VIGIL_VIEW=apps`: open on a given page (screenshots, tests).
+- `VIGIL_VIEW=apps`: open on a given page (screenshots, tests). `VIGIL_SETTINGS=2`: open Settings on a tab.
+- `VIGIL_ANALYZE=C:\`: analyze a drive, open its whole tree and print the number of rows on the standard error
+  (`packaging/windows/smoke.ps1`, run by the CI).
+- `VIGIL_UPDATE=ready` (or `download`, `manual`), with `VIGIL_MOCK=1`: a simulated update of Vigil.
 - `VIGIL_MOCK=1`: a simulated work laptop instead of the real measurements,
   the same as the web preview's (`src/lib/mock.ts`), to compare both
   versions screen by screen. With `VIGIL_THEME=dark|light`,

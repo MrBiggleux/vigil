@@ -65,7 +65,8 @@ fn read_files(path: &str) -> FolderFiles {
         .filter_map(|e| {
             // DirEntry's metadata is free on Windows (it comes with the listing).
             let m = e.metadata().ok()?;
-            m.is_file().then(|| (e.file_name().to_string_lossy().into_owned(), m.len()))
+            m.is_file()
+                .then(|| (e.file_name().to_string_lossy().into_owned(), m.len()))
         })
         .collect();
     all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -530,7 +531,11 @@ impl Page {
         if !self.folder_files.contains_key(&id) {
             self.load_files(parent);
         }
-        let sep = if parent.path.contains('\\') { '\\' } else { '/' };
+        let sep = if parent.path.contains('\\') {
+            '\\'
+        } else {
+            '/'
+        };
         match self.folder_files.get(&id) {
             Some(FolderFiles::Ready(files, more, more_size)) => {
                 for (name, size) in files {
@@ -575,7 +580,10 @@ impl Page {
                 )
                 .to_owned(),
             )),
-            _ => out.push(note_row(depth, tr!("Reading the files…", "Lecture des fichiers…").to_owned())),
+            _ => out.push(note_row(
+                depth,
+                tr!("Reading the files…", "Lecture des fichiers…").to_owned(),
+            )),
         }
     }
 
@@ -583,7 +591,8 @@ impl Page {
     fn load_files(&mut self, folder: &DirView) {
         let id = folder.id;
         if mock::enabled() {
-            self.folder_files.insert(id, mock_admin::folder_files(folder));
+            self.folder_files
+                .insert(id, mock_admin::folder_files(folder));
             return;
         }
         self.folder_files.insert(id, FolderFiles::Loading);
@@ -777,13 +786,13 @@ impl Page {
                     let result = self.results.get(&t.id).map(|r| {
                         let mut line = tr!(
                             format!(
-                                "✓ {} freed ({} file{})",
+                                "{} freed ({} file{})",
                                 bytes(r.freed_bytes),
                                 int(r.deleted_files),
                                 s(r.deleted_files)
                             ),
                             format!(
-                                "✓ {} libérés ({} fichier{})",
+                                "{} libérés ({} fichier{})",
                                 bytes(r.freed_bytes),
                                 int(r.deleted_files),
                                 s(r.deleted_files)

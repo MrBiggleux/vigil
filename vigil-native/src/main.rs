@@ -19,6 +19,7 @@ mod paint;
 mod platform;
 mod prefs;
 mod remote;
+mod self_update;
 mod services;
 mod storage;
 mod sysinfo;
@@ -167,10 +168,12 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
-    if std::env::args().any(|a| a == ELEVATED_ARG) {
-        // The non-elevated copy is still closing: let it release the instance port.
+    if std::env::args().any(|a| a == ELEVATED_ARG || a == vigil_app::self_update::UPDATED_ARG) {
+        // The copy this one replaces (not elevated, or older) is still
+        // closing: let it release the instance port.
         std::thread::sleep(Duration::from_millis(1500));
     }
+    platform::log_crashes();
     select_renderer();
 
     let ui = AppWindow::new()?;
@@ -250,6 +253,36 @@ fn main() -> Result<(), slint::PlatformError> {
         .and_then(|(w, h)| Some((w.ok()?, h.ok()?)))
     {
         ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    // `VIGIL_SETTINGS=2` opens Settings on a tab.
+    if let Some(tab) = std::env::var("VIGIL_SETTINGS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+    {
+        ui.invoke_open_settings(tab);
+    }
+    // Checks (CI): `VIGIL_ANALYZE=C:\\` analyzes a drive, opens its whole tree
+    // and says so on the standard error.
+    let analyze_timer = slint::Timer::default();
+    if let Ok(path) = std::env::var("VIGIL_ANALYZE") {
+        ui.invoke_navigate("storage".into());
+        ui.global::<StoragePage>().invoke_analyze(path.into());
+        let weak = ui.as_weak();
+        let mut opened = false;
+        analyze_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(1),
+            move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let page = ui.global::<StoragePage>();
+                if page.get_phase() == 2 && !opened {
+                    opened = true;
+                    page.invoke_expand_all();
+                } else if opened {
+                    eprintln!("VIGIL_ANALYZE: {} rows", page.get_tree().row_count());
+                }
+            },
+        );
     }
     // Timeline screenshots: `VIGIL_PICK=1` picks the latest slowdown.
     if std::env::var_os("VIGIL_PICK").is_some() {

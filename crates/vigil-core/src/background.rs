@@ -183,8 +183,8 @@ impl Activity {
                 "Windows indexe les fichiers et les e-mails pour que la recherche soit instantanée."
             ),
             Activity::Script => tr!(
-                "A script runs without a window, often pushed by IT.",
-                "Un script tourne sans fenêtre, souvent envoyé par le service informatique."
+                "A script runs without a window: a scheduled task, an app, or your IT department started it.",
+                "Un script tourne sans fenêtre\u{202f}: une tâche planifiée, une application ou le service informatique l'a lancé."
             ),
             Activity::Service => tr!(
                 "A Windows or app service: it runs without a window, outside your session.",
@@ -284,8 +284,15 @@ const AGENT_PREFIXES: &[&str] = &[
     "elastic-agent",
 ];
 
-/// Interpreters: a script when they run in the background.
+/// Interpreters: a script when they run in the background (`scripts` tells
+/// when they do in the person's own session).
 const SCRIPTS: &[&str] = &["powershell", "pwsh", "cmd", "wscript", "cscript", "mshta"];
+
+/// The agent an executable (lowercase name without `.exe`) belongs to, when it
+/// is one that launches scripts and installers on its own.
+pub(crate) fn agent_named(name: &str, command_line: &str) -> Option<Activity> {
+    by_name(name, command_line).filter(|a| a.is_agent())
+}
 
 /// The security or management agent an executable belongs to (lowercase
 /// name without `.exe`), for refusing to remove its service.
@@ -345,7 +352,7 @@ pub struct ProcFacts {
 
 impl ProcFacts {
     /// Runs outside the person's session, or as a service account.
-    fn outside_user(&self) -> bool {
+    pub(crate) fn outside_user(&self) -> bool {
         self.session == Some(0)
             || matches!(
                 self.account,
@@ -397,6 +404,20 @@ pub fn classify(processes: &mut [ProcessInfo], facts: &HashMap<u32, ProcFacts>) 
         .map(|(p, n)| by_name(n, &p.command_line))
         .collect();
 
+    let views: Vec<crate::scripts::Proc<'_>> = processes
+        .iter()
+        .map(|p| crate::scripts::Proc {
+            pid: p.pid,
+            parent: p.parent_pid,
+            started_at: p.started_at,
+            name: &p.name,
+            command_line: &p.command_line,
+            facts: facts.get(&p.pid).copied().unwrap_or_default(),
+        })
+        .collect();
+    let me = std::process::id();
+    let is_script = |i: usize| crate::scripts::background_script(i, &views, &index, me).is_some();
+
     // The nearest ancestor that is an agent (a recycled PID is not an ancestor).
     let agent_above = |i: usize| -> Option<Activity> {
         let mut current = i;
@@ -431,7 +452,13 @@ pub fn classify(processes: &mut [ProcessInfo], facts: &HashMap<u32, ProcFacts>) 
                 })
             }
         } else if SCRIPTS.contains(&name) {
-            (via.is_some() || f.outside_user()).then_some(Background {
+            (via.is_some() || f.outside_user() || is_script(i)).then_some(Background {
+                activity: Activity::Script,
+                via,
+            })
+        } else if is_script(i) {
+            // Python with a script and no window.
+            Some(Background {
                 activity: Activity::Script,
                 via,
             })

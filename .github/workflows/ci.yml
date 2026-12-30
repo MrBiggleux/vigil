@@ -63,3 +63,10 @@ jobs:
 
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
+
+      # A whole drive analyzed, and an update installed, on a real Windows.
+      - name: Vigil on Windows (drive analysis, update)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 20
+        run: ./packaging/windows/smoke.ps1 target/debug/vigil-native.exe

@@ -126,6 +126,81 @@ mod win {
     }
 }
 
+/// The current thread gives way to the rest of the PC.
+pub fn lower_thread_priority() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        // SAFETY: the pseudo-handle of the current thread needs no closing.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+}
+
+/// A process, as listed by `process_list`.
+pub struct ListedProcess {
+    pub pid: u32,
+    pub parent: u32,
+    pub name: String,
+}
+
+/// Every process with its parent and name, and nothing else: no process is
+/// opened, so it costs a few milliseconds and can run every second.
+#[cfg(windows)]
+pub fn process_list() -> Vec<ListedProcess> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut list = Vec::with_capacity(400);
+    // SAFETY: the snapshot handle is checked and closed; the entry is plain
+    // old data with its size filled in, as the API asks.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return list;
+        }
+        let mut e: PROCESSENTRY32W = zeroed();
+        e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut e) != 0;
+        while more {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+            list.push(ListedProcess {
+                pid: e.th32ProcessID,
+                parent: e.th32ParentProcessID,
+                name: String::from_utf16_lossy(&e.szExeFile[..len]),
+            });
+            more = Process32NextW(snapshot, &mut e) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    list
+}
+
+#[cfg(not(windows))]
+pub fn process_list() -> Vec<ListedProcess> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let Ok(mut sys) = System::new() else {
+        return Vec::new();
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().without_tasks(),
+    );
+    sys.processes()
+        .iter()
+        .map(|(pid, p)| ListedProcess {
+            pid: pid.as_u32(),
+            parent: p.parent().map(|p| p.as_u32()).unwrap_or(0),
+            name: p.name().to_string_lossy().into_owned(),
+        })
+        .collect()
+}
+
 /// Session, account and window facts per process, cached by (pid, start
 /// time): the session and the account never change for a process. The set of
 /// processes with a visible window is read once per call.

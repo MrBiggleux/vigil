@@ -562,7 +562,7 @@ impl Pages {
                 body: ss(body),
                 tip: ss(tip),
                 time: ss(clock(e.at_ms)),
-                icon: ss(icon(e)),
+                icon: icon(e),
                 level: match e.level {
                     EventLevel::Info => 0,
                     EventLevel::Success => 1,
@@ -1254,7 +1254,10 @@ fn keep(e: &Event, filter: i32) -> bool {
                         .iter()
                         .any(|p| e.title.starts_with(p)))
         }
-        4 => subject.starts_with("bg-episode:"),
+        4 => {
+            subject.starts_with("bg-episode:")
+                || subject.starts_with(vigil_app::scripts::SUBJECT_PREFIX)
+        }
         5 => subject.starts_with("service:"),
         6 => matches!(e.kind, EventKind::Action | EventKind::Ai),
         7 => subject.starts_with("remote:"),
@@ -1262,15 +1265,22 @@ fn keep(e: &Event, filter: i32) -> bool {
     }
 }
 
-fn icon(e: &Event) -> &'static str {
+/// The event's icon (`EventRow.icon` in types.slint). Pictures, not characters:
+/// Windows' fonts lack several of the symbols once used here.
+fn icon(e: &Event) -> i32 {
+    let script = e
+        .subject
+        .as_deref()
+        .is_some_and(|s| s.starts_with(vigil_app::scripts::SUBJECT_PREFIX));
     match e.kind {
-        EventKind::Resolved | EventKind::Status => "✓",
-        EventKind::Action => "↳",
-        EventKind::Ai => "✦",
-        EventKind::Updates => "↑",
-        EventKind::Report => "▤",
-        EventKind::Problem if e.level == EventLevel::Critical => "!",
-        EventKind::Problem => "•",
+        EventKind::Resolved | EventKind::Status => 2,
+        EventKind::Action => 3,
+        EventKind::Ai => 4,
+        EventKind::Updates => 5,
+        EventKind::Report => 6,
+        EventKind::Problem if script => 7,
+        EventKind::Problem if e.level == EventLevel::Critical => 1,
+        EventKind::Problem => 0,
     }
 }
 
@@ -1564,7 +1574,7 @@ fn days(r: &WeeklyReport) -> Vec<WeekDayBar> {
                 } else if d.slowdowns > 0 {
                     format!("{}×", d.slowdowns)
                 } else {
-                    "✓".to_owned()
+                    tr!("ok", "ok").to_owned()
                 }),
                 warn: d.slowdowns > 0,
             }

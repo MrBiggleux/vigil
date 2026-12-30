@@ -1021,8 +1021,13 @@ impl Controller {
             })
             .map(|p| {
                 let (exe, cmd) = self.details.get(&p.pid).cloned().unwrap_or_default();
-                // The view indents by depth in tree order.
-                let name = p.name.clone();
+                // The view indents by depth in tree order. An interpreter says
+                // nothing by itself: name its script too.
+                let name = match vigil_core::scripts::script_of(&p.name, &cmd).and_then(|s| s.file)
+                {
+                    Some(file) => format!("{} · {file}", p.name),
+                    None => p.name.clone(),
+                };
                 ProcRow {
                     pid: p.pid as i32,
                     name: ss(name),
@@ -1430,6 +1435,7 @@ pub fn install(ctx: Ctx, ui: &AppWindow) {
     CONTROLLER.with(|c| *c.borrow_mut() = Some(Controller::new(ctx.clone(), ui)));
     sync_settings(&ctx, ui);
     crate::pages::install(ctx.clone(), ui);
+    crate::self_update::install(ctx.clone(), ui);
     crate::thermal::on_reading(&ctx, ui);
     crate::remote::refresh(&ctx, ui);
 
@@ -1803,9 +1809,13 @@ pub fn on_event(ui: &AppWindow, name: &str) {
             with(|c| c.refresh(ui));
             with(|c| crate::thermal::on_reading(&c.ctx, ui));
             with(|c| crate::remote::refresh(&c.ctx, ui));
+            with(|c| crate::self_update::refresh(&c.ctx, ui));
             crate::pages::relabel(ui);
         }
         "weekly" => crate::pages::on_weekly(ui),
+        "self-update" => {
+            with(|c| crate::self_update::refresh(&c.ctx, ui));
+        }
         "software-scan" => crate::updates::on_scan(),
         "disk-scan-progress" => crate::storage::on_progress(),
         "disk-scan-done" => crate::storage::on_done(),

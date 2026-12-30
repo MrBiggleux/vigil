@@ -12,9 +12,11 @@ export struct SvcRow {
     name: string,
     display: string,
     state: string,
-    // 0 stopped, 1 running, 2 changing or paused.
+    // 0 stopped, 1 running, 2 paused, 3 changing.
     tone: int,
     start: string,
+    // 0 automatic, 1 delayed, 2 manual, 3 disabled, -1 started by the system.
+    start-kind: int,
     memory: string,
     third: bool,
     orphan: bool,
@@ -119,22 +121,39 @@ export global ServicesPage {
     callback dismiss-notice();
 }
 
-component StateDot inherits Rectangle {
-    in property <int> tone;
-    width: 14px;
-    height: 14px;
-    if root.tone == 1: Rectangle {
-        border-radius: 7px;
-        background: Theme.calm.with-alpha(0.18);
+// A value of the table with its icon: colour, shape and text say the same thing.
+component IconCell inherits HorizontalLayout {
+    in property <image> icon;
+    in property <color> tone;
+    in property <string> text;
+    in property <bool> strong;
+    spacing: 7px;
+    Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; source: root.icon; tint: root.tone; }
+    Text {
+        text: root.text;
+        color: root.strong ? Theme.text : Theme.text-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+        min-width: 0px;
     }
-    Rectangle {
-        x: 3px;
-        y: 3px;
-        width: 8px;
-        height: 8px;
-        border-radius: 4px;
-        background: root.tone == 1 ? Theme.calm : root.tone == 2 ? Theme.busy : Theme.text-3;
-    }
+}
+
+component StateCell inherits IconCell {
+    in property <int> state;
+    strong: state == 1;
+    tone: state == 1 ? Theme.calm : state == 0 ? Theme.text-3 : Theme.busy;
+    icon: state == 1 ? @image-url("../icons/svc-running.svg") : state == 0 ? @image-url("../icons/svc-stopped.svg")
+        : state == 2 ? @image-url("../icons/svc-paused.svg") : @image-url("../icons/svc-pending.svg");
+}
+
+component StartCell inherits IconCell {
+    in property <int> kind;
+    tone: kind == 0 ? Theme.accent : kind == 1 ? Theme.info : kind == 3 ? Theme.hot : Theme.text-2;
+    icon: kind == 0 ? @image-url("../icons/start-auto.svg") : kind == 1 ? @image-url("../icons/start-delayed.svg")
+        : kind == 2 ? @image-url("../icons/start-manual.svg") : kind == 3 ? @image-url("../icons/start-disabled.svg")
+        : @image-url("../icons/start-system.svg");
 }
 
 component RiskTag inherits Tag {
@@ -151,7 +170,7 @@ component RemovalPanel inherits Rectangle {
         Text { text: @tr("REMOVE"); color: Theme.text-3; font-size: 11px; letter-spacing: 0.9px; }
         if ServicesPage.r-state == 1: HorizontalLayout {
             spacing: 8px;
-            Text { text: "🔒"; font-size: 12px; vertical-alignment: top; }
+            Icon { y: 1px; width: 15px; height: 15px; source: @image-url("../icons/lock.svg"); tint: Theme.text-2; }
             Text {
                 text: @tr("Vigil won't remove this service — {}", ServicesPage.r-text);
                 color: Theme.text-2;
@@ -332,7 +351,6 @@ component SvcLine inherits Rectangle {
                         source: root.is-open ? Icons.chevron-down : Icons.chevron;
                         tint: Theme.text-3;
                     }
-                    StateDot { y: (parent.height - self.height) / 2; tone: root.item.tone; }
                     Text {
                         text: root.item.display;
                         color: Theme.text;
@@ -347,8 +365,8 @@ component SvcLine inherits Rectangle {
                     if root.item.risk >= 0: RiskTag { y: (parent.height - self.height) / 2; risk: root.item.risk; text: root.item.risk-label; }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                Text { width: root.col-state; text: root.item.state; color: Theme.text-2; font-size: 13px; vertical-alignment: center; overflow: elide; }
-                Text { width: root.col-start; text: root.item.start; color: Theme.text-2; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                StateCell { width: root.col-state; state: root.item.tone; text: root.item.state; }
+                StartCell { width: root.col-start; kind: root.item.start-kind; text: root.item.start; }
                 Text { width: root.col-mem; text: root.item.memory; color: Theme.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
             }
         }
@@ -411,8 +429,8 @@ export component ServicesView inherits Rectangle {
     property <length> inner: root.width - 2 * side;
     // The chips go under the search box when they don't fit beside it.
     property <bool> stacked: inner < 1180px;
-    property <length> col-state: inner < 900px ? 90px : 120px;
-    property <length> col-start: inner < 900px ? 130px : 170px;
+    property <length> col-state: inner < 900px ? 112px : 132px;
+    property <length> col-start: inner < 900px ? 150px : 190px;
     property <length> col-mem: inner < 900px ? 70px : 100px;
     property <[string]> filters: [
         @tr("services" => "All"), @tr("services" => "Running"), @tr("services" => "Stopped"), @tr("Start with Windows"),
