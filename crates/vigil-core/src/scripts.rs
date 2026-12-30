@@ -179,7 +179,7 @@ pub enum Launcher {
 pub struct BackgroundScript {
     pub script: Script,
     pub launcher: Launcher,
-    /// Started by another background script: part of the same work.
+    /// Started directly by another background script: part of the same work.
     pub nested: bool,
     /// Certain without looking at the windows: outside the person's session,
     /// an agent's work, or hidden on purpose.
@@ -261,7 +261,11 @@ fn judge(
             break;
         }
         window_above |= a.facts.window;
-        nested |= level < 8 && judge(up, procs, by_pid, me, level + 1).is_some();
+        // Only when nothing but scripts stands between the two: what a server
+        // started by a batch file runs later is its own work.
+        if parent.is_none() && level < 8 && interpreter(&name).is_some() {
+            nested |= judge(up, procs, by_pid, me, level + 1).is_some();
+        }
         // `cmd /c x.ps1`: name the program behind the interpreter.
         if parent.is_none() && interpreter(&name).is_none() {
             parent = Some(a.name.to_owned());
@@ -730,6 +734,17 @@ mod tests {
         .unwrap();
         assert!(b.nested);
         assert_eq!(b.launcher, Launcher::ScheduledTask);
+
+        // Started later by a program that a script had launched: its own work.
+        let b = judge_last(&[
+            SVCHOST,
+            (20, 5, "cmd.exe", r"cmd.exe /c C:\jobs\start.bat", false, false),
+            (30, 20, "server.exe", "", false, false),
+            (40, 30, "powershell.exe", PS1, false, false),
+        ])
+        .unwrap();
+        assert!(!b.nested);
+        assert_eq!(b.launcher, Launcher::Program("server.exe".into()));
     }
 
     /// The whole path on a real process: this test is the only check of the

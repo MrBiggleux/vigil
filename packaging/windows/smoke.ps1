@@ -46,7 +46,9 @@ if (-not (Test-Path $installed)) { throw "Not installed" }
 $old = Start-Process $installed -PassThru
 Start-Sleep 6
 if ($old.HasExited) { throw "The installed Vigil doesn't stay open" }
-Start-Process $setup "/S", "/UPDATE" -Wait
+# Not -Wait: it would also wait for the Vigil that the installer starts again.
+$update = Start-Process $setup "/S", "/UPDATE" -PassThru
+if (-not $update.WaitForExit(120000)) { throw "The update didn't end" }
 Start-Sleep 6
 $new = @(Get-Process Vigil -ErrorAction SilentlyContinue)
 if (-not $old.HasExited) { throw "The old Vigil is still running" }
@@ -54,6 +56,6 @@ if ($new.Count -eq 0) { throw "Vigil didn't come back after the update" }
 Write-Host "Updated: process $($old.Id) replaced by $($new[0].Id)"
 
 Start-Process "$env:LOCALAPPDATA\Programs\Vigil\Uninstall.exe" "/S" -Wait
-Start-Sleep 4
+foreach ($i in 1..15) { if (Test-Path $installed) { Start-Sleep 1 } }
 if (Test-Path $installed) { throw "Not uninstalled" }
 Write-Host "OK"
