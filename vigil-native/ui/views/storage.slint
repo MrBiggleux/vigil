@@ -2,7 +2,7 @@
 // biggest folders and files), and a safe clean-up of throwaway files.
 import { Button, ButtonKind, FilterChip, Tag, Icon, InfoTip, Segmented, TextField, Notice, Spinner, Modal, RoundedFill, BarPiece, Theme, Icons } from "@bestiaire/kit.slint";
 import { VigilTheme } from "../theme.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 
 export struct VolumeRow {
     mount: string,
@@ -402,6 +402,9 @@ component TreeLine inherits Rectangle {
 }
 
 component ResultCard inherits Card {
+    // The tree scrolls inside the card: only the rows on screen exist, so a
+    // whole drive opened folder by folder stays light and quick.
+    in property <length> tree-max: 600px;
     min-height: lay.preferred-height;
     lay := VerticalLayout {
         padding: 20px;
@@ -482,7 +485,10 @@ component ResultCard inherits Card {
                 Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
             }
             Rectangle { height: 4px; }
-            for r in StoragePage.tree: TreeLine { item: r; }
+            ListView {
+                height: min(StoragePage.tree.length * 34px + 2px, root.tree-max);
+                for r in StoragePage.tree: TreeLine { item: r; }
+            }
         }
     }
 }
@@ -579,7 +585,7 @@ component CleanCard inherits Card {
             background: root.t.selected ? Theme.accent : transparent;
             border-width: root.t.selected ? 0 : 1.5px;
             border-color: Theme.border-strong;
-            if root.t.selected: Text { text: "✓"; color: Theme.on-accent; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            if root.t.selected: Icon { x: 3px; y: 3px; width: 14px; height: 14px; source: Icons.check; tint: Theme.on-accent; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -616,12 +622,17 @@ component CleanCard inherits Card {
                     pt := Text { text: p; color: Theme.text-3; font-size: 11px; font-family: Theme.mono; overflow: elide; width: parent.width - 12px; }
                 }
             }
-            if root.t.result != "": Text { text: root.t.result; color: Theme.calm; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+            if root.t.result != "": HorizontalLayout {
+                spacing: 6px;
+                Icon { y: 1px; width: 15px; height: 15px; source: Icons.check; tint: Theme.calm; }
+                Text { text: root.t.result; color: Theme.calm; font-size: 13px; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+            }
         }
     }
 }
 
 component Usage inherits VerticalLayout {
+    in property <length> tree-max;
     in property <length> inner;
     spacing: 20px;
     property <bool> busy: StoragePage.phase == 1;
@@ -666,7 +677,7 @@ component Usage inherits VerticalLayout {
     property <length> files-w: clamp(StoragePage.files-w, 260px, root.inner - 480px);
     if StoragePage.phase == 2 && root.inner >= 900px: HorizontalLayout {
         spacing: 0;
-        VerticalLayout { horizontal-stretch: 1; alignment: start; ResultCard { } }
+        VerticalLayout { horizontal-stretch: 1; alignment: start; ResultCard { tree-max: root.tree-max; } }
         if StoragePage.files-shown: Splitter {
             width: 20px;
             dragged(dx) => { StoragePage.files-w = clamp(root.files-w - dx, 260px, root.inner - 480px); }
@@ -676,7 +687,7 @@ component Usage inherits VerticalLayout {
     }
     if StoragePage.phase == 2 && root.inner < 900px: VerticalLayout {
         spacing: 20px;
-        ResultCard { }
+        ResultCard { tree-max: root.tree-max; }
         if StoragePage.files-shown: FilesCard { }
     }
     if StoragePage.phase == 0 && StoragePage.error == "": Card {
@@ -686,7 +697,7 @@ component Usage inherits VerticalLayout {
             spacing: 8px;
             Text { text: @tr("Where did my disk space go?"); color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
             Text {
-                text: @tr("Pick a drive or a folder. Vigil measures every folder (using all processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed.");
+                text: @tr("Pick a drive or a folder. Vigil measures every folder (using several processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed.");
                 color: Theme.text-2;
                 horizontal-alignment: center;
                 wrap: word-wrap;
@@ -752,7 +763,7 @@ export component StorageView inherits Rectangle {
                     }
                 }
             }
-            if StoragePage.tab == 0: Usage { inner: root.inner; }
+            if StoragePage.tab == 0: Usage { inner: root.inner; tree-max: max(340px, root.height - 250px); }
             if StoragePage.tab == 1: Cleanup { }
         }
     }

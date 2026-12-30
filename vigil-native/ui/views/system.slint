@@ -1,7 +1,7 @@
 // System info: the health check (a verdict, what needs attention, what to
 // plan for, what is in order) above the detailed hardware and software
 // inventory.
-import { Button, ButtonKind, Icon, SearchBox, KeyValue, Notice, Spinner, StatusOrb, AccentCallout, Theme, Icons } from "@bestiaire/kit.slint";
+import { Panel, Button, ButtonKind, Icon, SearchBox, KeyValue, Notice, Spinner, StatusOrb, AccentCallout, Theme, Icons } from "@bestiaire/kit.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export struct HCard {
@@ -134,11 +134,11 @@ component IconTile inherits Rectangle {
     AreaIcon { area: root.area; tint: root.tone; }
 }
 
+// A group can hold hundreds of programs: `Panel` rounds a background of any
+// height (a very tall rounded rectangle makes Slint's software renderer panic).
 component Surface inherits Rectangle {
-    background: Theme.surface;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: Theme.border;
+    border-radius: root.height > 8000px ? 0 : Theme.radius;
+    Panel { }
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-y;
     drop-shadow-color: Theme.shadow;
@@ -237,7 +237,11 @@ component HealthCard inherits Surface {
                     x: 9px;
                     width: self.preferred-width;
                     spacing: 5px;
-                    Text { text: root.c.status == 2 ? "▲" : "●"; color: root.tone; font-size: 9px; vertical-alignment: center; }
+                    if root.c.status == 2: Icon { y: (parent.height - self.height) / 2; width: 11px; height: 11px; source: @image-url("../icons/warning.svg"); tint: root.tone; }
+                    if root.c.status != 2: Rectangle {
+                        width: 7px;
+                        Rectangle { y: (parent.height - 7px) / 2; height: 7px; border-radius: 3.5px; background: root.tone; }
+                    }
                     Text { text: root.c.status-label; color: Theme.text; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
                 }
             }
@@ -294,7 +298,7 @@ component Tile inherits Rectangle {
             Text { text: root.c.title; color: Theme.text; font-size: 13px; overflow: elide; }
             if root.c.figure != "": Text { text: root.c.figure; color: Theme.text-3; font-size: 11.5px; overflow: elide; }
         }
-        Text { text: "✓"; color: Theme.calm; font-size: 13px; vertical-alignment: center; }
+        Icon { y: (parent.height - self.height) / 2; width: 15px; height: 15px; source: Icons.check; tint: Theme.calm; }
     }
 }
 
@@ -471,7 +475,9 @@ export component SystemView inherits Rectangle {
                         Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
                         Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
                         Button {
-                            text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");
+                            has-icon: SystemPage.copied;
+                            icon: Icons.check;
+                            text: SystemPage.copied ? @tr("Copied") : @tr("Copy report");
                             enabled: SystemPage.has-inventory;
                             clicked => {
                                 clip-field.select-all();
@@ -497,7 +503,9 @@ export component SystemView inherits Rectangle {
                     Button { kind: ButtonKind.ai; has-icon: true; icon: Icons.sparkle; text: @tr("Ask AI"); clicked => { root.ask-ai(); } }
                     Button { text: SystemPage.show-private ? @tr("Hide private") : @tr("Show private"); clicked => { SystemPage.show-private = !SystemPage.show-private; } }
                     Button {
-                        text: SystemPage.copied ? @tr("Copied ✓") : @tr("Copy report");
+                        has-icon: SystemPage.copied;
+                            icon: Icons.check;
+                            text: SystemPage.copied ? @tr("Copied") : @tr("Copy report");
                         enabled: SystemPage.has-inventory;
                         clicked => {
                             clip-field.select-all();

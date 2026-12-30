@@ -118,7 +118,8 @@ export struct EventRow {
     body: string,
     tip: string,
     time: string,
-    icon: string,
+    // 0 a dot, 1 "!", 2 back to normal, 3 an action, 4 AI, 5 updates, 6 a report, 7 a script.
+    icon: int,
     // 0 info, 1 success, 2 warning, 3 critical
     level: int,
     // New since the page was opened.

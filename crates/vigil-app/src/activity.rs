@@ -116,11 +116,22 @@ fn day_of(at_ms: u64) -> String {
         .unwrap_or_default()
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or_default()
+}
+
+/// Is an event with this subject already in the journal since `at_ms`?
+pub(crate) fn seen_since(app: &Ctx, subject: &str, at_ms: u64) -> bool {
+    app.state::<ActivityState>().journal.lock().is_ok_and(|j| {
+        j.events
+            .iter()
+            .rev()
+            .take_while(|e| e.at_ms >= at_ms)
+            .any(|e| e.subject.as_deref() == Some(subject))
+    })
 }
 
 /// Called after every measurement.

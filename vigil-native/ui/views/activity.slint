@@ -94,7 +94,25 @@ component EventLine inherits Rectangle {
         background: Theme.bg-elev;
         border-width: 2px;
         border-color: root.lvl.with-alpha(0.6);
-        Text { text: root.e.icon; color: root.lvl; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        if root.e.icon == 0: Rectangle {
+            x: (parent.width - 6px) / 2;
+            y: (parent.height - 6px) / 2;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.lvl;
+        }
+        if root.e.icon == 1: Text { text: "!"; color: root.lvl; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        if root.e.icon >= 2: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            source: root.e.icon == 2 ? Icons.check : root.e.icon == 3 ? @image-url("../icons/ev-action.svg")
+                : root.e.icon == 4 ? Icons.sparkle : root.e.icon == 5 ? @image-url("../icons/ev-update.svg")
+                : root.e.icon == 6 ? @image-url("../icons/weekly.svg") : @image-url("../icons/script.svg");
+            tint: root.lvl;
+        }
     }
     body := VerticalLayout {
         x: 42px;

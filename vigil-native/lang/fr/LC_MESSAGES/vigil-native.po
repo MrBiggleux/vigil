@@ -236,11 +236,11 @@ msgstr "À vérifier"
 msgid "now"
 msgstr "maintenant"
 
-msgid "▶ Resume sorting"
-msgstr "▶ Reprendre le tri"
+msgid "Resume sorting"
+msgstr "Reprendre le tri"
 
-msgid "❚❚ Pause sorting"
-msgstr "❚❚ Figer le tri"
+msgid "Pause sorting"
+msgstr "Figer le tri"
 
 msgid "AI assistant"
 msgstr "Assistant IA"
@@ -759,8 +759,8 @@ msgstr "Les 100 plus gros fichiers trouvés. Les gros fichiers .vhdx, .iso, .ost
 msgid "Where did my disk space go?"
 msgstr "Où est passé mon espace disque ?"
 
-msgid "Pick a drive or a folder. Vigil measures every folder (using all processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed."
-msgstr "Choisissez un disque ou un dossier. Vigil mesure chaque dossier (en utilisant tous les cœurs du processeur) et les classe du plus gros au plus petit, comme TreeSize. Rien n'est modifié sur votre disque."
+msgid "Pick a drive or a folder. Vigil measures every folder (using several processor cores) and ranks them from biggest to smallest, like TreeSize. Nothing on your disk is changed."
+msgstr "Choisissez un disque ou un dossier. Vigil mesure chaque dossier (en utilisant plusieurs cœurs du processeur) et les classe du plus gros au plus petit, comme TreeSize. Rien n'est modifié sur votre disque."
 
 msgid "Cleaning…"
 msgstr "Nettoyage…"
@@ -813,9 +813,6 @@ msgstr "Masquer le privé"
 msgid "Show private"
 msgstr "Afficher le privé"
 
-msgid "Copied ✓"
-msgstr "Copié ✓"
-
 msgid "Copy report"
 msgstr "Copier le rapport"
 
@@ -843,11 +840,11 @@ msgstr "INVENTAIRE DÉTAILLÉ"
 msgid "Update"
 msgstr "Mettre à jour"
 
-msgid "✓ Updated"
-msgstr "✓ À jour"
+msgid "Updated"
+msgstr "À jour"
 
-msgid "✓ Wizard opened"
-msgstr "✓ Assistant ouvert"
+msgid "Wizard opened"
+msgstr "Assistant ouvert"
 
 msgid "Failed"
 msgstr "Échec"
@@ -930,8 +927,8 @@ msgstr "Rechercher une application…"
 msgid "Asking winget and Chocolatey what is installed… (this takes a few seconds)"
 msgstr "Recherche auprès de winget et Chocolatey des applications installées… (quelques secondes)"
 
-msgid "BACKGROUND CHECKS"
-msgstr "VÉRIFICATIONS EN ARRIÈRE-PLAN"
+msgid "YOUR OTHER SOFTWARE"
+msgstr "VOS AUTRES LOGICIELS"
 
 msgid "Check for updates in the background"
 msgstr "Rechercher les mises à jour en arrière-plan"
@@ -1273,3 +1270,27 @@ msgstr "Tout replier"
 
 msgid "Show files"
 msgstr "Afficher les fichiers"
+
+msgid "Restart and update"
+msgstr "Redémarrer et mettre à jour"
+
+msgid "Open the download page"
+msgstr "Ouvrir la page de téléchargement"
+
+msgid "What's new"
+msgstr "Nouveautés"
+
+msgid "Keep Vigil up to date"
+msgstr "Garder Vigil à jour"
+
+msgid "Looks for new versions on GitHub and downloads them. Installing waits for your click."
+msgstr "Cherche les nouvelles versions sur GitHub et les télécharge. L'installation attend votre clic."
+
+msgid "Include beta versions"
+msgstr "Inclure les versions bêta"
+
+msgid "New features earlier, with more bugs."
+msgstr "Les nouveautés plus tôt, avec plus de bugs."
+
+msgid "Update ready"
+msgstr "Mise à jour prête"

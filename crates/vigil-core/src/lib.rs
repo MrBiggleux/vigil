@@ -23,6 +23,7 @@ pub mod optimizer;
 mod platform;
 pub mod remote;
 pub mod sampler;
+pub mod scripts;
 pub mod service_removal;
 pub mod services;
 pub mod shell;

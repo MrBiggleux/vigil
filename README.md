@@ -25,7 +25,7 @@ apply optimizations automatically.
 | **Storage** | TreeSize-style folder sizes (parallel scan, drill-down, largest files) and a safe clean-up of temporary files and Temporary ASP.NET Files. See below. |
 | **System info** | AIDA64-style inventory: computer, processor, memory modules and free slots, graphics drivers, disks (type, NVMe, health), battery wear, monitors, network adapters, Windows version, startup programs, installed programs, .NET runtimes/SDKs, running services, security — each with a plain-English verdict. |
 | **Updates** | Installed software and available updates from winget and Chocolatey (merged from the former Ressac app): update one app or all, per-app rules (always latest / stay on a major version / ignore), specific versions, download installers or run them interactively, background checks with notifications. See below. |
-| **Services** | Windows services with plain-English advice (essential / be careful / safe to change / start when needed), start, stop, restart, pause, and start type (automatic, delayed, manual, disabled). Essential services are protected; changes need administrator rights ("Restart as administrator" button) and are logged in Activity. |
+| **Services** | Windows services with their status and start type at a glance (icon, colour and words), plain-English advice (essential / be careful / safe to change / start when needed), start, stop, restart, pause, and start type (automatic, delayed, manual, disabled). Essential services are protected; changes need administrator rights ("Restart as administrator" button) and are logged in Activity. |
 | **Crashes** | Blue screens, sudden stops and forced shutdowns of the last 30 days, from Windows' event logs: what each stop code means, what Windows wrote just before (hardware, disk, graphics, overheating, drivers and updates installed), what Vigil measured, the likely causes — and the AI assistant to investigate further. Native version. See below. |
 | **Activity** | A timeline of what happened — problems, when they went away, what you did (ended tasks, clean-ups) and AI answers — with Windows notifications and in-app toasts. See below. |
 | **AI assistant** | Ask Claude, OpenAI, Gemini or a local model to analyze what you are looking at, live. See below. |
@@ -51,6 +51,22 @@ watches both the computer's health and its software.
 - On first launch, Vigil imports Ressac's settings (rules, sources, download folder, background checks).
 - Official app icons are read from Windows (registry `DisplayIcon`), cached, with coloured initials as a fallback.
 
+### Vigil's own updates
+
+Vigil looks for its new versions in this repository's releases (shortly after it starts, then every 6 hours),
+downloads the one for your system and checks it against the release's `SHA256SUMS.txt`. Nothing is installed without
+you: *Update ready* appears in the side bar, and **Restart and update** (*Settings › Updates*) takes a few seconds.
+
+| Copy of Vigil | Update |
+| --- | --- |
+| Windows, `Vigil-Setup` | One click |
+| Linux, AppImage | One click, the file is replaced in place |
+| Windows portable, `.deb`, `.rpm`, macOS | Vigil tells you and opens the download page |
+
+Beta versions are offered to those who already run one, or who ask for them. Both can be turned off in *Settings ›
+Updates*. The request carries only Vigil's version. The checksum proves the file is the published one, not who
+published it: packages have no signature of their own yet.
+
 ## Activity and notifications
 
 Vigil keeps watching from the tray and writes an **activity journal** (saved to disk, so it survives restarts):
@@ -59,7 +75,17 @@ Vigil keeps watching from the tray and writes an **activity journal** (saved to 
   15 minutes — unless it gets worse, which is announced straight away;
 - **"Resolved: …"** when an announced problem has been gone for 30 seconds, and **"Your PC is back to normal"**;
 - **drives almost full** (checked every 5 minutes);
+- **scripts run in the background** (PowerShell, batch files, VBScript, HTA, Python): their name and who started them
+  — a scheduled task, an IT agent, a program. See below;
 - **your actions**: ended tasks and clean-ups, with their outcome; **AI answers** that arrive while the panel is closed.
+
+**Background scripts** (Windows): Vigil looks at the list of processes every second, since most scripts end before a
+normal measurement. A script counts as "in the background" when nobody sees it: started by a scheduled task, a
+service or an IT agent, by a program without a window, or hidden on purpose (`-WindowStyle Hidden`, `wscript`). What
+you run in a terminal or an editor is left alone. The same script is noted once every 6 hours, without a
+notification; its command line is never written to the journal. Limits: a script shorter than a second can be missed,
+and the name of another account's script (SYSTEM…) needs administrator rights. While it runs, its process shows the
+script's name in *Apps*. Find them all with Activity's *Background* filter.
 
 **Quiet alerts**: an alert you can't do anything about (a full drive you have no rights to clean) can be made quiet
 from its line in Activity. It is then written in the journal once a day — the first time it shows up after Vigil starts

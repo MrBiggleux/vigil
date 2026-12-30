@@ -56,6 +56,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "Copyright (c) 2026 ${PUBLISHER}. GNU G
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "Sections.nsh"
+!include "FileFunc.nsh"
 
 !define MUI_ICON "..\..\src-tauri\icons\icon.ico"
 !define MUI_UNICON "..\..\src-tauri\icons\icon.ico"
@@ -91,9 +92,24 @@ LangString AskData ${LANG_FRENCH} "Supprimer aussi les réglages, l'activité et
   Sleep 800
 !macroend
 
+; An update started by Vigil itself (vigil-app/src/self_update.rs) passes
+; /S /UPDATE: Vigil is closing by itself, and starts again at the end. Without
+; /T: this installer is Vigil's child process and would be killed with it.
+Var Update
+!macro WaitForVigil
+  Sleep 2500
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${APP_EXE}'
+  Pop $0
+  Sleep 800
+!macroend
+
 Section "!$(SecApp)" SEC_APP
   SectionIn RO
-  !insertmacro StopVigil
+  ${If} $Update == 1
+    !insertmacro WaitForVigil
+  ${Else}
+    !insertmacro StopVigil
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "/oname=${APP_EXE}" "${EXE}"
   File "/oname=LICENSE.txt" "..\..\LICENSE"
@@ -123,7 +139,28 @@ Section /o "$(SecDesktop)" SEC_DESKTOP
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${APP_EXE}"
 SectionEnd
 
+Function .onInstSuccess
+  ${If} $Update == 1
+    Exec '"$INSTDIR\${APP_EXE}" --updated'
+  ${EndIf}
+FunctionEnd
+
+; The previous version is still there: bring it back.
+Function .onInstFailed
+  ${If} $Update == 1
+  ${AndIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+    Exec '"$INSTDIR\${APP_EXE}" --updated'
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
+  StrCpy $Update 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $Update 1
+  ${EndIf}
   ; An update keeps the choices made since: if Vigil was installed and "Start
   ; with Windows" is now off, leave it off; same for the desktop shortcut.
   ReadRegStr $0 HKCU "Software\${APP}" "InstallDir"

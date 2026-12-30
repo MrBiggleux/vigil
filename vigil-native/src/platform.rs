@@ -39,6 +39,28 @@ pub fn cache_dir() -> Option<PathBuf> {
     Some(base.join(IDENTIFIER))
 }
 
+// ---------- crashes ----------
+
+/// Vigil has no console and a panic closes it at once: write what happened
+/// to `crash.log` in the data folder, so it can be reported.
+pub fn log_crashes() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let text = format!(
+                "{} · Vigil {} · {}\n{info}\n{}\n",
+                chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::backtrace::Backtrace::force_capture(),
+            );
+            let _ = std::fs::write(dir.join("crash.log"), text);
+        }
+        before(info);
+    }));
+}
+
 // ---------- single instance ----------
 
 fn port_file() -> Option<PathBuf> {

@@ -244,7 +244,12 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> DiskTree {
         threshold: AtomicU64::new(0),
     };
     let name = root.to_string_lossy().into_owned();
-    let walked = walk(root, name, &ctx);
+    // Its own threads: half the cores, below normal priority, so the PC (and
+    // Vigil's window) stay responsive while a whole drive is read.
+    let walked = match scan_threads() {
+        Ok(pool) => pool.install(|| walk(root, name, &ctx)),
+        Err(_) => walk(root, name, &ctx),
+    };
 
     let nodes = flatten(walked);
 
@@ -360,6 +365,18 @@ fn walk(path: &Path, name: String, ctx: &Ctx<'_>) -> Walked {
     node.dirs = node.children.len() as u64 + node.children.iter().map(|c| c.dirs).sum::<u64>();
     node.incomplete |= node.children.iter().any(|c| c.incomplete);
     node
+}
+
+fn scan_threads() -> Result<rayon::ThreadPool, rayon::ThreadPoolBuildError> {
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    rayon::ThreadPoolBuilder::new()
+        .num_threads((cores / 2).clamp(2, 16))
+        .thread_name(|i| format!("vigil-disk-{i}"))
+        // `walk` calls itself once per folder level, and rayon can stack
+        // several branches on one thread.
+        .stack_size(8 * 1024 * 1024)
+        .start_handler(|_| crate::platform::lower_thread_priority())
+        .build()
 }
 
 fn remember_large_file(ctx: &Ctx<'_>, size: u64, path: PathBuf) {

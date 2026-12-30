@@ -319,7 +319,9 @@ export component AppsView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        text: root.paused ? @tr("▶ Resume sorting") : @tr("❚❚ Pause sorting");
+                        has-icon: true;
+                        icon: root.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
+                        text: root.paused ? @tr("Resume sorting") : @tr("Pause sorting");
                         clicked => { root.toggle-pause(); }
                     }
                 }
